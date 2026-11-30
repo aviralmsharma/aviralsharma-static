@@ -1,0 +1,33 @@
+# OS Files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# IDE Files
+.vscode/
+.idea/
+*.code-workspace
+
+# Node (if using build tools)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python (if using static site generators)
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+
+# Build/Dist
+dist/
+build/
+
+# Local development
+.env
+.env.local
+*.pem
