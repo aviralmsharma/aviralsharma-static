@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SAP-C03 study guide</title>
+<script>try{var s=JSON.parse(localStorage.getItem("sapc03-guide-v1:prefs")||"{}");document.documentElement.setAttribute("data-theme",s.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));document.documentElement.setAttribute("data-skin",s.skin==="classic"?"classic":"aws");}catch(e){}</script>
+<style>
+{{CSS}}
+{{EPCSS}}
+main{max-width:920px}
+.hero{display:flex;align-items:center;gap:16px 24px;flex-wrap:wrap}
+.hero .ht{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.hero .kick{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.hero .hn{font-size:1.45rem;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.hero .hbar{height:4px;border-radius:2px;background:var(--chipbg);overflow:hidden;max-width:320px;margin:6px 0 2px}
+.hero .hbar i{display:block;height:100%;background:#e50914}
+.hero .btn.pri{font-size:1rem;padding:9px 22px}
+.totals{display:flex;gap:6px 22px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.totals div{display:flex;flex-direction:column;min-width:0}
+.totals b{font-size:1.25rem;font-weight:400}
+.totals span{font-size:.76rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<header id="topbar"><span class="tiles" aria-hidden="true"><i style="background:#ff9900"></i><i style="background:#ff5ca8"></i><i style="background:#3c6df0"></i><i style="background:#9fd356"></i></span><b>SAP-C03 study guide</b><span class="tsub">5 seasons, one episode per topic</span><span class="sp"></span><a class="wide" href="mock.html">Mock exam</a><a class="wide" href="revision.html">Revision</a><button id="setbtn" type="button" title="Settings: theme, look, text size">&#9881;<span class="lbl"> Settings</span></button></header>
+<div id="setbk" hidden><div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="seth">
+  <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button">Close</button></div>
+  <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
+  <div class="setrow"><span>Look</span><button id="skn" type="button"></button></div>
+  <div class="setrow"><span>Page text</span><span><button id="fsm" type="button">A-</button> <b id="fsv"></b> <button id="fsp" type="button">A+</button></span></div>
+</div></div>
+<main>
+<div class="card" id="hero"></div>
+<div class="card" id="season"></div>
+<div class="card"><h2>Specials</h2><div class="eps">
+  <a class="ep" href="mock.html" title="75 questions in 180 minutes, weighted by exam domain"><span class="en">&#9733;</span><span class="eb"><span class="et">Mock exam: 75 questions, weighted like the real exam</span><span class="ebar"><i style="width:0%"></i></span></span><span class="lv ex">EXAM</span><span class="eq"></span><span class="ed">180m</span><span class="ek"></span></a>
+  <a class="ep" href="revision.html" title="The deciding details, numbers and traps from all five seasons"><span class="en">&#9733;</span><span class="eb"><span class="et">Revision sheet: the night before</span><span class="ebar"><i style="width:0%"></i></span></span><span class="lv lt">GO</span><span class="eq"></span><span class="ed">20m</span><span class="ek"></span></a>
+</div></div>
+<div class="card"><h2>Progress backup</h2>
+  <p class="small">Progress lives in this browser's storage (Edge or Chrome share it across these local pages). Export it to a file to keep a copy or move it.</p>
+  <div class="row"><button class="btn sm" id="exp">Export progress</button><label class="btn sm">Import progress<input type="file" id="imp" accept=".json" hidden></label><button class="btn sm" id="v1" title="Copies finished sections, quiz scores, day exam scores and section times from the 5-day version (sap-c03) into these episodes. Never lowers a score here.">Copy progress from the 5-day version</button></div>
+</div>
+</main>
+<p class="small" style="text-align:center">Feedback? Route request to @aviaws</p>
+<script>
+'use strict';
+var DAYS = {{DAYS}};
+var BOOK = {{BOOK}};
+{{JS}}
+{{EPJS}}
+{{GLOSSARY}}
+var sel = 0;
+function studied(s){ var t = s.tm || {}; return (t.acc || 0) + (t.run ? Date.now() - t.run : 0); }
+function render(){
+  var up = EP.nextUp(), b = EP.book();
+  var done = BOOK.filter(EP.done).length, ms = 0, ready = 0, left = 0;
+  BOOK.forEach(function(c){ var s = EP.st(c), r = s.q && s.q[c.sec]; ms += studied(s); if (r && r.c / r.t >= 0.8) ready++; left += c.min * (1 - EP.prog(c)); });
+  var h = '';
+  if (up) {
+    var c = up.c, p = EP.prog(c), d = DAYS[c.sn - 1];
+    var kick = up.how === 'resume' ? 'Continue watching' : up.how === 'next' ? 'Up next' : up.how === 'gap' ? 'Not finished yet' : 'Start watching';
+    h += '<div class="hero"><div class="ht"><span class="kick">' + kick + '</span><span class="hn">' + EP.code(c) + ' &middot; ' + esc(c.t) + '</span>' +
+      '<span class="small">Season ' + c.sn + ': ' + esc(EP.name(d)) + ' &middot; ' + c.min + ' min' + (p ? ' &middot; about ' + Math.max(1, Math.round(c.min * (1 - p))) + ' min left' : '') + '</span>' +
+      (p ? '<span class="hbar"><i style="width:' + (p * 100).toFixed(0) + '%"></i></span>' : '') + '</div>' +
+      '<a class="btn pri" href="' + c.file + '">&#9654; ' + (up.how === 'resume' && p ? 'Resume' : 'Play') + '</a></div>';
+  } else h += '<div class="hero"><div class="ht"><span class="kick">All five seasons finished</span><span class="hn">Take a full mock exam</span><span class="small">Then read the revision sheet the night before.</span></div><a class="btn pri" href="mock.html">&#9654; Mock exam</a></div>';
+  h += '<div class="totals"><div><b>' + done + '/' + BOOK.length + '</b><span>episodes finished</span></div><div><b>' + EP.hm(left) + '</b><span>left to watch</span></div><div><b>' + EP.hm(ms / 60e3) + '</b><span>studied</span></div><div><b>' + ready + '</b><span>quizzes at 80%+</span></div></div>';
+  $('#hero').innerHTML = h;
+  if (!sel) sel = b.season || (up ? up.c.sn : 1);
+  $('#season').innerHTML = EP.pills(sel) + EP.list(sel, '', null);
+  $$('#season .season').forEach(function(x){ x.onclick = function(){ sel = +x.getAttribute('data-sn'); var bb = EP.book(); bb.season = sel; EP.put(EP.BK, bb); render(); }; });
+  if (window.annotateAbbr) annotateAbbr($('main'));
+}
+render();
+window.addEventListener('focus', render);
+window.addEventListener('pageshow', function(e){ if (e.persisted) render(); });
+$('#exp').onclick = function(){
+  var all = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf(ROOT) === 0 || k === PREFKEY) all[k] = localStorage.getItem(k); }
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(all, null, 1)], {type:'application/json'}));
+  a.download = 'sapc03-v2-progress-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+};
+$('#imp').onchange = function(e){
+  var f = e.target.files[0]; if (!f) return; var r = new FileReader();
+  r.onload = function(){ try { var all = JSON.parse(r.result), n = 0; Object.keys(all).forEach(function(k){ if (k.indexOf(ROOT) === 0 || k === PREFKEY) { localStorage.setItem(k, all[k]); n++; } }); alert('Imported ' + n + ' entries.'); location.reload(); } catch(x){ alert('Not a progress file.'); } };
+  r.readAsText(f);
+};
+/* copy progress from the 5-day version: finished sections, quiz scores, day exam scores, time per section */
+$('#v1').onclick = function(){
+  var n = 0, found = 0;
+  DAYS.forEach(function(d){
+    var old = lsGet('sapc03-guide-v1:' + d.id); if (!old.read && !old.q) return; found++;
+    var secTime = (old.tm && old.tm.sec) || {};
+    EP.eps(d.n).forEach(function(c){
+      var s = lsGet(ROOT + ':' + c.key), ch = false;
+      s.read = s.read || {}; s.q = s.q || {};
+      var oldDone = c.exam ? !!(old.q && old.q.exam) : !!(old.read && old.read[c.sec]);
+      if (oldDone && !s.read[c.sec]) { s.read[c.sec] = true; ch = true; }
+      var oq = old.q && old.q[c.sec], nq = s.q[c.sec];
+      if (oq && (!nq || oq.c / oq.t > nq.c / nq.t)) { s.q[c.sec] = oq; ch = true; }
+      var ms = secTime[c.sec] || 0;
+      if (ms && !(s.tm && s.tm.acc)) { s.tm = {sess:0, acc:ms, run:0, sec:{}}; s.tm.sec[c.sec] = ms; ch = true; }
+      if (ch) { lsSet(ROOT + ':' + c.key, s); n++; }
+    });
+  });
+  alert(found ? 'Updated ' + n + ' episodes from the 5-day version.' : 'No progress from the 5-day version was found in this browser.');
+  render();
+};
+</script>
+</body>
+</html>

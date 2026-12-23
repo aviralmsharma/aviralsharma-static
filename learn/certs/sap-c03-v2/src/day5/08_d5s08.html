@@ -1,0 +1,120 @@
+<!-- ================= D5S08 BACKUP GOVERNANCE AND RANSOMWARE PROTECTION ================= -->
+<section class="sec" id="d5s08" data-title="Backup governance and ransomware protection" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Backup governance and ransomware protection: AWS Backup, Vault Lock, air-gapped vaults, Object Lock and snapshot lock</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>AWS Backup</b> plans, deployed to every account by <b>organization backup policies</b>, put recovery points into <b>locked vaults</b>; a copy in a <b>logically air-gapped vault</b> that an attacker in the workload account cannot delete, decrypt-block or unshare, plus <b>regular restore tests</b>, is what turns "we have backups" into "we can recover from ransomware".</p>
+
+  <h3>Why it matters</h3>
+  <p>Ransomware actors who get administrator rights do not only encrypt data. They <b>delete the backups first</b>, shorten retention, or schedule deletion of the KMS key the backups need. Replication does not help either: it copies the encryption and the deletes (Day 5, DR strategies). Stems that say <b>"immutable"</b>, <b>"even if the account is compromised"</b>, <b>"even the root user"</b>, <b>"WORM"</b>, <b>"central backup policy for all accounts"</b> or <b>"prove backups can be restored"</b> point here.</p>
+
+  <h3>AWS Backup building blocks</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="20" y="14" width="110" height="68" rx="6"/><text x="75" y="34" text-anchor="middle">rule: daily 05:00</text><text class="m" x="75" y="52" text-anchor="middle">window, lifecycle</text><text class="m" x="75" y="70" text-anchor="middle">copy to vault B</text></svg></div><div><h4>Backup plan</h4><p>One or more <b>rules</b>: schedule, start and completion window, lifecycle (move to cold storage, delete after N days) and <b>copy actions</b> to another vault, Region or account.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="18" y="20" width="50" height="26" rx="4" fill="#ED7100"/><text class="w" x="43" y="37" text-anchor="middle">EC2</text><rect x="82" y="20" width="50" height="26" rx="4" fill="#527FFF"/><text class="w" x="107" y="37" text-anchor="middle">RDS</text><text x="75" y="70" text-anchor="middle">tag backup=daily</text></svg></div><div><h4>Resource assignment</h4><p>Which resources a plan protects: by <b>tags</b>, resource ARNs or resource types, with conditions. Tag-based assignment means new resources are protected the moment they are tagged.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="35" y="16" width="80" height="62" rx="6" fill="#7AA116"/><text class="w" x="75" y="42" text-anchor="middle">vault</text><text class="w" x="75" y="60" text-anchor="middle">KMS key</text></svg></div><div><h4>Backup vault</h4><p>The container for <b>recovery points</b>. It has an encryption key, an <b>access policy</b> (a resource policy, for example Deny <code>backup:DeleteRecoveryPoint</code>) and an optional <b>Vault Lock</b>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="20" y="18" width="110" height="58" rx="6"/><text x="75" y="42" text-anchor="middle">IAM role</text><text class="m" x="75" y="60" text-anchor="middle">used by AWS Backup</text></svg></div><div><h4>Backup role</h4><p>The IAM role AWS Backup assumes to create and copy recovery points. An organization backup policy names it, so it must exist in every member account.</p></div></div>
+  </div>
+  <p>AWS Backup covers many services (EC2, EBS, RDS, Aurora, DynamoDB, EFS, FSx, S3 and more), and since <b>Nov 2025</b> also <b>EKS</b>: cluster state plus persistent volumes as one composite recovery point, with cross-Region and cross-account copy <span class="chip v">2025-11</span>.</p>
+
+  <h3>Governance across the organization</h3>
+  <p>Day 1 (RCPs and other organization policies) gave a first look at <b>backup policies</b>. Here is how they work in full.</p>
+  <ul>
+    <li><b>Backup policies</b> are an Organizations policy type: JSON with plans, rules, the vault name and the role ARN. Attach them to the root, OUs or accounts; inheritance builds an <b>effective policy</b> per account. Partial policies are allowed, but only a <b>complete</b> effective policy produces backups.</li>
+    <li>In each member account, the effective plan appears as an <b>immutable plan</b>: local admins can see it, but cannot change or delete it. That is the governance point.</li>
+    <li>Manage from the <b>management account</b> or a <b>delegated administrator</b> for AWS Backup (typically a dedicated backup account). With cross-account management enabled, it also <b>monitors backup, copy and restore jobs</b> in every account.</li>
+    <li><b>Cross-account copy</b> works between accounts of the same organization: the destination vault's access policy must allow <code>backup:CopyIntoBackupVault</code>. Services that AWS Backup does not fully manage need a <b>customer managed KMS key</b> shared with the destination for cross-account copy. <b>Cross-Region copy</b> is a copy action to a vault in another Region.</li>
+  </ul>
+  <div class="cmp">
+    <div><h4>Backup Audit Manager (part of AWS Backup)</h4><ul>
+      <li><b>Frameworks</b> are sets of <b>controls</b>: backup frequency and retention meet a minimum, recovery points are encrypted, resources are in a backup plan, a copy exists in a logically air-gapped vault, restore time meets a target.</li>
+      <li>Daily <b>reports</b> in CSV or JSON go to S3, across accounts from the delegated administrator.</li>
+      <li>Not the same service as <b>AWS Audit Manager</b> <span class="chip leg">Legacy</span> (closed to new customers 30 Apr 2026).</li>
+    </ul></div>
+    <div><h4>Restore testing</h4><ul>
+      <li>A <b>restore testing plan</b> sets a schedule and picks recovery points (latest or random) from assigned resources.</li>
+      <li>AWS Backup infers the restore metadata, runs the restore, <b>records the restore job duration</b>, optionally waits for your <b>validation</b> (for example a Lambda that queries the restored database), then deletes the test resources.</li>
+      <li>AWS recommends a <b>dedicated account</b> for restore tests. Results are audit evidence that you meet your RTO.</li>
+    </ul></div>
+  </div>
+
+  <h3>Making backups immutable: the lock options</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Mechanism</th><th>Protects</th><th>Soft mode</th><th>Hard mode</th></tr>
+    <tr><td><b>AWS Backup Vault Lock</b></td><td>Every recovery point in a vault, plus minimum and maximum retention for new ones</td><td><b>Governance</b>: users with the right IAM permission can remove the lock</td><td><b>Compliance</b>: after a <b>grace time</b> of at least 72 hours (<code>ChangeableForDays</code> 3 or more), no one, including root and AWS, can remove the lock, delete recovery points early or change their lifecycle. A locked vault with recovery points cannot be deleted.</td></tr>
+    <tr><td><b>S3 Object Lock</b> (needs versioning)</td><td>Object versions, write once read many (WORM)</td><td><b>Governance</b>: principals with <code>s3:BypassGovernanceRetention</code> can shorten or remove retention</td><td><b>Compliance</b>: no one, including root, can shorten retention or delete the version before the retain-until date. A <b>legal hold</b> has no expiry and lasts until removed.</td></tr>
+    <tr><td><b>EBS snapshot lock</b></td><td>Individual EBS snapshots, 1 to 36,500 days</td><td><b>Governance</b>: locked at once; authorized users can unlock or change it</td><td><b>Compliance</b>: optional <b>cooling-off period</b> of 1-72 hours to fix mistakes; after it, the lock can only be <b>extended</b>. Early deletion requires closing the account.</td></tr>
+    <tr><td><b>Recycle Bin</b></td><td>Deleted EBS snapshots and EBS-backed AMIs (1-365 days) and EBS volumes (1-7 days)</td><td>Unlocked retention rule: can be edited or deleted</td><td><b>Rule lock</b> (Region-level rules): unlocking needs an <b>unlock delay</b> of 7-30 days, so an attacker cannot quietly disable it.</td></tr>
+  </table></div>
+  <p>Recycle Bin is an <b>undo for deletes</b>, not WORM: a deleted snapshot sits in the bin until the retention ends. Snapshot lock, Object Lock and Vault Lock stop the delete itself.</p>
+  <div data-opt="New: S3 Object Lock variable retention">
+  <div class="callout aws"><b class="h">S3 Object Lock variable retention <span class="chip v">2026-09</span></b>An <b>event hold</b> protects an object at once with WORM; when you <b>release</b> the hold (contract closed, audit finished), S3 keeps the object for the duration you set from that moment. A legal hold, by contrast, ends protection immediately when removed. New in Sep 2026, so expect it in study material more than in exam questions. Holds can be set per object, as a bucket default or with S3 Batch Operations, and new condition keys control who can set or release them.</div>
+  </div>
+
+  <h3>Logically air-gapped vaults and multi-party approval</h3>
+  <ul>
+    <li>A <b>logically air-gapped vault</b> (GA Aug 2024) is a second vault type. It is <b>always</b> locked in <b>compliance mode</b> (minimum retention at least 7 days), encrypted with an <b>AWS owned key</b> by default or a customer managed key, and stores recovery points in an <b>AWS Backup service-owned account</b>.</li>
+    <li>It can be <b>shared with AWS RAM</b> to other accounts, even in other organizations, which can <b>restore directly</b> from it (no copy first). This shortens RTO after an incident and enables restore testing from a clean account.</li>
+    <li><b>Multi-party approval</b> <span class="chip v">2025-06</span>: an approval team, managed in Organizations (ideally in a separate recovery organization), can grant a recovery account access to the vault even when the <b>owning account is compromised or closed</b>.</li>
+    <li>Since <b>17 Nov 2025</b> it can be the <b>primary backup target</b> in plans and organization policies <span class="chip v">2025-11</span>; before, you backed up to a standard vault and copied. AWS recommends pairing this with multi-party approval.</li>
+  </ul>
+
+  <h3>A ransomware-resilient design</h3>
+  <div class="arch"><svg viewBox="0 0 900 330" role="img" aria-label="Ransomware-resilient backup architecture across three accounts">
+    <rect x="10" y="10" width="880" height="310" rx="10" fill="none" stroke="#CD2264" stroke-width="2"/><text x="24" y="30">AWS Organizations (primary)</text>
+    <rect x="30" y="45" width="260" height="250" rx="8" fill="none" stroke="#CD2264" stroke-dasharray="5 4"/><text x="44" y="64">Workload account (Region A)</text>
+    <rect x="50" y="78" width="100" height="44" rx="6" fill="#ED7100"/><text class="w" x="100" y="105" text-anchor="middle">EC2 / EBS</text>
+    <rect x="170" y="78" width="100" height="44" rx="6" fill="#527FFF"/><text class="w" x="220" y="105" text-anchor="middle">RDS</text>
+    <rect x="50" y="160" width="220" height="56" rx="6" fill="#7AA116"/><text class="w" x="160" y="184" text-anchor="middle">Local vault: Vault Lock</text><text class="w" x="160" y="202" text-anchor="middle">compliance, key in this account</text>
+    <text class="m" x="50" y="245">Immutable plan from the</text><text class="m" x="50" y="262">backup policy (tag backup=prod)</text>
+    <path class="ln" d="M100,122 L120,158" marker-end="url(#va)"/><path class="ln" d="M220,122 L200,158" marker-end="url(#va)"/><text x="132" y="146">1</text>
+    <rect x="330" y="45" width="260" height="250" rx="8" fill="none" stroke="#CD2264" stroke-dasharray="5 4"/><text x="344" y="64">Backup account (delegated admin)</text>
+    <rect x="350" y="80" width="220" height="44" rx="6" fill="#E7157B"/><text class="w" x="460" y="100" text-anchor="middle">Backup policies, Audit Manager</text><text class="w" x="460" y="116" text-anchor="middle">frameworks, job monitoring</text>
+    <rect x="350" y="160" width="220" height="56" rx="6" fill="#7AA116"/><text class="w" x="460" y="184" text-anchor="middle">Logically air-gapped vault</text><text class="w" x="460" y="202" text-anchor="middle">Region B, AWS owned key</text>
+    <path class="ln" d="M270,188 L348,188" marker-end="url(#va)"/><text x="296" y="180">2 copy</text>
+    <rect x="630" y="45" width="240" height="250" rx="8" fill="none" stroke="var(--muted)" stroke-dasharray="5 4"/><text x="644" y="64">Recovery account</text><text class="m" x="644" y="80">(separate recovery org)</text>
+    <rect x="650" y="96" width="200" height="44" rx="6" fill="#DD344C"/><text class="w" x="750" y="116" text-anchor="middle">Multi-party approval</text><text class="w" x="750" y="132" text-anchor="middle">team</text>
+    <rect x="650" y="170" width="200" height="56" rx="6" fill="#ED7100"/><text class="w" x="750" y="194" text-anchor="middle">Restore + restore tests</text><text class="w" x="750" y="212" text-anchor="middle">clean environment</text>
+    <path class="ln" d="M570,195 L648,198" marker-end="url(#va)"/><text x="584" y="186">3 share</text>
+    <path class="ln" d="M750,140 L750,168" marker-end="url(#va)"/><text x="758" y="158">4 approve</text>
+  </svg><div class="cap2">1 The backup policy creates recovery points in a compliance-locked local vault (fast restores). 2 A copy action sends a copy to a logically air-gapped vault in another account and Region. 3 The air-gapped vault is shared with a recovery account through RAM, or 4 access is approved by the multi-party approval team when the owning account is lost.</div></div>
+  <ol>
+    <li><b>Separate accounts:</b> backups that matter leave the workload account. The workload admin is not an admin of the backup or recovery account.</li>
+    <li><b>Immutable copies:</b> Vault Lock in compliance mode on vaults that hold recovery copies; air-gapped vaults are compliance-locked by design.</li>
+    <li><b>KMS key separation:</b> an attacker who owns a key can schedule its deletion (7-30 day wait, Day 2 KMS in depth) and make every backup it encrypts useless. Use a key the workload account cannot touch: the air-gapped vault's AWS owned key or a key in the backup account. Add an SCP that denies <code>kms:ScheduleKeyDeletion</code> outside a break-glass role.</li>
+    <li><b>Preventive guardrails:</b> SCPs that deny <code>backup:DeleteRecoveryPoint</code>, <code>backup:DeleteBackupVaultLockConfiguration</code> and changes to backup roles, except for the platform team (Day 1, Service control policies end to end).</li>
+    <li><b>Restore drills:</b> restore testing plans plus a Backup Audit Manager restore-time control prove the RTO; a yearly game day proves the people and runbooks (Day 5, Resilience engineering and chaos tests).</li>
+  </ol>
+  <div class="anim" id="a-d5s08-attack"></div>
+
+  <div data-opt="Deep dive: how the air-gapped recovery path actually works">
+    <ul>
+      <li>Recovery points in an air-gapped vault get a <code>backup</code> ARN (<code>arn:aws:backup:...:recovery-point:...</code>) instead of the source resource type, because the data lives in a service-owned account. CloudTrail shows them as shared outside your organization; do not let an auto-remediation "fix" that.</li>
+      <li>With multi-party approval, the recovery account requests a <b>restore access backup vault</b>, a view of the air-gapped vault. The approval team approves that request. The team is created in US East (N. Virginia) with the AWS team policy for <code>CreateRestoreAccessVault</code> and shared through RAM with both the vault-owning and recovery accounts. One-time password checks for approvers were added in May 2026.</li>
+      <li>If the owning account is closed, backups stay reachable through multi-party approval until the account's <b>post-closure period</b> ends.</li>
+      <li>For a customer managed key on an air-gapped vault, the key policy must let the restoring account's role and its AWS Backup service-linked role use the key, or restores fail.</li>
+      <li>After an EBS backup in an air-gapped vault moves to the archive tier, it can no longer be copied to another vault or Region, so copy while it is warm.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Start with the threat: "an attacker is admin in this account". Then check each step of recovery for something that attacker could delete, shorten, unshare or make undecryptable. Recovery points, retention, the KMS key, the vault, the backup plan and the restore path must each be outside that admin's reach.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Governance mode is immutable." It stops ordinary users only; anyone with the bypass or unlock permission, which an attacker with admin rights has, can remove it. Ransomware protection needs compliance mode.</li>
+    <li>"Vault Lock protects against key deletion." It blocks deletes in the vault, not <code>ScheduleKeyDeletion</code> on a key the attacker controls. Separate the key.</li>
+    <li>"Cross-Region replication is a backup." It copies ransomware encryption and deletes; you need point-in-time recovery points under lock.</li>
+    <li>"Backup Audit Manager is AWS Audit Manager." It is a feature of AWS Backup and still open; AWS Audit Manager is closed to new customers.</li>
+    <li>"Recycle Bin makes snapshots immutable." It only keeps deleted snapshots for a while; snapshot lock in compliance mode stops the delete.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "backups for all accounts, members cannot change them" = backup policies from a delegated administrator. "Cannot be deleted by anyone, including root" = compliance mode (Vault Lock, Object Lock, snapshot lock). "Recover even if the account is compromised" = logically air-gapped vault, shared to a recovery account, with multi-party approval. "Prove restores meet RTO" = restore testing. "Evidence that backup policies are met" = Backup Audit Manager.</li>
+    <li><b>Usual distractors:</b> governance mode for ransomware; replication or snapshots in the same account; per-account plans deployed with StackSets (members can change them); AWS Audit Manager; a Lambda that copies snapshots instead of a copy action; Recycle Bin as WORM.</li>
+    <li><b>Deciding detail:</b> who could undo the protection. If a principal in the workload account can remove the lock, delete the key or edit the plan, the option fails the "compromised account" requirement.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Air-gapped vault as primary target, or a local vault plus a copy?</dt><dd>Primary-to-air-gapped keeps one copy and costs less. A local vault plus a copy gives fast same-account restores and a second Region. For critical data, many teams keep both: local for everyday restores, air-gapped for the disaster.</dd>
+    <dt>What retention should the compliance lock use?</dt><dd>Set minimum retention to cover your detection time (how long ransomware can hide before you notice) and maximum retention to stop runaway costs. Never let recovery points with "always" retention into a compliance-locked vault: after the grace time they can never be deleted.</dd>
+    <dt>Does an organization backup policy stop someone untagging a resource?</dt><dd>No: tag-based assignment follows the tags. Protect the tag with a tag policy and an SCP on tag changes, and use a Backup Audit Manager control that resources are in a backup plan to catch gaps.</dd>
+    <dt>Where do I run restore tests?</dt><dd>In a dedicated account with no production access, restoring from copies or a shared air-gapped vault. That proves the clean-account path you will use in a real incident.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain why an attacker with administrator rights in a workload account cannot destroy this company's ability to recover, step by step.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The backup plan comes from an organization backup policy, so in the workload account it is an immutable plan the admin cannot edit or delete. Recovery points land in a vault locked in compliance mode; after the grace time no one, not even root, can delete them early or shorten their lifecycle. A copy goes to a logically air-gapped vault in a separate backup account and another Region. That vault is always compliance-locked and encrypted with an AWS owned key, so the attacker cannot schedule deletion of the key either. SCPs deny deleting recovery points and vault locks for everyone but the platform team. When the account is compromised, the vault is shared through RAM, or approved by the multi-party approval team, to a clean recovery account, which restores the last point before the attack. Restore testing plans and Backup Audit Manager reports prove that this path works within the RTO.</div></div>
+  <div class="quiz" data-q="d5s08"></div>
+</section>

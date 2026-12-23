@@ -1,0 +1,84 @@
+<!-- ================= D3S10 INTEGRATING LEGACY SYSTEMS ================= -->
+<section class="sec" id="d3s10" data-title="Integrating legacy systems" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Integrating legacy systems: brokers, facades and translation</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> when the legacy side cannot change, put a translator between it and the cloud: <b>Amazon MQ</b> lifts broker-based apps that speak JMS, AMQP, MQTT, STOMP or OpenWire <b>without code changes</b>; <b>API Gateway plus Lambda</b> is a facade that turns JSON into SOAP/XML or fixed-width records and back; <b>EventBridge Pipes</b> filters, enriches and reshapes a stream on its way to new consumers; and the <b>anti-corruption layer</b> keeps old data models out of new services.</p>
+
+  <h3>Why it matters</h3>
+  <p>Most modernizations keep some old systems for years: a mainframe, a SOAP order service, a Java app built on JMS. Skill 1.3.3 asks how new services talk to them with data transformation in between. The stem's constraint decides the answer: "without changing the application code" points to a protocol-compatible broker; "the mobile team wants JSON" points to a facade.</p>
+
+  <h3>Amazon MQ: a managed broker for apps that already use one</h3>
+  <p>Amazon MQ runs open-source <b>Apache ActiveMQ</b> or <b>RabbitMQ</b> brokers for you (provisioning, patching, failover). Because the wire protocols and APIs are the standard ones, an app moves by changing its <b>broker endpoint and credentials</b>, not its messaging code. That is the whole reason to choose it.</p>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Amazon MQ for ActiveMQ</th><th>Amazon MQ for RabbitMQ</th></tr>
+    <tr><td>Apps it fits</td><td>Java and .NET apps on the <b>JMS</b> or NMS APIs; clients using OpenWire, AMQP, STOMP, MQTT or WebSocket</td><td>Apps on <b>AMQP 0-9-1</b>; native AMQP 1.0 since RabbitMQ 4.2 (Nov 2025)</td></tr>
+    <tr><td>High availability</td><td><b>Active/standby</b>: 2 brokers in 2 AZs on shared storage (Amazon EFS); clients fail over to the standby</td><td><b>Cluster</b>: 3 nodes in 3 AZs behind a Network Load Balancer</td></tr>
+    <tr><td>Versions now</td><td>5.19 available. <span class="chip chg">Notice Dec 2026</span> support for 5.18 ends on <b>15 Mar 2027</b>: plan the upgrade</td><td>4.2 and 4.3 (Sep 2026); in-place upgrade from 3.13 to 4.2 since May 2026</td></tr>
+  </table></div>
+  <div class="cmp"><div><h4>Choose Amazon MQ when</h4><ul>
+    <li>Existing apps use <b>JMS, AMQP, MQTT, STOMP or OpenWire</b> and must move <b>without rewriting</b> messaging code.</li>
+    <li>You need broker features the apps depend on: topics and queues in one broker, exchanges and routing keys, message selectors.</li>
+  </ul></div><div><h4>Choose SQS and SNS when</h4><ul>
+    <li>You are writing <b>new</b> cloud-native code and can use the AWS SDK.</li>
+    <li>You want near-unlimited scale with no broker size to choose, pay-per-request and no maintenance windows.</li>
+  </ul></div></div>
+  <p><b>Bridging to new services:</b> a Lambda event source mapping or an EventBridge Pipe can read from an Amazon MQ queue, so a new serverless consumer can join without the producer knowing.</p>
+
+  <h3>API Gateway and Lambda as a facade</h3>
+  <p>A facade gives new clients a clean JSON API and hides the old interface behind it. API Gateway handles authentication, throttling and validation; the integration does the <b>translation</b>.</p>
+  <div class="arch"><svg viewBox="0 0 900 220" role="img" aria-label="JSON client to API Gateway to Lambda translator to on-premises SOAP service">
+    <rect x="20" y="80" width="140" height="60" rx="8" fill="#ED7100"/><text class="w" x="90" y="106" text-anchor="middle">Mobile app</text><text class="w" x="90" y="124" text-anchor="middle">JSON</text>
+    <rect x="220" y="80" width="160" height="60" rx="8" fill="#8C4FFF"/><text class="w" x="300" y="106" text-anchor="middle">API Gateway</text><text class="w" x="300" y="124" text-anchor="middle">REST API</text>
+    <rect x="440" y="80" width="170" height="60" rx="8" fill="#ED7100"/><text class="w" x="525" y="106" text-anchor="middle">Lambda translator</text><text class="w" x="525" y="124" text-anchor="middle">JSON to XML and back</text>
+    <rect x="690" y="80" width="190" height="60" rx="8" fill="#232F3E"/><text class="w" x="785" y="106" text-anchor="middle">SOAP order service</text><text class="w" x="785" y="124" text-anchor="middle">on premises</text>
+    <path class="ln" d="M160,110 L218,110" marker-end="url(#va)"/><path class="ln" d="M380,110 L438,110" marker-end="url(#va)"/><path class="ln" d="M610,110 L688,110" marker-end="url(#va)"/>
+    <text class="m" x="189" y="100" text-anchor="middle" font-size="12">1</text><text class="m" x="409" y="100" text-anchor="middle" font-size="12">2</text><text class="m" x="649" y="100" text-anchor="middle" font-size="12">3 VPC, DX or VPN</text>
+    <text class="m" x="300" y="170" text-anchor="middle" font-size="12">auth, throttling, validation</text>
+    <text class="m" x="525" y="170" text-anchor="middle" font-size="12">build SOAP envelope, parse reply</text>
+    <text class="m" x="785" y="170" text-anchor="middle" font-size="12">unchanged</text>
+  </svg><div class="cap2">The legacy service sees the same SOAP calls as before; the mobile app never sees XML. Swap the backend later without changing clients.</div></div>
+  <ul>
+    <li><b>Mapping templates</b> (VTL, REST APIs only) reshape a body with no code: rename fields, add constants. They read input with JSONPath, so parsing an <b>XML or fixed-width reply</b> is a job for Lambda.</li>
+    <li><b>HTTP APIs</b> map headers, query strings and paths but <b>cannot transform the body</b> (Day 3, Ingress patterns).</li>
+  </ul>
+  <div data-opt="Deep dive: mapping templates and reaching the backend">
+    <p>A REST API picks the mapping template by the request's <code>Content-Type</code>; with no matching template the body passes through unchanged (configurable). Templates can emit any text, so a simple fixed request body is possible, but AWS recommends proxy integrations over mapping templates where possible, because code is easier to test and version.</p>
+    <p>To reach an on-premises service, run the Lambda translator in private subnets with a route over Direct Connect or VPN (Day 2, Direct Connect), or use a REST API <b>private integration</b> through a VPC link to a Network or Application Load Balancer that forwards to the backend.</p>
+  </div>
+
+  <h3>EventBridge Pipes: transform the stream, not the endpoint</h3>
+  <p>A pipe connects <b>one source</b> (SQS, Kinesis, DynamoDB Streams, Amazon MQ, MSK or Kafka) to <b>one target</b>, with optional steps in between: <b>filter</b>, <b>enrichment</b> and an <b>input transformer</b>. Enrichment calls a Lambda function, an Express workflow, an API Gateway API or an API destination <b>synchronously</b> (response up to 6 MB) and can also drop events by returning an empty result. Order from streams is preserved. Use it when a legacy producer emits records in its own format (a fixed-width line from a mainframe queue) and new consumers want clean JSON events, without writing a poller.</p>
+  <div class="callout first"><b class="h">First look: Amazon AppFlow</b>Managed, no-code data flows between SaaS applications (Salesforce, SAP, ServiceNow, Zendesk and others) and AWS (S3, Redshift, EventBridge), with field mapping, filtering and masking, run on demand, on a schedule or on an event. Covered in Day 3, Streaming and batch pipelines.</div>
+
+  <h3>The anti-corruption layer</h3>
+  <p>An <b>anti-corruption layer</b> is a translation component between a new service and a legacy system with a different data model. The new service speaks its own clean model; the layer converts calls and data both ways. The facade and the enrichment function above are anti-corruption layers. Gradually replacing the legacy system behind it is the <b>strangler fig</b> pattern: Day 5, Replatform and refactor.</p>
+  <div data-opt="Deep dive: the costs AWS lists for an anti-corruption layer">
+    <ul>
+      <li>One more component to <b>scale, monitor and release</b> through CI/CD.</li>
+      <li>A possible <b>single point of failure</b>: add retries with backoff and circuit breakers, plus alerts.</li>
+      <li>Extra <b>latency</b> from each translation; test it where response time matters.</li>
+      <li>If it is temporary, record it as <b>technical debt</b> and remove it once all callers have moved.</li>
+    </ul>
+  </div>
+  <div class="anim" id="a-d3s10-legacy"></div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Change one side at a time. First lift the broker to Amazon MQ with no code change, then attach new consumers through Pipes or a Lambda event source mapping, and only then retire old producers. Keep all format translation in <b>one named layer</b> so the legacy format never leaks into new services.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Amazon MQ is the managed version of any broker." It offers two engines, ActiveMQ and RabbitMQ; other commercial brokers are not among them.</li>
+    <li>"Move JMS apps to SQS for the least effort." That rewrites the messaging code; Amazon MQ is the no-code-change path.</li>
+    <li>"An HTTP API can convert JSON to XML in a mapping template." Body transformation is a REST API feature; HTTP APIs map only parameters.</li>
+    <li>"Amazon MQ scales like SQS." A broker has an instance size and a deployment mode; SQS and SNS are the near-unlimited options for new code.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "JMS", "AMQP", "MQTT", "existing ActiveMQ or RabbitMQ", "without code changes" &rarr; Amazon MQ (active/standby or cluster for HA). "SOAP or XML backend, clients need REST/JSON" &rarr; API Gateway REST API plus Lambda. "Enrich or reshape events from a queue or stream before a target" &rarr; EventBridge Pipes. "Salesforce data to S3 on a schedule" &rarr; AppFlow.</li>
+    <li><b>Usual distractors:</b> rewriting to SQS when the stem forbids code changes; a single-instance broker when high availability is required; HTTP API body transforms; a fleet of EC2 pollers instead of Pipes.</li>
+    <li><b>Deciding detail:</b> whether the legacy side can change. If not, the AWS side must speak its protocol (MQ) or translate for it (facade, Pipes).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Active/standby or cluster?</dt><dd>It follows the engine. ActiveMQ uses active/standby: one broker serves, the standby in another AZ takes over from shared storage, and clients reconnect through a failover URL. RabbitMQ uses a 3-node cluster across 3 AZs behind an NLB.</dd>
+    <dt>Lambda translator or mapping template?</dt><dd>A mapping template for simple field reshaping of JSON with no code to maintain; a Lambda function as soon as you parse XML or fixed-width data, call several backends or need tests.</dd>
+    <dt>Where should the anti-corruption layer live?</dt><dd>Close to the new service that owns the clean model, owned by that team. One shared layer for everything becomes a bottleneck and a single point of failure.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain when you would choose Amazon MQ, an API Gateway and Lambda facade, or EventBridge Pipes for a legacy integration, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>If existing apps speak a broker protocol such as JMS, AMQP, MQTT, STOMP or OpenWire and must move without code changes, I lift them to Amazon MQ: ActiveMQ active/standby across two AZs, or a three-node RabbitMQ cluster. New code uses SQS and SNS. If new clients need JSON but the backend is an unchangeable SOAP service, an API Gateway REST API fronts a Lambda function that builds the XML request and parses the reply; mapping templates suit only simple JSON reshaping. If a legacy producer writes its own format to a queue or stream, an EventBridge Pipe filters, enriches and transforms the records. Each is an anti-corruption layer that keeps the old model out of new services.</div></div>
+  <div class="quiz" data-q="d3s10"></div>
+</section>

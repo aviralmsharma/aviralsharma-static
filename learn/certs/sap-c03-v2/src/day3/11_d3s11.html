@@ -1,0 +1,124 @@
+<!-- ================= D3S11 CHOOSING A DATABASE ================= -->
+<section class="sec" id="d3s11" data-title="Choosing a database" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Choosing a database: purpose-built engines by access pattern, consistency and scale</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> write down <b>how the application reads and writes</b> (by key, by join, by relationship, by time window, by full scan), how much <b>write scale</b> and <b>latency</b> it needs, and what <b>consistency across AZs and Regions</b> it demands; then pick the engine whose <b>data model makes that pattern cheap</b>: relational (RDS, Aurora, Aurora DSQL, Aurora Limitless), key-value (DynamoDB), document, wide-column, graph, in-memory, time series, or a warehouse (Redshift) for analytics.</p>
+
+  <h3>Why it matters</h3>
+  <p>Exam stems describe a workload, not a service: a cart read by user ID at any scale, a fraud check that follows links between accounts, a dashboard over two years of orders, a ledger active in two Regions. All four answers "store data"; the right one is built for <b>that access pattern</b>, and the usual wrong one forces one database to do everything.</p>
+
+  <h3>Six questions to ask before you pick</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Question</th><th>If the answer is...</th><th>It leans towards</th></tr>
+    <tr><td><b>1. How is data read?</b></td><td>By key / ad hoc SQL with joins / fields inside JSON / many-hop relationships / time windows / huge scans</td><td>DynamoDB / RDS, Aurora / DocumentDB / Neptune / Timestream for InfluxDB / Redshift</td></tr>
+    <tr><td><b>2. Transactions and joins?</b></td><td>Multi-table <b>ACID</b> transactions, foreign keys, joins</td><td>Relational (DynamoDB has transactions but <b>no joins</b>)</td></tr>
+    <tr><td><b>3. Write scale?</b></td><td>One writer is enough / more than one writer</td><td>RDS, Aurora / Limitless, DSQL, DynamoDB</td></tr>
+    <tr><td><b>4. Latency?</b></td><td>Single-digit ms / microseconds</td><td>DynamoDB, Keyspaces, Aurora / ElastiCache, MemoryDB</td></tr>
+    <tr><td><b>5. Regions and consistency?</b></td><td>One Region / async copies in other Regions / active-active with <b>strong</b> consistency</td><td>Any / Aurora Global Database, DynamoDB global tables / Aurora DSQL, global tables with MRSC</td></tr>
+    <tr><td><b>6. Compatibility?</b></td><td>Oracle, SQL Server, MongoDB, Cassandra, InfluxDB to keep</td><td>The managed engine with that API</td></tr>
+  </table></div>
+
+  <h3>Data models in pictures</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="6" y="12" width="60" height="70" rx="4"/><text x="36" y="26" class="m" text-anchor="middle">orders</text><line x1="6" y1="32" x2="66" y2="32" style="stroke:var(--line2)"/><line x1="6" y1="48" x2="66" y2="48" style="stroke:var(--line2)"/><line x1="6" y1="64" x2="66" y2="64" style="stroke:var(--line2)"/><rect class="bx" x="86" y="12" width="58" height="70" rx="4"/><text x="115" y="26" class="m" text-anchor="middle">customers</text><line x1="86" y1="32" x2="144" y2="32" style="stroke:var(--line2)"/><line x1="86" y1="48" x2="144" y2="48" style="stroke:var(--line2)"/><line x1="66" y1="40" x2="86" y2="40" style="stroke:#527FFF;stroke-width:2"/><text x="76" y="92" class="m" text-anchor="middle">JOIN on customer_id</text></svg></div><div><h4>Relational</h4><p>Tables with a fixed schema, linked by keys. <b>Any question</b> can be asked later with joins, inside <b>ACID</b> transactions. Scaling writes is the hard part.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="6" y="14" width="46" height="20" rx="3" style="fill:#527FFF"/><text x="29" y="28" class="w" text-anchor="middle">user#42</text><rect x="6" y="40" width="46" height="20" rx="3" style="fill:#527FFF"/><text x="29" y="54" class="w" text-anchor="middle">user#77</text><rect x="6" y="66" width="46" height="20" rx="3" style="fill:#527FFF"/><text x="29" y="80" class="w" text-anchor="middle">cart#9</text><line x1="52" y1="24" x2="76" y2="24" style="stroke:var(--muted);stroke-width:1.5"/><line x1="52" y1="50" x2="76" y2="50" style="stroke:var(--muted);stroke-width:1.5"/><line x1="52" y1="76" x2="76" y2="76" style="stroke:var(--muted);stroke-width:1.5"/><rect class="bx" x="76" y="14" width="68" height="20" rx="3"/><rect class="bx" x="76" y="40" width="68" height="20" rx="3"/><rect class="bx" x="76" y="66" width="68" height="20" rx="3"/><text x="110" y="28" class="m" text-anchor="middle">item</text><text x="110" y="54" class="m" text-anchor="middle">item</text><text x="110" y="80" class="m" text-anchor="middle">item</text></svg></div><div><h4>Key-value</h4><p>The key is <b>hashed to a partition</b>, so a lookup touches one partition at any size. You design keys for <b>known access patterns</b> up front.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="14" y="8" width="122" height="80" rx="6"/><text x="24" y="26" class="m">{ "sku": "A-1",</text><text x="32" y="42" class="m">"price": 20,</text><text x="32" y="58" class="m">"tags": ["red"],</text><text x="32" y="74" class="m">"dims": {"w": 3} }</text></svg></div><div><h4>Document</h4><p><b>JSON-like documents</b> with nested fields that differ per document; index and query <b>any field</b>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><line x1="30" y1="30" x2="75" y2="60" style="stroke:var(--muted);stroke-width:1.5"/><line x1="75" y1="60" x2="120" y2="28" style="stroke:var(--muted);stroke-width:1.5"/><line x1="30" y1="30" x2="120" y2="28" style="stroke:var(--muted);stroke-width:1.5"/><line x1="75" y1="60" x2="110" y2="84" style="stroke:#DD344C;stroke-width:2"/><circle cx="30" cy="30" r="11" style="fill:#527FFF"/><circle cx="75" cy="60" r="11" style="fill:#527FFF"/><circle cx="120" cy="28" r="11" style="fill:#527FFF"/><circle cx="110" cy="84" r="9" style="fill:#DD344C"/><text x="30" y="34" class="w" text-anchor="middle">acct</text><text x="75" y="64" class="w" text-anchor="middle">card</text><text x="120" y="32" class="w" text-anchor="middle">IP</text></svg></div><div><h4>Graph</h4><p><b>Nodes and edges</b> are stored directly, so following a relationship is a hop, not a join. Many-hop questions stay fast.</p></div></div>
+  </div>
+
+  <h3>The AWS families at a glance</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Model</th><th>Service</th><th>Sweet spot</th><th>Loses when</th></tr>
+    <tr><td>Relational</td><td><b>Amazon RDS</b>: PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, Db2</td><td>Managed copy of an engine you already run, including commercial engines and their features</td><td>Writes outgrow one instance; you want shared storage and fast replicas</td></tr>
+    <tr><td>Relational</td><td><b>Aurora</b> MySQL- and PostgreSQL-compatible</td><td>Most relational OLTP: shared Multi-AZ storage, up to 15 low-lag replicas, Serverless capacity, Global Database</td><td>Oracle or SQL Server features are required; writes outgrow one writer</td></tr>
+    <tr><td>Distributed SQL</td><td><b>Aurora DSQL</b> <span class="chip new">C03 new</span></td><td>Serverless, PostgreSQL-compatible, active-active in one or several Regions with <b>strong consistency</b></td><td>The app needs extensions (pgvector, PostGIS), triggers, procedures or very large transactions</td></tr>
+    <tr><td>Sharded relational</td><td><b>Aurora PostgreSQL Limitless Database</b></td><td>Write throughput or storage beyond one Aurora instance, still one database image</td><td>A single writer is enough (extra moving parts for nothing)</td></tr>
+    <tr><td>Key-value</td><td><b>DynamoDB</b></td><td>Lookups by key at any scale, serverless, single-digit ms</td><td>Ad hoc queries, joins, reporting</td></tr>
+    <tr><td>Document</td><td><b>DocumentDB</b> (with MongoDB compatibility)</td><td>JSON documents with rich queries on any field; MongoDB workloads</td><td>Strict relational integrity across many entities</td></tr>
+    <tr><td>Wide-column</td><td><b>Keyspaces</b> (for Apache Cassandra)</td><td>Cassandra workloads (CQL) without running clusters; heavy writes, single-digit ms</td><td>Joins and ad hoc queries</td></tr>
+    <tr><td>Graph</td><td><b>Neptune Database</b> / <b>Neptune Analytics</b></td><td>Transactional graph (Gremlin, openCypher, SPARQL) / in-memory analytics over the whole graph, algorithms, vector search, GraphRAG</td><td>Data is not highly connected</td></tr>
+    <tr><td>In-memory</td><td><b>ElastiCache</b> (Valkey, Memcached, Redis OSS) / <b>MemoryDB</b></td><td>Cache in front of a database / <b>durable primary</b> database at in-memory speed</td><td>A cache is used as the only copy of critical data</td></tr>
+    <tr><td>Time series</td><td><b>Timestream for InfluxDB</b></td><td>IoT, metrics and telemetry with open-source InfluxDB APIs</td><td>General transactional data</td></tr>
+    <tr><td>Warehouse (OLAP)</td><td><b>Redshift</b></td><td>Columnar, massively parallel SQL analytics over terabytes to petabytes</td><td>Many small single-row transactions (OLTP)</td></tr>
+  </table></div>
+  <ul>
+    <li><span class="chip leg">Legacy</span> <b>Timestream for LiveAnalytics</b> closed to new customers on 20 Jun 2025; new time-series designs use Timestream for InfluxDB.</li>
+    <li><span class="chip leg">Legacy</span> <b>Amazon QLDB</b> reached end of support on 31 Jul 2025; AWS points ledger and audit use cases to <b>Aurora PostgreSQL</b>. QLDB is only ever a distractor.</li>
+  </ul>
+
+  <h3>Relational: four ways to run SQL on AWS</h3>
+  <div class="cmp">
+    <div><h4>RDS</h4><ul><li>One <b>DB instance</b> per database with its own EBS storage; replicas copy data with the <b>engine's own replication</b>.</li><li>Six engines, including <b>Oracle, SQL Server and Db2</b>: the answer when licences or engine features must stay.</li></ul></div>
+    <div><h4>Aurora</h4><ul><li>Compute separated from a <b>shared cluster volume</b> copied six ways across three AZs. Replicas read the same volume, so lag is usually well under 100 ms.</li><li>Still <b>one writer</b> per cluster.</li></ul></div>
+    <div><h4>Aurora DSQL</h4><ul><li>GA 27 May 2025. No instances, VPC or failover: separate relay, compute, transaction log and storage layers, each redundant across three AZs.</li><li>Lock-free <b>optimistic concurrency control</b>; designed for 99.99% (one Region) and 99.999% (multi-Region).</li></ul></div>
+    <div><h4>Aurora Limitless</h4><ul><li>GA 31 Oct 2024, PostgreSQL only. A <b>DB shard group</b> of <b>routers</b> and <b>shards</b> behind one cluster endpoint.</li><li>Rows of a <b>sharded table</b> are placed by a hash of the <b>shard key</b>; small <b>reference tables</b> are copied to every shard.</li></ul></div>
+  </div>
+  <p>The DSQL trade-off: you give up locks, some PostgreSQL features and big transactions, and get <b>no failover to manage</b> and <b>strongly consistent writes in more than one Region</b>. A multi-Region cluster has a read-write endpoint in each of two peered Regions plus a <b>witness Region</b> that takes part in the quorum, so the cluster stays consistent when one peer is lost.</p>
+  <div class="callout first"><b class="h">First look: availability mechanics and global NoSQL</b>How RDS Multi-AZ, read replicas, Aurora failover and Aurora Global Database actually work is the next section, <b>Day 3, Relational HA and Aurora Global Database</b>. DynamoDB global tables, DSQL multi-Region and MemoryDB Multi-Region are in <b>Day 3, NoSQL at global scale</b>; caching patterns in <b>Day 3, Caching</b>.</div>
+
+  <h3>Non-relational: the three distinctions the exam tests</h3>
+  <ul>
+    <li><b>DynamoDB</b>: list the access patterns first, then design partition and sort keys (and indexes) so each is one request. Great for carts, sessions and device state; painful for the question nobody planned.</li>
+    <li><b>Neptune Database vs Neptune Analytics</b>: Database serves many small graph transactions with up to 15 replicas. Analytics loads a graph (from Neptune Database or S3) <b>into memory</b> to run algorithms such as PageRank over most of it in seconds.</li>
+    <li><b>ElastiCache vs MemoryDB</b>: ElastiCache is a <b>cache</b>; a lost node means misses, not lost business data. <b>MemoryDB</b> acknowledges a write only after it is in a <b>Multi-AZ transaction log</b>, so it can be the primary database: microsecond reads, single-digit ms writes, 99.99% availability.</li>
+  </ul>
+  <div data-opt="Newer than the exam: durable ElastiCache for Valkey">
+    <p>The AWS database decision guide (updated Dec 2026) lists an optional durability mode for node-based ElastiCache for Valkey 9.0 clusters, and positions MemoryDB mainly for in-memory primaries that need active-active writes in more than one Region. Exam questions were written earlier: treat MemoryDB as the answer for a durable in-memory primary and ElastiCache as the cache.</p>
+  </div>
+
+  <h3>OLTP or OLAP: two jobs, two engines</h3>
+  <div class="two">
+    <div><b>OLTP</b> (online transaction processing): many short reads and writes of a few rows, row-oriented storage, indexes, high concurrency. RDS, Aurora, DSQL, DynamoDB.</div>
+    <div><b>OLAP</b> (online analytical processing): few large queries that scan and aggregate columns over huge tables. <b>Redshift</b> stores data by column and spreads each query across many nodes.</div>
+  </div>
+  <p>Reports on the OLTP primary steal its capacity; home-made ETL adds lag and code. <b>Zero-ETL integrations</b> replicate Aurora, RDS and DynamoDB into Redshift within seconds, with no pipeline to build (Day 3, Data lake and lakehouse).</p>
+
+  <h3>Polyglot persistence: one application, several databases</h3>
+  <div class="arch"><svg viewBox="0 0 900 300" role="img" aria-label="An e-commerce application using six purpose-built databases">
+    <rect x="370" y="20" width="160" height="54" rx="8" style="fill:#ED7100"/><text x="450" y="44" class="w" text-anchor="middle">Store application</text><text x="450" y="62" class="w" text-anchor="middle" style="font-size:11px">microservices</text>
+    <rect x="20" y="140" width="130" height="64" rx="8" style="fill:#527FFF"/><text x="85" y="166" class="w" text-anchor="middle">DynamoDB</text><text x="85" y="186" class="w" text-anchor="middle" style="font-size:11px">cart, sessions</text>
+    <rect x="170" y="140" width="130" height="64" rx="8" style="fill:#527FFF"/><text x="235" y="166" class="w" text-anchor="middle">DocumentDB</text><text x="235" y="186" class="w" text-anchor="middle" style="font-size:11px">product catalog</text>
+    <rect x="320" y="140" width="130" height="64" rx="8" style="fill:#527FFF"/><text x="385" y="166" class="w" text-anchor="middle">Aurora</text><text x="385" y="186" class="w" text-anchor="middle" style="font-size:11px">orders, inventory</text>
+    <rect x="470" y="140" width="130" height="64" rx="8" style="fill:#527FFF"/><text x="535" y="166" class="w" text-anchor="middle">ElastiCache</text><text x="535" y="186" class="w" text-anchor="middle" style="font-size:11px">hot product pages</text>
+    <rect x="620" y="140" width="130" height="64" rx="8" style="fill:#527FFF"/><text x="685" y="166" class="w" text-anchor="middle">Neptune</text><text x="685" y="186" class="w" text-anchor="middle" style="font-size:11px">"bought together"</text>
+    <rect x="320" y="236" width="130" height="50" rx="8" style="fill:#8C4FFF"/><text x="385" y="258" class="w" text-anchor="middle">Redshift</text><text x="385" y="276" class="w" text-anchor="middle" style="font-size:11px">sales analytics</text>
+    <line class="ln" x1="420" y1="74" x2="85" y2="140" marker-end="url(#va)"/>
+    <line class="ln" x1="435" y1="74" x2="235" y2="140" marker-end="url(#va)"/>
+    <line class="ln" x1="450" y1="74" x2="385" y2="140" marker-end="url(#va)"/>
+    <line class="ln" x1="465" y1="74" x2="535" y2="140" marker-end="url(#va)"/>
+    <line class="ln" x1="480" y1="74" x2="685" y2="140" marker-end="url(#va)"/>
+    <line class="ln" x1="385" y1="204" x2="385" y2="236" marker-end="url(#va)"/>
+    <text x="470" y="226" class="m">zero-ETL</text>
+    <text x="770" y="160" class="m">Each store is chosen</text><text x="770" y="178" class="m">for one access</text><text x="770" y="196" class="m">pattern.</text>
+  </svg><div class="cap2">Cart by user ID (key-value), catalog by any attribute (document), orders in transactions (relational), hot pages in microseconds (cache), recommendations by relationship (graph), aggregates (warehouse).</div></div>
+  <p><b>Cost angle:</b> Database Savings Plans (Dec 2025) follow usage across most of these engines and Regions, but not Redshift (Day 4, storage, database and observability cost).</p>
+
+  <div class="anim" id="a-d3s11-chooser"></div>
+
+  <div data-opt="Deep dive: why Aurora DSQL uses optimistic concurrency">
+    <p>A classic database takes <b>locks</b>: a transaction that updates a row blocks others that want it until it commits. Across Regions that would mean holding locks for a cross-Region round trip, which kills throughput and invites deadlocks.</p>
+    <p>DSQL instead runs each transaction against a <b>snapshot</b> taken at BEGIN (isolation is fixed at Repeatable Read) and checks for conflicts only <b>at commit</b> ("adjudication"). If another transaction changed the same row and committed first, yours fails with <b>SQLSTATE 40001</b> (OC000) and the application <b>retries</b>. A schema change by another session gives OC001.</p>
+    <p>Consequences for design: make transactions <b>idempotent</b> and retry them; avoid hot keys (a single counter row that every transaction updates); prefer <b>random primary keys</b> such as UUIDs so writes spread over the key range; keep transactions small (at most 3,000 modified rows each). Foreign keys, joins, views and sequences are supported, so a relational schema alone is not a reason to avoid DSQL; extensions, triggers and stored procedures are.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Write the access-pattern list before you name a service. Start from one main store (Aurora, Aurora DSQL or DynamoDB) and add a specialised engine only for a pattern the main one serves badly.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"DynamoDB has no transactions." It has ACID transactions across items and tables; what it lacks is <b>joins and ad hoc queries</b>.</li>
+    <li>"Aurora DSQL is Aurora PostgreSQL stretched over Regions." It is a different, distributed engine with optimistic concurrency, no instances and a smaller PostgreSQL feature set.</li>
+    <li>"ElastiCache can hold the only copy of orders." A cache is rebuilt from a source of truth. For an in-memory system of record use MemoryDB.</li>
+    <li>"Neptune Analytics replaces Neptune Database." Analytics runs whole-graph algorithms in memory; Database serves the transactional graph. They complement each other.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "key-value", "any scale", "serverless", "session", "cart" point to <b>DynamoDB</b>; "JSON", "MongoDB" to <b>DocumentDB</b>; "Cassandra", "CQL" to <b>Keyspaces</b>; "relationships", "fraud ring", "knowledge graph" to <b>Neptune</b>; "microseconds" plus "durable" to <b>MemoryDB</b>; "IoT metrics", "InfluxDB" to <b>Timestream for InfluxDB</b>; "aggregate", "BI", "petabytes" to <b>Redshift</b>; "active-active", "strong consistency", "PostgreSQL" to <b>Aurora DSQL</b>; "Oracle" or "SQL Server" features to <b>RDS</b>.</li>
+    <li><b>Usual distractors:</b> QLDB or Timestream for LiveAnalytics for a new design (legacy); DynamoDB for ad hoc reporting; ElastiCache as the system of record; Redshift for OLTP; a self-managed database on EC2 when a managed engine with the same API exists.</li>
+    <li><b>Deciding detail:</b> the read pattern first, then whether strong consistency must hold across Regions, then compatibility with the engine the company already runs.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Aurora PostgreSQL or Aurora DSQL for a new service?</dt><dd>DSQL when the app fits its SQL surface (no extensions, triggers or procedures, small transactions) and you want no instances and optional active-active Regions. Aurora PostgreSQL for extensions such as pgvector or PostGIS, the full feature set, or a migration of an existing PostgreSQL database.</dd>
+    <dt>Limitless or DSQL for write scale?</dt><dd>Limitless keeps the Aurora PostgreSQL engine and its locking behaviour, and scales writes by sharding on a key you choose; fast joins need collocated tables or reference tables. DSQL scales without a shard key and adds multi-Region strong consistency, at the price of optimistic concurrency and a smaller feature set.</dd>
+    <dt>What replaces QLDB for an audit ledger?</dt><dd>AWS points QLDB customers to Aurora PostgreSQL. A common design is an append-only history table written in the same transaction as the change, with hashing in the application if tamper evidence is needed.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="MSB_mHUJUaA" data-title="AWS re:Invent 2024 - AWS databases: The foundation for data-driven and generative AI apps (DAT201)" data-why="The AWS database portfolio tour that the AWS database decision guide links to; recorded at re:Invent 2024, before Aurora DSQL GA (it was in preview then). Skim it for the purpose-built story." data-min="60" data-src="AWS Events"></div>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how you choose between Aurora, Aurora DSQL, DynamoDB and Redshift for a new workload.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>I start from the access pattern. If the application reads by key or a few known patterns and needs any scale with no servers, DynamoDB fits: the key is hashed to a partition, so latency stays flat, but there are no joins or ad hoc queries. If it needs SQL with joins and multi-row ACID transactions, it is relational. Aurora is the default there: a shared storage volume across three AZs, up to 15 replicas, one writer. If the app fits DSQL's PostgreSQL subset and needs serverless operation or active-active Regions with strong consistency, Aurora DSQL is better, with optimistic concurrency so the app must retry conflicts. If the questions are big aggregates over years of data, that is OLAP, so Redshift, fed from the OLTP database with zero-ETL rather than reports on the primary.</div></div>
+  <div class="quiz" data-q="d3s11"></div>
+</section>

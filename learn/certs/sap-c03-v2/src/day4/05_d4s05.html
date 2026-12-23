@@ -1,0 +1,88 @@
+<!-- ================= D4S05 ML INFERENCE WITH SAGEMAKER AI ================= -->
+<section class="sec" id="d4s05" data-title="ML inference with SageMaker AI" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>ML inference with Amazon SageMaker AI: four ways to serve a model and how to roll out safely</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> pick the SageMaker AI inference option from <b>how long the caller can wait</b>, <b>how big the payload is</b> and <b>how bursty the traffic is</b> (real-time, serverless, asynchronous or batch transform), pack many models with <b>multi-model endpoints</b> or <b>inference components</b>, and ship new versions with <b>deployment guardrails</b> and <b>shadow tests</b>.</p>
+
+  <h3>Why it matters</h3>
+  <p>Skill 1.2.3 is about <b>ML inference architectures</b>. Not every model is a foundation model on Bedrock: fraud scores, demand forecasts, image classifiers and your own open-weight models need hosting with the right latency and cost. Exam stems give payload sizes, wait times and traffic shapes, and each option has hard limits that rule the others out. Model training and fine-tuning are out of scope for this exam.</p>
+  <p class="small">Naming: <b>Amazon SageMaker AI</b> is the former Amazon SageMaker (renamed 3 Dec 2024); "SageMaker" now names the unified data and AI platform.</p>
+
+  <h3>The four inference options</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Option</th><th>How it works</th><th>Limits that decide questions</th><th>Choose it when</th></tr>
+    <tr><td><b>Real-time endpoint</b></td><td>Instances behind an HTTPS endpoint; the caller waits for the response. Auto scaling on metrics such as InvocationsPerInstance.</td><td>Payload up to <b>25 MB</b>, response within <b>60 s</b> (8 minutes for streaming responses). GPUs available.</td><td>Steady traffic that needs low latency, or any GPU model called interactively.</td></tr>
+    <tr><td><b>Serverless Inference</b></td><td>No instances to choose; SageMaker AI scales compute with traffic and <b>to zero</b> when idle. Pay per use.</td><td>Memory <b>1,024 to 6,144 MB</b>; max concurrency <b>up to 200</b> per endpoint; payload <b>4 MB</b>; <b>60 s</b>. <b>No GPUs</b>, no VPC configuration, no multi-model endpoints, no Model Monitor. Cold starts.</td><td>Intermittent or unpredictable traffic with idle periods, small CPU models, cold starts acceptable.</td></tr>
+    <tr><td><b>Asynchronous Inference</b></td><td>The payload goes to <b>S3</b>; <code>InvokeEndpointAsync</code> queues the request and returns an output location; results land in S3, with optional <b>SNS</b> success or error notifications.</td><td>Payload up to <b>1 GB</b>, processing up to <b>1 hour</b> (default timeout 15 minutes). Can <b>scale to zero</b> instances.</td><td>Large inputs (images, documents, audio), long inference, near-real-time is enough, idle periods to save on.</td></tr>
+    <tr><td><b>Batch transform</b></td><td>A job reads a dataset from S3, runs the model over it and writes results to S3; no persistent endpoint.</td><td>GB-scale datasets, runs for hours or days; nothing to keep running afterwards.</td><td>Offline scoring of a whole dataset (nightly churn scores, monthly re-scoring).</td></tr>
+  </table></div>
+  <div class="arch"><svg viewBox="0 0 900 200" role="img" aria-label="SageMaker asynchronous inference flow">
+    <rect x="10" y="70" width="120" height="60" rx="8" class="bx"/><text x="70" y="98" text-anchor="middle">Client</text><text x="70" y="116" text-anchor="middle" class="m">app</text>
+    <rect x="180" y="20" width="130" height="50" rx="8" fill="#7AA116"/><text class="w" x="245" y="42" text-anchor="middle">S3 input</text><text class="w" x="245" y="58" text-anchor="middle" font-size="10">up to 1 GB</text>
+    <rect x="370" y="60" width="200" height="80" rx="10" fill="#01A88D"/><text class="w" x="470" y="88" text-anchor="middle">Async endpoint</text><text class="w" x="470" y="106" text-anchor="middle" font-size="11">internal queue</text><text class="w" x="470" y="124" text-anchor="middle" font-size="11">instances 0..N</text>
+    <rect x="630" y="20" width="130" height="50" rx="8" fill="#7AA116"/><text class="w" x="695" y="50" text-anchor="middle">S3 output</text>
+    <rect x="630" y="130" width="130" height="50" rx="8" fill="#E7157B"/><text class="w" x="695" y="152" text-anchor="middle">SNS</text><text class="w" x="695" y="168" text-anchor="middle" font-size="10">success / error</text>
+    <path class="ln" d="M130,85 L178,50" marker-end="url(#va)"/><text x="140" y="56" class="m" font-size="11">1 upload</text>
+    <path class="ln" d="M130,110 L368,105" marker-end="url(#va)"/><text x="200" y="125" class="m" font-size="11">2 InvokeEndpointAsync (S3 URI)</text>
+    <path class="ln" d="M570,85 L628,50" marker-end="url(#va)"/><text x="580" y="56" class="m" font-size="11">3</text>
+    <path class="ln" d="M570,120 L628,150" marker-end="url(#va)"/><text x="582" y="150" class="m" font-size="11">4</text>
+  </svg><div class="cap2">The caller gets an identifier and the output location at once; it never holds a connection open for the inference. An endpoint with an async configuration accepts only async calls.</div></div>
+
+  <div class="anim" id="a-d4s05-chooser"></div>
+
+  <h3>Many models on one endpoint</h3>
+  <ul>
+    <li><b>Multi-model endpoint</b>: one container and one fleet serve <b>many models of the same framework</b>, loaded from S3 on demand and cached. Fits thousands of similar per-customer models where each is called rarely. A cold model pays a load delay.</li>
+    <li><b>Multi-container endpoint</b>: up to <b>15 different containers</b> (different frameworks) on one endpoint, each invoked directly.</li>
+    <li><b>Inference components</b>: each model gets its own CPU, GPU and memory allocation, copies and scaling policy on shared instances. With inference components, a real-time endpoint can <b>scale to zero</b> (MinInstanceCount 0); scaling out again takes minutes, so the first request after idle fails or waits.</li>
+  </ul>
+
+  <h3>Rolling out a new model safely</h3>
+  <div class="cmp">
+    <div><h4>Shadow test</h4><ul><li>Copies a share of production requests to a <b>shadow variant</b>.</li><li>Only the production variant answers callers; you compare latency and errors.</li><li>Real-time endpoints only. Use it to test with real traffic and <b>no user impact</b>.</li></ul></div>
+    <div><h4>Deployment guardrails</h4><ul><li><b>Blue/green</b> with all-at-once, <b>canary</b> or <b>linear</b> traffic shifting, a <b>baking period</b> and <b>auto rollback</b> when CloudWatch alarms fire.</li><li>Or <b>rolling</b> deployment in batches.</li><li>Real-time and async endpoints.</li></ul></div>
+  </div>
+  <p><b>Inference Recommender</b> load-tests instance types for a real-time model and reports latency, throughput and cost, so sizing is measured rather than guessed. For hardware, <b>AWS Inferentia2</b> (Inf2) instances are built for inference (AWS cites up to 40% better price performance than comparable EC2) and <b>Trainium</b> for training; both need the AWS Neuron SDK.</p>
+  <p><b>SageMaker Model Monitor</b> and <b>Clarify</b> <span class="chip leg">Legacy</span> are closed to new customers since 30 Jul 2026 (existing users continue).</p>
+  <div class="callout first"><b class="h">First look: watching a deployed model</b>Endpoints publish <code>AWS/SageMaker</code> metrics such as Invocations, ModelLatency and OverheadLatency (both in <b>microseconds</b>) and 4XX/5XX errors. Drift and quality monitoring, including what replaces Model Monitor, are in Day 4, Evaluating and monitoring AI.</div>
+
+  <h3>Bedrock, SageMaker AI or Bedrock Custom Model Import</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Option</th><th>You manage</th><th>Choose it when</th></tr>
+    <tr><td><b>Amazon Bedrock</b> (Day 4, Bedrock primer)</td><td>Nothing but the API call: serverless foundation models priced per token</td><td>The model you need is in the Bedrock catalog and you want Guardrails, knowledge bases and agents around it.</td></tr>
+    <tr><td><b>Bedrock Custom Model Import</b></td><td>The weights: import a customized open-weight model (Hugging Face safetensors in S3) of a supported architecture such as Llama, Mistral, Mixtral, Qwen or GPT-OSS</td><td>You fine-tuned a supported open model elsewhere and want it serverless on demand behind the Bedrock API. Text models under 200 GB of weights; no batch inference.</td></tr>
+    <tr><td><b>SageMaker AI endpoints</b></td><td>Container, instance type, scaling, rollout</td><td>Classic ML models (XGBoost, vision, forecasting), unsupported architectures, custom containers, GPU choice, VPC network isolation or the async and batch patterns above.</td></tr>
+  </table></div>
+
+  <div data-opt="Deep dive: scaling, cold starts and sizing details">
+    <ul>
+      <li><b>Serverless memory</b> also sets CPU: more memory gives more vCPUs. Size memory at least as large as the model. <b>Provisioned concurrency</b> keeps a number of workers warm for predictable bursts and can be scheduled with Application Auto Scaling.</li>
+      <li>Account-wide serverless concurrency is shared by all serverless endpoints in a Region (1,000 in the large Regions, 500 in others); per-endpoint max concurrency stops one endpoint taking it all.</li>
+      <li>You cannot convert a real-time endpoint into a serverless one; the other direction works but is one way.</li>
+      <li><b>Async scale to zero</b>: set the minimum capacity to 0 and add a scaling policy on the backlog metric so the first queued request brings an instance back.</li>
+      <li>Latency split: total latency is network plus <b>OverheadLatency</b> (SageMaker AI) plus <b>ModelLatency</b> (your container). If ModelLatency dominates, change the instance or the model; if overhead dominates, look at payload size and cold starts.</li>
+      <li>SageMaker Savings Plans (1 or 3 years, up to 64% off) cover steady endpoint usage; cost is in Day 4, Purchase options.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Turn the stem into three numbers before reading the options: <b>payload size</b> (4 MB, 25 MB, 1 GB), <b>allowed wait</b> (60 s, 1 hour, hours) and <b>idle time</b> (always busy or not). Those three, plus "needs a GPU", usually leave one option. Then add guardrails for the rollout and a scaling policy for the traffic.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Real-time payloads are limited to 6 MB." Current docs say 25 MB; older notes and one older doc page still say 6 MB.</li>
+    <li>"Serverless Inference can host a GPU model." It cannot; GPU models go to real-time or async endpoints.</li>
+    <li>"Only serverless scales to zero." Async endpoints and real-time endpoints with inference components can scale to zero instances too.</li>
+    <li>"A shadow test shifts some users to the new model." Shadow responses are never returned; canary and linear guardrails shift real users.</li>
+    <li>"Batch transform needs an endpoint running." It runs as a job and leaves nothing behind.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "unpredictable traffic, idle for hours, cold starts acceptable, no GPU" points to Serverless Inference; "payloads of several hundred MB, processing takes 20 minutes, notify when done" points to Async with SNS; "score 50 million records every night" points to Batch transform; "thousands of per-tenant models" points to a multi-model endpoint; "test with live traffic without affecting users" points to shadow tests; "shift 10 percent and roll back on alarm" points to deployment guardrails (canary).</li>
+    <li><b>Usual distractors:</b> serverless for GPU or 10 MB payloads, real-time for 1 GB inputs, an always-on real-time endpoint for a nightly job, Model Monitor for a new customer.</li>
+    <li><b>Deciding detail:</b> the hard limits: 4 MB and no GPU (serverless), 25 MB and 60 s (real-time), 1 GB and 1 hour (async).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can a single model serve both interactive calls and big nightly scoring?</dt><dd>Yes, with two deployments of the same model artifact: a real-time endpoint for the app and a batch transform job for the nightly run. Each scales and costs on its own pattern.</dd>
+    <dt>How do I keep inference traffic private?</dt><dd>Real-time and async endpoints support VPC configuration and an interface endpoint for the runtime API. Serverless Inference does not support VPC configuration, which can rule it out.</dd>
+    <dt>When is Custom Model Import better than a SageMaker AI endpoint for my fine-tuned Llama?</dt><dd>When you want pay-per-use serverless inference and Bedrock features (the Bedrock runtime API, Guardrails, agents) without running instances. Choose SageMaker AI when you need your own container, a specific GPU or architecture outside the supported list.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how you choose between real-time, serverless, asynchronous and batch inference, with the limits that decide.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>First ask whether the caller waits. If a whole dataset is scored offline, use batch transform: a job reads S3 and writes S3 and nothing keeps running. If the caller can wait minutes, or the payload is larger than 25 MB, use asynchronous inference: input in S3 up to 1 GB, up to an hour of processing, results in S3 with SNS notifications, and it can scale to zero. If the caller waits for an answer, payloads up to 4 MB, no GPU and traffic with idle periods fit serverless inference, accepting cold starts. Otherwise use a real-time endpoint: up to 25 MB and 60 seconds, GPUs, auto scaling, and scale to zero only with inference components. Roll out new versions with deployment guardrails or test them first with a shadow variant.</div></div>
+  <div class="quiz" data-q="d4s05"></div>
+</section>

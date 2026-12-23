@@ -1,0 +1,111 @@
+<!-- ================= D2S02 RESILIENT HYBRID CONNECTIVITY ================= -->
+<section class="sec" id="d2s02" data-title="Resilient hybrid connectivity" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Resilient hybrid connectivity: Direct Connect models, VPN backup and BGP failover</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> resilience comes from spreading connections across <b>devices and DX locations</b> (the Resiliency Toolkit models, up to the 99.99% SLA with 4 connections in 2 locations), adding a <b>Site-to-Site VPN</b> as a lower-capacity backup, and letting <b>BGP</b> (longest prefix, local preference, AS path, with BFD for speed) decide which path carries traffic.</p>
+
+  <h3>Why it matters</h3>
+  <p>One DX connection is one port on one device in one building. A fiber cut, a router upgrade or a power failure takes it down, and with it every workload that needs the data center. The exam asks you to pick the cheapest design that survives a stated failure, to read SLA conditions, and to predict which path BGP chooses after a change.</p>
+
+  <h3>Name the failure first</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Failure</th><th>Survived by</th></tr>
+    <tr><td>Fiber cut or optic on one connection</td><td>A second connection (or a LAG member)</td></tr>
+    <tr><td>One AWS DX device (failure or maintenance)</td><td>A second connection on a <b>different device</b></td></tr>
+    <tr><td>Whole DX location (power, building)</td><td>Connections in a <b>second location</b></td></tr>
+    <tr><td>Your router or your data center</td><td>A second router, or a second data center with its own connections</td></tr>
+    <tr><td>Every DX path at once</td><td>A <b>Site-to-Site VPN</b> over the internet, at lower bandwidth</td></tr>
+  </table></div>
+
+  <h3>The Resiliency Toolkit models</h3>
+  <p>The <b>Resiliency Toolkit</b> is the connection wizard in the DX console. You pick a model; it orders the right number of same-speed dedicated connections, <b>refuses to place them on the same AWS device</b>, shows the SLA you can reach, and offers a <b>failover test</b> that brings BGP down on a VIF so you can prove traffic moves.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Model</th><th>Layout</th><th>Protects against</th><th>Does not protect against</th><th>SLA</th></tr>
+    <tr><td><b>Development and test</b></td><td>2 connections, <b>1 location</b>, separate devices</td><td>Device or link failure</td><td>Losing the location</td><td>No multi-site SLA (each connection has the single-connection 95%)</td></tr>
+    <tr><td><b>High resiliency</b></td><td>1 connection in each of <b>2 locations</b></td><td>Device, link and a whole location</td><td>A second failure while one location is down (one path left)</td><td><b>99.9%</b> (Multi-Site Non-Redundant)</td></tr>
+    <tr><td><b>Maximum resiliency</b></td><td><b>4 connections</b>: 2 per location, 2 locations, each on its own device</td><td>Device, link, a location, plus a further device failure</td><td>Losing both locations (add VPN)</td><td><b>99.99%</b> (Multi-Site Redundant)</td></tr>
+  </table></div>
+  <div class="arch"><svg viewBox="0 0 900 260" aria-hidden="true">
+    <rect x="10" y="20" width="160" height="100" rx="10" style="fill:none;stroke:var(--muted);stroke-dasharray:6 4"/><text x="20" y="40">Data center 1</text>
+    <rect x="35" y="55" width="110" height="40" rx="6" style="fill:var(--soft2);stroke:var(--line2)"/><text x="90" y="80" text-anchor="middle">Router 1</text>
+    <rect x="10" y="140" width="160" height="100" rx="10" style="fill:none;stroke:var(--muted);stroke-dasharray:6 4"/><text x="20" y="160">Data center 2</text>
+    <rect x="35" y="175" width="110" height="40" rx="6" style="fill:var(--soft2);stroke:var(--line2)"/><text x="90" y="200" text-anchor="middle">Router 2</text>
+    <rect x="300" y="20" width="200" height="100" rx="10" style="fill:none;stroke:#8C4FFF;stroke-width:2"/><text x="310" y="38">DX location A</text>
+    <rect x="320" y="50" width="70" height="26" rx="5" style="fill:#8C4FFF"/><text x="355" y="68" class="w" text-anchor="middle" style="font-size:11px">device 1</text>
+    <rect x="410" y="50" width="70" height="26" rx="5" style="fill:#8C4FFF"/><text x="445" y="68" class="w" text-anchor="middle" style="font-size:11px">device 2</text>
+    <rect x="300" y="140" width="200" height="100" rx="10" style="fill:none;stroke:#8C4FFF;stroke-width:2"/><text x="310" y="158">DX location B</text>
+    <rect x="320" y="170" width="70" height="26" rx="5" style="fill:#8C4FFF"/><text x="355" y="188" class="w" text-anchor="middle" style="font-size:11px">device 3</text>
+    <rect x="410" y="170" width="70" height="26" rx="5" style="fill:#8C4FFF"/><text x="445" y="188" class="w" text-anchor="middle" style="font-size:11px">device 4</text>
+    <line class="ln" x1="145" y1="70" x2="320" y2="63"/><line class="ln" x1="145" y1="80" x2="410" y2="70"/>
+    <line class="ln" x1="145" y1="190" x2="320" y2="183"/><line class="ln" x1="145" y1="200" x2="410" y2="190"/>
+    <rect x="600" y="90" width="120" height="50" rx="6" style="fill:#8C4FFF"/><text x="660" y="112" class="w" text-anchor="middle">DX gateway</text><text x="660" y="128" class="w" text-anchor="middle" style="font-size:11px">4 transit VIFs</text>
+    <line class="ln" x1="500" y1="70" x2="598" y2="105" marker-end="url(#va)"/><line class="ln" x1="500" y1="185" x2="598" y2="125" marker-end="url(#va)"/>
+    <rect x="770" y="90" width="110" height="50" rx="25" style="fill:#8C4FFF"/><text x="825" y="120" class="w" text-anchor="middle">TGW</text>
+    <line class="ln" x1="720" y1="115" x2="768" y2="115" marker-end="url(#va)"/>
+    <text x="450" y="254" class="m" text-anchor="middle">4 connections, 2 per location, each on a unique AWS device: the Multi-Site Redundant layout</text>
+  </svg><div class="cap2">Maximum resiliency. Each data center (or router) reaches both locations, so losing a router, a device, a link or a whole location still leaves at least two paths.</div></div>
+
+  <h3>What the SLA actually requires</h3>
+  <div class="kv">
+    <b>99.99%</b><span>Multi-Site Redundant: at least <b>4 connections across at least 2 DX locations</b>, at least 2 per location, <b>each on a unique AWS device</b> (check the device ID in the console), <b>Enterprise Support</b>, a completed <b>Well-Architected Review</b> with an AWS SA, and private endpoints in 2 or more AZs.</span>
+    <b>99.9%</b><span>Multi-Site Non-Redundant: at least <b>2 connections in at least 2 locations</b>, Enterprise Support, private endpoints in 2 or more AZs.</span>
+    <b>95%</b><span>Single connection. AWS does not recommend it for production.</span>
+    <b>Excluded</b><span><b>Hosted connections and hosted VIFs</b> from Partners. A <b>LAG counts as one connection</b>, so a 4-port LAG in one location is not Multi-Site anything.</span>
+  </div>
+
+  <div class="anim" id="a-d2s02-builder"></div>
+
+  <h3>Site-to-Site VPN: the backup path</h3>
+  <ul>
+    <li>Every VPN connection has <b>two tunnels</b>, each with its own public IP and ending in a different AZ. Configure both: AWS may move the active tunnel during maintenance.</li>
+    <li><b>Standard tunnel</b>: up to <b>1.25 Gbps</b> and 140,000 packets per second. <span class="chip chg">Changed Nov 2025</span> <b>Large Bandwidth Tunnels</b>: up to <b>5 Gbps</b> and 400,000 PPS per tunnel, but <b>only on a TGW or Cloud WAN</b> (not a VGW), both tunnels the same size, a customer gateway with a fixed IP, and no acceleration.</li>
+    <li><b>ECMP</b> across tunnels and connections works <b>only on a TGW</b> (or Cloud WAN) with <b>BGP</b>. A VGW sends all traffic over one tunnel across all its VPN connections. Example from the docs: 2 Large Bandwidth connections, ECMP over 4 tunnels, 20 Gbps.</li>
+    <li><b>Accelerated VPN</b> enters AWS at the nearest Global Accelerator edge location instead of crossing the internet to the Region; TGW-attached VPNs only.</li>
+    <li>Attach the VPN to the <b>same TGW</b> (or VGW) as the DX path and advertise the same prefixes. AWS then uses DX and keeps VPN as standby (next part).</li>
+  </ul>
+  <p>Size the backup honestly: a 10 Gbps DX backed by two standard tunnels gives about 2.5 Gbps with ECMP. If that is too little, use Large Bandwidth Tunnels, more VPN connections with ECMP, or a second DX location.</p>
+
+  <h3>How AWS picks a path</h3>
+  <p>For traffic <b>from AWS to on-premises</b>, AWS applies these rules in order:</p>
+  <ol>
+    <li><b>Longest prefix match</b> first, always. A /24 over VPN beats a /16 over DX.</li>
+    <li>Same prefix on DX and VPN: <b>DX wins</b>. On a VGW the order is DX BGP routes, then static VPN routes, then BGP VPN routes. On a TGW, <b>static routes win over every propagated route</b>; among propagated ones, VPC routes come first, then <b>DX gateway</b> routes, then VPN routes. The backup VPN route appears in the TGW table only after the DX route is withdrawn.</li>
+    <li>Between several DX VIFs with the same prefix: <b>local preference</b> communities you attach: <code>7224:7300</code> high, <code>7224:7200</code> medium, <code>7224:7100</code> low. They are evaluated <b>before</b> AS path. Without them, AWS prefers DX locations whose associated Region is the sending Region.</li>
+    <li>Then the <b>shorter AS_PATH</b> (you can prepend your ASN on the backup path), then MED (not recommended).</li>
+    <li>If everything is equal: <b>ECMP</b> across the VIFs (active/active).</li>
+  </ol>
+  <p>For traffic <b>from on-premises to AWS</b>, your router decides. Set local preference on your side too, or the two directions take different paths, and a stateful firewall in the middle drops the replies.</p>
+  <div class="anim" id="a-d2s02-paths"></div>
+
+  <h3>Fast failover with BFD</h3>
+  <p>BGP alone notices a dead peer only when the <b>hold timer</b> expires: <b>90 seconds</b> by default on DX. <b>Bidirectional Forwarding Detection (BFD)</b> sends tiny hello packets; DX supports a minimum interval of <b>300 ms with a multiplier of 3</b>, so a dead path is detected in about a second and BGP withdraws its routes at once. Configure BFD on your router for every VIF, and do not combine it with BGP graceful restart (AWS advises against it). On VPN, dead peer detection plays a similar role.</p>
+  <p><b>AWS Client VPN</b> is a different product: a managed, OpenVPN-based remote-access VPN for individual users' laptops, not for connecting networks.</p>
+
+  <div data-opt="Deep dive: maintenance signalling, VPN Concentrator and private IP VPN">
+    <p><b>Planned maintenance.</b> Before a DX device is drained, AWS signals it on the affected private and transit VIFs in three ways at once: it <b>prepends its ASN three extra times</b>, adds the community <code>7224:2200</code>, and adds the well-known GRACEFUL_SHUTDOWN community <code>65535:0</code>. The prepend works without configuration unless your router uses local preference (which beats AS path). Write an import policy that lowers local preference for routes carrying 7224:2200 or 65535:0, and traffic moves before the session drops: make-before-break.</p>
+    <p><b>Loop prevention.</b> If you re-advertise routes learned on one VIF to AWS on another, the AS_PATH contains 7224 twice and AWS drops them. Filter AWS-learned routes out of what you advertise.</p>
+    <p><b>VPN Concentrator</b> <span class="chip v">Nov 2025</span>: one TGW attachment for many small sites (up to 100 sites per concentrator, 5 per TGW, 100 Mbps per tunnel, BGP only). <b>Private IP VPN</b> runs IPsec over a DX transit VIF with private addresses, for encryption over DX; it is preferred over internet VPN routes in the TGW order.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>For production: Maximum resiliency for systems that must reach 99.99%, High resiliency for most others, plus a VPN on the same TGW as a last resort. Turn on BFD everywhere, tag primary and backup VIFs with local preference communities, mirror the preference on your own routers, and run the Toolkit failover test before go-live and after every change.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"A 4-port LAG gives 99.99%." A LAG is one connection on one device in one location.</li>
+    <li>"Two connections in the same location are highly resilient." That is the Development and test model; it fails with the building.</li>
+    <li>"AS path prepending makes my backup VIF standby." Not if local preference communities differ or are set: local preference is evaluated first.</li>
+    <li>"A static VPN route on the TGW is a safe backup." Static routes beat propagated DX routes on a TGW for the same prefix, so all traffic moves to the VPN.</li>
+    <li>"A VPN on a VGW can use both tunnels with ECMP." ECMP needs a TGW or Cloud WAN.</li>
+    <li>"Hosted connections count toward the SLA." They are excluded.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "highest resiliency", "99.99%", "critical workload" point to <b>4 connections, 2 locations, unique devices</b>; "survive a location failure at lowest cost" points to <b>2 locations</b>; "cost-effective backup" points to <b>Site-to-Site VPN on the same TGW</b>; "fail over within seconds" points to <b>BFD</b>; "VPN above 1.25 Gbps" points to <b>Large Bandwidth Tunnels or ECMP on a TGW</b>; "active/passive between two DX connections" points to <b>local preference communities</b>.</li>
+    <li><b>Usual distractors:</b> a LAG for location resiliency, a second VIF on the same connection, two connections in one location for "high availability", ECMP on a VGW, hosted connections for the SLA.</li>
+    <li><b>Deciding detail:</b> which failure must be survived, and whether the SLA requires unique devices and two locations.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Active/active or active/passive across two DX locations?</dt><dd>Active/active (same communities, ECMP) uses all bandwidth but each path must carry the full load after a failure. Active/passive (7224:7300 on primary, 7224:7100 on backup) keeps traffic predictable, for example through one firewall pair.</dd>
+    <dt>Is a VPN a good enough backup for a 100 Gbps DX?</dt><dd>Only for critical flows. Even 4 Large Bandwidth Tunnels with ECMP give 20 Gbps. For full capacity, add a second DX location.</dd>
+    <dt>How do I prove failover works?</dt><dd>Use the Resiliency Toolkit failover test, which brings down BGP on chosen VIFs for a set time, and watch CloudWatch metrics for the VIFs and connections.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain what happens, step by step, when DX location A loses power in a Maximum resiliency design with a VPN backup.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Both connections in location A go dark. BFD on those VIFs misses three 300 ms hellos, so in about a second BGP declares the sessions down and withdraws their routes. In the TGW route table the on-premises prefixes are still learned through the DX gateway, now only over the two VIFs in location B. If both had the same local preference, AWS was already doing ECMP and simply continues on the B paths; if A was primary with 7224:7300, B with 7224:7100 is now the best path. My routers do the same in the other direction. The VPN is not used, because DX-propagated routes beat VPN routes for the same prefix; its route would appear in the TGW table only if location B also failed. Capacity drops to the B connections, which is why each location must be sized for the full load. The SLA design (4 connections, 2 locations, unique devices) is exactly what made this a non-event.</div></div>
+  <div class="quiz" data-q="d2s02"></div>
+</section>

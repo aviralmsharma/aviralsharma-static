@@ -1,0 +1,151 @@
+<!-- ================= D1S07 IAM POLICY EVALUATION LOGIC ================= -->
+<section class="sec" id="d1s07" data-title="IAM policy evaluation logic" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>IAM policy evaluation logic: how AWS decides allow or deny</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every request starts as an implicit deny, any explicit Deny in any policy ends it, the organization guardrails (RCPs and SCPs), permissions boundaries and session policies can only take permissions away, and only identity-based or resource-based policies can grant, with both sides required when the principal and the resource are in different accounts.</p>
+
+  <h3>Why it matters</h3>
+  <p>Almost every security question on SAP-C03 is really a question about this flow: "why is this role denied", "which single change gives access", "which control stops even an administrator". If you can walk one request through the layers in your head, you can eliminate most options in seconds. The rest of Part B (cross-account roles, federation, data perimeters) builds on it.</p>
+
+  <h3>Step 0: the request context</h3>
+  <p>Before any policy is read, AWS turns the API call into a <b>request context</b>. Policies never see "the user"; they see these fields, and every condition key is a lookup into them.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Part of the context</th><th>Example for one S3 read</th><th>Read by</th></tr>
+    <tr><td class="nw"><b>Principal</b></td><td><code>arn:aws:sts::222222222222:assumed-role/DataReader/alice</code>, its account, org, tags</td><td><code>Principal</code>, <code>aws:PrincipalArn</code>, <code>aws:PrincipalOrgID</code>, <code>aws:PrincipalTag/...</code></td></tr>
+    <tr><td class="nw"><b>Action</b></td><td><code>s3:GetObject</code></td><td><code>Action</code>, <code>NotAction</code></td></tr>
+    <tr><td class="nw"><b>Resource</b></td><td><code>arn:aws:s3:::reports-a/q3.csv</code></td><td><code>Resource</code>, <code>aws:ResourceAccount</code>, <code>aws:ResourceOrgID</code></td></tr>
+    <tr><td class="nw"><b>Environment data</b></td><td>source IP, user agent, TLS or not, time</td><td><code>aws:SourceIp</code>, <code>aws:SecureTransport</code>, <code>aws:CurrentTime</code></td></tr>
+    <tr><td class="nw"><b>Resource data</b></td><td>tags on the object or bucket, table name</td><td><code>aws:ResourceTag/...</code> and service keys</td></tr>
+  </table></div>
+
+  <h3>The policy types: who grants, who only limits</h3>
+  <p>The IAM User Guide now lists ten policy types. The eight below are the ones the exam uses. The key idea: <b>only two kinds can grant</b> permissions to an IAM principal (plus ACLs, which are a legacy cross-account grant). Everything else is a filter.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Policy type</th><th>Attached to</th><th class="nw">Grants?</th><th>What it does</th></tr>
+    <tr><td><b>Identity-based</b></td><td>IAM user, group or role</td><td>Yes</td><td>What this identity may do, on which resources, under which conditions.</td></tr>
+    <tr><td><b>Resource-based</b></td><td>A resource: S3 bucket, KMS key, SQS queue, role trust policy...</td><td>Yes</td><td>Who (the <code>Principal</code> element) may act on this resource. The way to grant to <b>other accounts</b>.</td></tr>
+    <tr><td><b>Permissions boundary</b></td><td>IAM user or role (a managed policy)</td><td>No</td><td>The ceiling for what the identity-based policies can grant. Does not cap grants a resource-based policy makes to the session or user directly.</td></tr>
+    <tr><td><b>Session policy</b></td><td>Passed in the <code>AssumeRole*</code> or <code>GetFederationToken</code> call</td><td>No</td><td>Narrows one session of a role or federated user.</td></tr>
+    <tr><td><b>SCP</b></td><td>Organization root, OU or account</td><td>No</td><td>Maximum permissions of <b>principals</b> in member accounts, including their root user (taught in section 2 today).</td></tr>
+    <tr><td><b>RCP</b></td><td>Organization root, OU or account</td><td>No</td><td>Maximum permissions on <b>resources</b> in member accounts, whoever calls, even principals outside the org (section 3 today).</td></tr>
+    <tr><td><b>VPC endpoint policy</b></td><td>A VPC endpoint</td><td>No</td><td>Extra boundary for traffic through that endpoint. Default policy allows full access.</td></tr>
+    <tr><td><b>ACL</b></td><td>S3 buckets and objects (also WAF, VPC use the term)</td><td>Cross-account only</td><td>Non-JSON grants to other accounts. New S3 buckets have ACLs <b>disabled</b> by default (Bucket owner enforced).</td></tr>
+  </table></div>
+  <p class="small">The other two types in the IAM list: AWS RAM resource shares (section 5 today) and scope down policies for the STS <code>GetScopedCredentials</code> API. Scope down policies work like session policies, with one difference: a same-account resource policy that names the session cannot get around them.</p>
+  <div class="callout first"><b class="h">First look: VPC endpoints and KMS keys</b>A <b>VPC endpoint</b> lets resources in a VPC reach an AWS service without the internet; it can carry its own policy (Day 1, VPC building blocks, and Data perimeters later in Part B). A <b>KMS key</b> is an encryption key whose access is controlled by a <b>key policy</b>, a resource-based policy (Day 2, KMS in depth). Here you only need to know that both are policy-bearing objects in the flow.</div>
+
+  <h3>The evaluation flow</h3>
+  <div class="arch"><svg viewBox="0 0 900 310" role="img" aria-label="IAM policy evaluation flow">
+    <rect x="388" y="16" width="490" height="36" rx="8" fill="#7AA116"/><text class="w" x="633" y="39" text-anchor="middle">Final decision: ALLOW</text>
+    <rect x="10" y="262" width="868" height="36" rx="8" fill="#DD344C"/><text class="w" x="444" y="285" text-anchor="middle">Final decision: DENY (explicit at step 1, implicit everywhere else)</text>
+    <g>
+      <rect class="bx" x="10" y="108" width="112" height="86" rx="8"/><text x="66" y="132" text-anchor="middle" font-weight="600">1. Explicit Deny</text><text x="66" y="150" text-anchor="middle">anywhere?</text><text class="m" x="66" y="172" text-anchor="middle">all policy types</text>
+      <rect class="bx" x="136" y="108" width="112" height="86" rx="8"/><text x="192" y="132" text-anchor="middle" font-weight="600">2. RCPs</text><text x="192" y="150" text-anchor="middle">allow?</text><text class="m" x="192" y="172" text-anchor="middle">resource's account</text>
+      <rect class="bx" x="262" y="108" width="112" height="86" rx="8"/><text x="318" y="132" text-anchor="middle" font-weight="600">3. SCPs</text><text x="318" y="150" text-anchor="middle">allow?</text><text class="m" x="318" y="172" text-anchor="middle">principal's account</text>
+      <rect class="bx" x="388" y="108" width="112" height="86" rx="8"/><text x="444" y="132" text-anchor="middle" font-weight="600">4. Resource-</text><text x="444" y="150" text-anchor="middle">based allows?</text><text class="m" x="444" y="172" text-anchor="middle">bucket, key, trust</text>
+      <rect class="bx" x="514" y="108" width="112" height="86" rx="8"/><text x="570" y="132" text-anchor="middle" font-weight="600">5. Identity-</text><text x="570" y="150" text-anchor="middle">based allows?</text><text class="m" x="570" y="172" text-anchor="middle">user or role</text>
+      <rect class="bx" x="640" y="108" width="112" height="86" rx="8"/><text x="696" y="132" text-anchor="middle" font-weight="600">6. Boundary</text><text x="696" y="150" text-anchor="middle">allows?</text><text class="m" x="696" y="172" text-anchor="middle">only if attached</text>
+      <rect class="bx" x="766" y="108" width="112" height="86" rx="8"/><text x="822" y="132" text-anchor="middle" font-weight="600">7. Session</text><text x="822" y="150" text-anchor="middle">policy allows?</text><text class="m" x="822" y="172" text-anchor="middle">only if passed</text>
+    </g>
+    <path class="ln" d="M122,151 L134,151" marker-end="url(#va)"/><path class="ln" d="M248,151 L260,151" marker-end="url(#va)"/><path class="ln" d="M374,151 L386,151" marker-end="url(#va)"/>
+    <path class="ln" d="M500,151 L512,151" marker-end="url(#va)"/><path class="ln" d="M626,151 L638,151" marker-end="url(#va)"/><path class="ln" d="M752,151 L764,151" marker-end="url(#va)"/>
+    <path class="ln" d="M66,194 L66,260" marker-end="url(#va)"/><text class="m" x="72" y="232">yes</text>
+    <path class="ln" d="M192,194 L192,260" marker-end="url(#va)"/><text class="m" x="198" y="232">no</text>
+    <path class="ln" d="M318,194 L318,260" marker-end="url(#va)"/><text class="m" x="324" y="232">no</text>
+    <path class="ln" d="M570,194 L570,260" marker-end="url(#va)"/><text class="m" x="576" y="232">no</text>
+    <path class="ln" d="M696,194 L696,260" marker-end="url(#va)"/><text class="m" x="702" y="232">no</text>
+    <path class="ln" d="M822,194 L822,260" marker-end="url(#va)"/><text class="m" x="828" y="232">no</text>
+    <path class="ln" d="M444,108 L444,54" stroke-dasharray="5 4" marker-end="url(#va)"/><text class="m" x="450" y="86">yes, same account *</text>
+    <path class="ln" d="M822,108 L822,54" marker-end="url(#va)"/><text class="m" x="828" y="86">yes</text>
+    <text class="m" x="10" y="90">Start: implicit deny</text>
+  </svg><div class="cap2">The order the IAM User Guide documents. * Inside one account a resource-based Allow can end the evaluation early (nuances below). For a cross-account request the chain runs once for each account and both must end in Allow.</div></div>
+  <ol>
+    <li><b>Explicit deny wins.</b> AWS first looks for a <code>Deny</code> that matches the request in every applicable policy: SCPs, RCPs, resource-based, identity-based, boundaries, session policies. One match ends it.</li>
+    <li><b>RCPs</b> of the account that owns the resource must allow. <code>RCPFullAWSAccess</code> is attached everywhere and cannot be detached, so in practice RCPs act through Deny statements.</li>
+    <li><b>SCPs</b> of the account that owns the principal must allow, at every level from the root down to the account.</li>
+    <li><b>Resource-based policy.</b> Inside one account, an Allow here can be enough on its own.</li>
+    <li><b>Identity-based policy.</b> Without an Allow here (and without step 4 deciding), the result is an implicit deny.</li>
+    <li><b>Permissions boundary</b> and 7. <b>session policy</b>: if present, each must also allow. They never add anything.</li>
+  </ol>
+  <p><b>Implicit deny</b> is the default for every principal. The documented exception is the account root user, which in general has full access to its own account's resources (but SCPs and RCPs still apply to the root user of a member account).</p>
+  <div class="anim" id="a-d1s07-eval"></div>
+
+  <h3>Inside one account: either policy can grant, with exceptions</h3>
+  <p>For most resources in the same account, an Allow in <b>either</b> the identity-based policy <b>or</b> the resource-based policy is enough. Three nuances decide exam questions:</p>
+  <ul>
+    <li><b>IAM role trust policies and KMS key policies must explicitly allow.</b> An identity policy that allows <code>kms:Decrypt</code> has no effect unless the key policy allows it, either directly or with the default statement that enables IAM policies for the account. An identity policy can always <i>deny</i> KMS access without key policy help.</li>
+    <li><b>Which principal the resource policy names matters.</b> If it names an IAM user or a <b>role session</b> ARN (<code>arn:aws:sts::...:assumed-role/Role/session</code>), an implicit deny in the identity policy, boundary or session policy does not matter. If it names the <b>role</b> ARN (<code>arn:aws:iam::...:role/Role</code>), the boundary and session policy still limit it.</li>
+    <li><b>Some other services</b> also require an explicit Allow in their resource policy even within the account; the service documentation says so.</li>
+  </ul>
+
+  <h3>Across accounts: both sides must allow</h3>
+  <p>When the principal is in account B (the <b>trusted</b> account) and the resource in account A (the <b>trusting</b> account), AWS runs <b>two evaluations</b>. Account B checks the principal's identity policy, boundary, session policy and B's SCPs. Account A checks the resource-based policy and A's RCPs. The request is allowed only if both return Allow.</p>
+  <div class="two"><div>
+<pre><code>// Bucket policy in account A (111111111111)
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"AWS": "arn:aws:iam::222222222222:role/DataReader"},
+    "Action": "s3:GetObject",
+    "Resource": "arn:aws:s3:::reports-a/*"
+  }]
+}</code></pre></div><div>
+<pre><code>// Identity policy on role DataReader in account B
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": "s3:GetObject",
+    "Resource": "arn:aws:s3:::reports-a/*"
+  }]
+}</code></pre></div></div>
+  <p>Remove either document and the read fails. If the bucket policy named the whole account (<code>arn:aws:iam::222222222222:root</code>), account B's administrator decides which of its principals get the access, up to what A granted.</p>
+
+  <h3>A role has two policies: trust and permissions</h3>
+  <div class="cmp"><div><h4>Trust policy (who can become the role)</h4><ul>
+    <li>A resource-based policy on the role. The only resource-based policy type in IAM.</li>
+    <li>Names principals: accounts, roles, users, a SAML or OIDC provider, an AWS service.</li>
+    <li>Action <code>sts:AssumeRole</code>, <code>sts:AssumeRoleWithSAML</code> or <code>sts:AssumeRoleWithWebIdentity</code>, plus conditions.</li>
+  </ul></div><div><h4>Permissions policy (what the role can do)</h4><ul>
+    <li>Identity-based policies attached to the role.</li>
+    <li>Apply to the temporary credentials of every session.</li>
+    <li>Limited by the role's boundary, the session policy and SCPs.</li>
+  </ul></div></div>
+  <p>To assume a role <b>in the same account</b>, either the caller's identity policy allows <code>sts:AssumeRole</code> on the role (and the trust policy trusts the account) or the trust policy names the caller directly. <b>Across accounts</b>, both are needed: B's identity policy allows <code>sts:AssumeRole</code> on the role ARN and A's trust policy trusts B. The next section takes role assumption apart in detail.</p>
+  <div class="anim" id="a-d1s07-lab"></div>
+
+  <div data-opt="Deep dive: session policies and resource policies that name the session">
+    <p>Session policies interact with resource-based policies in a way that surprises people:</p>
+    <ul>
+      <li>If the resource policy names the <b>role ARN</b>, its permissions join the identity policy before the session is created, so the session policy limits both. Effective = (session &cap; resource) + (session &cap; identity).</li>
+      <li>If it names the <b>session ARN</b>, its permissions are added after the session exists and the session policy does not limit them. Effective = resource + (session &cap; identity).</li>
+      <li>A permissions boundary likewise does not limit a resource policy that names the resulting session.</li>
+      <li>The same exemption applies to a same-account resource policy with <code>"Principal": "*"</code>. This is why "scope down with a session policy" is not a perfect sandbox when buckets in the same account have wide policies, and why the newer scope down policies (<code>GetScopedCredentials</code>) were designed without this exemption.</li>
+    </ul>
+    <p>Practical rule: when you must prove that a session can never exceed a set of permissions, combine the session policy with an explicit Deny (in a boundary, SCP or RCP). Explicit denies always apply.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Put the controls you never want bypassed into <b>explicit Deny</b> statements in SCPs or RCPs, and grant with identity policies in your own accounts. Use resource-based policies when another account or an AWS service must reach the resource, and keep them tight with conditions such as <code>aws:PrincipalOrgID</code>.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"An SCP with Allow s3:* gives the account S3 access." No. SCPs, RCPs, boundaries and session policies never grant; an identity or resource policy must still allow.</li>
+    <li>"A bucket policy that allows my role from another account is enough." No. Cross-account needs the identity policy in the caller's account as well.</li>
+    <li>"The most specific policy wins." There is no specificity rule. Explicit Deny beats any Allow; otherwise every filter that applies must allow.</li>
+    <li>"An IAM policy that allows kms:Decrypt on the key ARN is enough in the same account." Only if the key policy enables IAM policies for that account.</li>
+    <li>"A permissions boundary caps everything the role can do." It caps identity-based grants; a same-account resource policy that names the role session is not capped by it.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "access denied although the IAM policy allows it" (look for an SCP, RCP, boundary, missing resource policy or key policy); "even administrators" (explicit Deny in an SCP or RCP); "users from outside the organization" (RCP or resource policy condition).</li>
+    <li><b>Usual distractors:</b> adding an Allow to an SCP or boundary to fix a denial (they only filter); editing only one side of a cross-account grant; an IAM policy for a KMS key whose key policy does not delegate to IAM.</li>
+    <li><b>Deciding detail:</b> same account or cross-account. Same account: one Allow can be enough. Cross-account: both the identity side and the resource side must allow.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Does an SCP affect a principal from another account that uses my bucket?</dt><dd>No. SCPs filter principals in the accounts they are attached to. To restrict who can reach your resources, use the resource policy or an RCP on the resource's account.</dd>
+    <dt>Can I see which layer denied a request?</dt><dd>Usually yes. Most AccessDenied messages name the policy type: "with an explicit deny in a service control policy" for an explicit deny, or "because no VPC endpoint policy allows the ... action" for an implicit one. Some services do not use this format yet. Access Analyzer comes later in Part B.</dd>
+    <dt>Do service-linked roles obey SCPs?</dt><dd>No. SCPs and RCPs do not apply to service-linked roles, and neither applies to the management account.</dd>
+    <dt>If both a bucket policy and an IAM policy allow, and an RCP denies, what wins?</dt><dd>The RCP Deny. An explicit Deny in any applicable policy ends the evaluation.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="MKhkLqN0AyY" data-title="AWS re:Inforce 2024 - IAM policy power hour (IAM304)" data-why="A worked tour of policy types and how they combine. It was recorded before RCPs launched (Nov 2024), so add RCPs in your head at the resource side." data-min="52" data-src="AWS Events"></div>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how AWS decides whether a role in account B can read an object in a bucket in account A.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The call becomes a request context: the role session, s3:GetObject, the object ARN, environment data and tags. AWS first looks for any explicit Deny in every applicable policy; one match denies. Then the RCPs on account A must allow, because A owns the resource, and the SCPs on account B must allow, because B owns the principal. Because this is cross-account, two evaluations run: account A's bucket policy must allow the role, and in account B the role's identity policy must allow, filtered by its permissions boundary and any session policy. Only when both accounts say Allow is the request allowed; anything not explicitly allowed is implicitly denied.</div></div>
+  <div class="quiz" data-q="d1s07"></div>
+</section>

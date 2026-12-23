@@ -1,0 +1,116 @@
+<!-- ================= D3S01 COMPUTE SELECTION ================= -->
+<section class="sec" id="d3s01" data-title="Compute selection" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Compute selection: EC2, Lambda, Fargate, ECS on EC2 and EKS from first principles</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every AWS compute option is a trade between <b>control</b> and <b>what you operate</b>; pick the one whose <b>scaling unit</b>, <b>start-up time</b>, <b>maximum run time</b> and <b>pricing model</b> fit the workload, and keep the code <b>stateless</b> so any of them can add or remove copies freely.</p>
+
+  <h3>Why it matters</h3>
+  <p>Skills 1.1.6 (managed compute for microservices) and 1.1.2 (stateless design) land here. Stems rarely say "use Fargate". They say "least operational overhead", "runs for 40 minutes", "already uses Kubernetes", "needs GPUs" or "idle most of the day", and each phrase rules out one or two options.</p>
+
+  <h3>Who operates what</h3>
+  <p>Moving right, AWS takes over more layers. You gain less to patch and scale; you lose choice of instance, kernel and host agents.</p>
+  <div class="arch"><svg viewBox="0 0 900 300" role="img" aria-label="Responsibility matrix across five compute models">
+    <text x="10" y="30" class="m">Layer</text>
+    <text x="250" y="24" text-anchor="middle" style="font-weight:700">EC2 + Auto Scaling</text>
+    <text x="380" y="24" text-anchor="middle" style="font-weight:700">ECS / EKS on EC2</text>
+    <text x="520" y="18" text-anchor="middle" style="font-weight:700">Managed instances</text>
+    <text x="520" y="32" text-anchor="middle" class="m" style="font-size:10px">ECS MI, EKS Auto Mode, Lambda MI</text>
+    <text x="660" y="24" text-anchor="middle" style="font-weight:700">Fargate</text>
+    <text x="800" y="24" text-anchor="middle" style="font-weight:700">Lambda (default)</text>
+    <g style="font-size:12px">
+      <text x="10" y="66">Application code</text>
+      <text x="10" y="112">Runtime and libraries</text>
+      <text x="10" y="158">Scaling rules for the app</text>
+      <text x="10" y="204">Adding and removing servers</text>
+      <text x="10" y="250">OS patching and AMIs</text>
+    </g>
+    <g>
+      <rect x="190" y="46" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="320" y="46" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="460" y="46" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="600" y="46" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="740" y="46" width="120" height="32" rx="5" style="fill:var(--tint-o)"/>
+      <rect x="190" y="92" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="320" y="92" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="460" y="92" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="600" y="92" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="740" y="92" width="120" height="32" rx="5" style="fill:var(--tint-g)"/>
+      <rect x="190" y="138" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="320" y="138" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="460" y="138" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="600" y="138" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="740" y="138" width="120" height="32" rx="5" style="fill:var(--tint-g)"/>
+      <rect x="190" y="184" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="320" y="184" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="460" y="184" width="120" height="32" rx="5" style="fill:var(--tint-g)"/><rect x="600" y="184" width="120" height="32" rx="5" style="fill:var(--tint-g)"/><rect x="740" y="184" width="120" height="32" rx="5" style="fill:var(--tint-g)"/>
+      <rect x="190" y="230" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="320" y="230" width="120" height="32" rx="5" style="fill:var(--tint-o)"/><rect x="460" y="230" width="120" height="32" rx="5" style="fill:var(--tint-g)"/><rect x="600" y="230" width="120" height="32" rx="5" style="fill:var(--tint-g)"/><rect x="740" y="230" width="120" height="32" rx="5" style="fill:var(--tint-g)"/>
+    </g>
+    <g text-anchor="middle" style="font-size:11px;fill:var(--ink)">
+      <text x="250" y="66">You</text><text x="380" y="66">You</text><text x="520" y="66">You</text><text x="660" y="66">You</text><text x="800" y="66">You</text>
+      <text x="250" y="112">You (AMI)</text><text x="380" y="112">You (image)</text><text x="520" y="112">You (image or code)</text><text x="660" y="112">You (image)</text><text x="800" y="112">AWS (runtime)</text>
+      <text x="250" y="158">You (ASG policy)</text><text x="380" y="158">You (service, HPA)</text><text x="520" y="158">You (service, HPA)</text><text x="660" y="158">You (service, HPA)</text><text x="800" y="158">AWS (per request)</text>
+      <text x="250" y="204">You (ASG)</text><text x="380" y="204">You (ASG, Karpenter)</text><text x="520" y="204">AWS</text><text x="660" y="204">AWS (no servers)</text><text x="800" y="204">AWS</text>
+      <text x="250" y="250">You</text><text x="380" y="250">You</text><text x="520" y="250">AWS</text><text x="660" y="250">AWS</text><text x="800" y="250">AWS</text>
+    </g>
+    <text x="190" y="290" class="m">More control: instance type, kernel, host agents, licensing per host</text>
+    <text x="860" y="290" class="m" text-anchor="end">Less to operate, less choice</text>
+  </svg><div class="cap2">Orange = you own it, green = AWS owns it. "Managed instances" still run on EC2 in your account, but AWS picks, patches and replaces the hosts.</div></div>
+  <div class="legend"><span><i style="background:var(--tint-o)"></i>You operate</span><span><i style="background:var(--tint-g)"></i>AWS operates</span></div>
+
+  <h3>Six questions that separate the options</h3>
+  <div class="tw"><table class="t">
+    <tr><th style="min-width:96px"></th><th>EC2</th><th>Lambda (Event Functions)</th><th>Fargate (ECS or EKS)</th><th>ECS on EC2</th><th>EKS</th></tr>
+    <tr><td>Control</td><td>Full: AMI, kernel, instance type, GPUs</td><td>Code, memory size, runtime</td><td>Image, task CPU and memory</td><td>Image plus instance choice</td><td>Kubernetes API plus node choice</td></tr>
+    <tr><td>Ops burden</td><td>Highest</td><td>Lowest</td><td>Low: no hosts</td><td>Medium: hosts and AMIs (unless ECS Managed Instances)</td><td>Medium to high: control plane is managed, nodes and add-ons are not (unless Auto Mode)</td></tr>
+    <tr><td>Scaling unit</td><td>Instance</td><td>Execution environment (one request at a time by default)</td><td>Task or pod</td><td>Task, then instance</td><td>Pod, then node</td></tr>
+    <tr><td>Start-up</td><td>Instance boot</td><td>Cold start only for a new environment</td><td>Image pull and task start, every time</td><td>Fast if a host has room</td><td>Fast if a node has room</td></tr>
+    <tr><td>Max run time</td><td>Unlimited</td><td>15 min, now 30 min <span class="chip chg">Changed Nov 2026</span></td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td></tr>
+    <tr><td>Pricing</td><td>Per instance-second (On-Demand), Savings Plans, Spot</td><td>Per request plus GB-seconds, in 1 ms steps; scales to zero</td><td>vCPU and GB per second, 1-minute minimum</td><td>EC2 instances (idle capacity is yours)</td><td>$0.10 per cluster-hour (standard support) plus nodes</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Duration</b> rules Lambda in or out first: <b>900 s</b> until 19 Nov 2026, now <b>1,800 s</b> for sync, async and event source invokes <span class="chip chg">Changed Nov 2026</span>. Exam items assume 15 minutes, so a 40-minute job is a container or a workflow.</li>
+    <li><b>Traffic shape</b> decides the pricing model. Lambda is usually cheaper at low or bursty volume because it scales to zero; Fargate or EC2 is usually cheaper for sustained, high throughput. <b>Compute Savings Plans</b> cover EC2, Fargate and Lambda (Day 4, Purchase options).</li>
+    <li><b>Team skill and portability</b> separate ECS from EKS. EKS is the answer when the stem says Kubernetes, Helm, existing manifests or "run the same platform on premises". Otherwise ECS has fewer moving parts. Details in Day 3, Container platforms and scaling.</li>
+    <li><b>Hardware</b>: Fargate has no GPUs (the task definition <code>gpu</code> parameter is not valid on Fargate) and no privileged containers. GPUs mean EC2 instances: ECS on EC2, ECS Managed Instances, EKS nodes, or Lambda Managed Instances.</li>
+  </ul>
+
+  <h3>Lambda in 2026: one programming model, several compute types</h3>
+  <ul>
+    <li><b>Lambda (default)</b>: memory 128-10,240 MB with CPU in proportion (1,769 MB = 1 vCPU), <code>/tmp</code> 512-10,240 MB, sync payload 6 MB. Functions were renamed <b>Event Functions</b> in Oct 2026.</li>
+    <li><b>Lambda Managed Instances</b> <span class="chip v">Nov 2025</span>: the same functions run on <b>EC2 instances in your VPC</b> that Lambda provisions, patches and scales. One environment handles <b>many requests at once</b>, you can pick Graviton or GPU instance types, and you pay $0.20 per million requests plus the EC2 price plus a <b>15% management fee</b>, with no duration charge. Savings Plans and RIs apply to the EC2 part. It does <b>not scale to zero</b>; it suits steady, high-volume traffic.</li>
+  </ul>
+  <div class="callout first"><b class="h">First look: durable functions</b>Lambda <b>durable functions</b> <span class="chip v">Dec 2025</span> checkpoint progress and resume by replay, so one execution can wait for up to a year with no compute charge while waiting. Each single invocation is still bound by the function timeout. Full treatment, and when to prefer Step Functions, in <b>Day 3, Durable workflows: Step Functions and durable Lambda</b>.</div>
+
+  <h3>The shortest paths to a running service</h3>
+  <ul>
+    <li><b>Amazon ECS Express Mode</b> <span class="chip v">Nov 2025</span>: give it a container image and it creates a <b>Fargate service, an HTTPS ALB, auto scaling</b> and an AWS-provided domain name. Up to <b>25 services share one ALB</b>. No extra charge, and every resource stays editable in your account.</li>
+    <li><b>AWS App Runner</b> <span class="chip leg">Legacy</span>: closed to new customers on 30 Apr 2026; AWS points new users to ECS Express Mode. Never the answer for a new design.</li>
+    <li><b>AWS Elastic Beanstalk</b>: upload application code; it provisions EC2 instances (Standard mode) or an EKS-based environment (Cluster mode), a load balancer, health monitoring and scaling, at no extra charge.</li>
+    <li><b>Graviton</b>: arm64 runs on EC2, Fargate and Lambda; AWS quotes up to 40% better price performance than comparable x86 on EC2. Cost detail in Day 4, Cost-aware design and rightsizing.</li>
+  </ul>
+
+  <h3>Stateless is the premise of scaling</h3>
+  <p>Every option above scales by adding and removing <b>identical copies</b>. That works only if a copy holds nothing that the next request needs: no session in memory, no files on local disk, no in-process job queue. If a copy holds state, scale-in loses data and sticky routing pins users to one copy.</p>
+  <div class="callout first"><b class="h">First look: externalized state</b>Keep sessions in ElastiCache or DynamoDB, files in S3 or EFS, and work in SQS, so any copy can serve any request. Covered in full in <b>Day 3, Stateless apps and real time</b> (and caching in Day 3, Caching).</div>
+
+  <div class="anim" id="a-d3s01-chooser"></div>
+
+  <div data-opt="Deep dive: where cold starts come from and three ways to cut them">
+    <p>A Lambda environment goes through <b>Init</b> (download code, start the runtime, run your initialization code outside the handler) and then <b>Invoke</b>. Init happens only when Lambda creates a new environment: on the first request, when traffic grows past the warm environments, and after an environment is recycled. That extra Init time is the <b>cold start</b>.</p>
+    <ul>
+      <li><b>Provisioned concurrency</b> keeps a chosen number of environments initialized, for an extra charge. Use it for interactive, latency-sensitive APIs.</li>
+      <li><b>SnapStart</b> snapshots an initialized environment and resumes from it. It supports Java 11+, Python 3.12+ and .NET 8+ managed runtimes, and container images since Jul 2026; it is not available on Lambda Managed Instances.</li>
+      <li><b>Lambda Managed Instances</b> keep a minimum number of environments running and scale on CPU use, so steady traffic rarely meets a cold start.</li>
+    </ul>
+    <p>Containers have the same issue at a different layer: a new Fargate task always pulls its image, so smaller images start faster. On EC2-backed clusters a new task starts quickly if a host already has room, and slowly if a new instance must boot first. That second case is the subject of Day 3, Container platforms and scaling.</p>
+  </div>
+
+  <div data-opt="The rest of the 2026 Lambda family (not exam material)">
+    <p><b>Lambda Web Functions</b> <span class="chip v">Oct 2026</span> run an HTTP server model with up to 128 concurrent requests per environment and bill active CPU time and held memory. <b>Lambda MicroVMs</b> <span class="chip v">Jun 2026</span> are isolated, stateful sandboxes that run up to 8 hours and bill per instance-second. Both arrived after the exam content was written; recognise the names, do not expect them as answers.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Start from the most managed option that meets the hard constraints, then move left only when a requirement forces it: Lambda, then Fargate, then managed instances, then self-managed EC2. Write down the requirement that forced each step (duration, GPU, kernel module, licensing, Kubernetes API). If you cannot name one, you moved too far.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Fargate is serverless, so it scales to zero like Lambda." Fargate bills running tasks; an ECS service with a desired count of 2 bills 2 tasks all night. Only Lambda (default) scales to zero by itself.</li>
+    <li>"EKS removes server management." EKS manages the control plane. Nodes, AMIs and add-ons are yours unless you use Fargate profiles or EKS Auto Mode.</li>
+    <li>"Lambda Managed Instances is just Lambda with a discount." It runs on EC2 capacity in your VPC, handles many requests per environment (your code must be thread-safe), keeps a minimum running and adds a 15% fee.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "least operational overhead" plus short, event-driven work points to <b>Lambda</b>; "containers" plus "no servers to manage" to <b>Fargate</b>; "Kubernetes", "Helm", "portable" to <b>EKS</b>; "GPU", "specific instance type", "custom kernel", "per-host license" to <b>EC2-backed</b> capacity; "steady high volume, keep the Lambda code, use Savings Plans" to <b>Lambda Managed Instances</b>.</li>
+    <li><b>Usual distractors:</b> Lambda for jobs longer than its timeout, Fargate for GPU work, EKS when nobody mentioned Kubernetes, App Runner for a new web app, self-managed EC2 when a managed option meets every requirement.</li>
+    <li><b>Deciding detail:</b> the one hard constraint (duration, hardware, API compatibility) first; cost and convenience only break ties.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>When is Fargate more expensive than ECS on EC2?</dt><dd>When many small tasks run all the time and could be packed densely onto a few large instances, especially with Savings Plans or Spot on those instances. Fargate wins when load varies and you would otherwise pay for idle hosts.</dd>
+    <dt>Why not run everything on Lambda now that it allows 30 minutes?</dt><dd>Duration is only one limit. Payload sizes, the one-request-per-environment model, per-millisecond pricing under constant load and the lack of GPUs on the default compute type still push long-running, steady or hardware-specific work to containers.</dd>
+    <dt>Is ECS Express Mode a new platform to learn?</dt><dd>No. It creates ordinary ECS, Fargate, ALB and Application Auto Scaling resources in your account, so you can later edit them like any ECS service.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how you would choose between Lambda, Fargate, ECS on EC2 and EKS for a new microservice.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>I first check the hard constraints. If a request or job can finish inside the Lambda timeout (15 minutes in exam-era questions, 30 since November 2026) and traffic is bursty or often idle, Lambda gives the least to operate and scales to zero. If it runs longer or constantly, I use containers. Fargate removes hosts entirely, but has no GPUs and bills every running task. If I need GPUs or particular instance types, I need EC2-backed capacity: ECS Managed Instances or EKS Auto Mode keep AWS in charge of patching. I choose EKS only when the team or the requirement is Kubernetes, for example existing manifests or portability; otherwise ECS is simpler. Whatever I pick, the service must be stateless, with sessions, files and queues outside the compute, so it can scale out and in safely.</div></div>
+  <div class="quiz" data-q="d3s01"></div>
+</section>

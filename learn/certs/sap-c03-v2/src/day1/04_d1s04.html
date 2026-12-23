@@ -1,0 +1,124 @@
+<!-- ================= D1S04 CONTROL TOWER, LANDING ZONES, ACCOUNT VENDING ================= -->
+<section class="sec" id="d1s04" data-title="Control Tower, landing zones, account vending" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Control Tower, landing zones and account vending</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <b>landing zone</b> is a ready-made, governed multi-account environment; <b>AWS Control Tower</b> builds and runs one on top of AWS Organizations, applies <b>controls</b> (preventive, detective, proactive) to OUs, and <b>vends</b> new accounts that arrive already baselined, logged and governed.</p>
+
+  <h3>Why it matters</h3>
+  <p>Organizations, SCPs and RCPs (earlier today) are building blocks. Someone still has to create the log archive, turn on CloudTrail and Config in every account, wire up sign-in, and make every new account look the same. Doing that by hand for 300 accounts is slow and drifts. Exam stems that say <b>"new accounts must be compliant automatically"</b>, <b>"standardized account provisioning"</b> or <b>"least operational overhead for a multi-account foundation"</b> point here.</p>
+
+  <h3>The vocabulary</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="8" y="8" width="134" height="80" rx="6"/><rect x="18" y="18" width="34" height="22" rx="3" style="fill:#E7157B"/><text class="w" x="35" y="33" text-anchor="middle">mgmt</text><rect x="58" y="18" width="34" height="22" rx="3" style="fill:#DD344C"/><text class="w" x="75" y="33" text-anchor="middle">log</text><rect x="98" y="18" width="34" height="22" rx="3" style="fill:#DD344C"/><text class="w" x="115" y="33" text-anchor="middle">audit</text><rect class="bx" x="18" y="50" width="114" height="28" rx="3"/><text class="m" x="75" y="68" text-anchor="middle">OUs + controls</text></svg></div><div><h4>Landing zone</h4><p>A <b>multi-account environment</b> with a standard structure, central logging, identity and guardrails already in place. A pattern: you can build one yourself, or let Control Tower build it.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="40" y="12" width="70" height="72" rx="6"/><text x="75" y="30" text-anchor="middle">account</text><rect x="50" y="38" width="50" height="10" rx="2" style="fill:#E7157B"/><rect x="50" y="52" width="50" height="10" rx="2" style="fill:#E7157B"/><rect x="50" y="66" width="50" height="10" rx="2" style="fill:#E7157B"/><text class="m" x="128" y="58" text-anchor="middle">trail</text><text class="m" x="22" y="58" text-anchor="middle">roles</text></svg></div><div><h4>Baseline</h4><p>The resources Control Tower deploys into every governed account: <b>CloudTrail, Config, IAM roles</b>, notifications. Deployed with CloudFormation StackSets.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="10" y="30" width="38" height="36" rx="5"/><text x="29" y="52" text-anchor="middle">stop</text><rect class="bx" x="56" y="30" width="38" height="36" rx="5"/><text x="75" y="52" text-anchor="middle">flag</text><rect class="bx" x="102" y="30" width="38" height="36" rx="5"/><text x="121" y="52" text-anchor="middle">check</text><text class="m" x="75" y="84" text-anchor="middle">before / after / at deploy</text></svg></div><div><h4>Control (formerly "guardrail")</h4><p>A rule applied to an <b>OU</b>, implemented with an SCP, RCP, declarative policy, Config rule or CloudFormation hook. Control Tower used to call them guardrails.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="8" y="20" width="56" height="56" rx="6"/><text x="36" y="52" text-anchor="middle">account</text><line x1="68" y1="48" x2="86" y2="48" style="stroke:var(--muted);stroke-width:1.6" marker-end="url(#va)"/><rect x="90" y="20" width="52" height="56" rx="6" style="fill:#7AA116"/><text class="w" x="116" y="45" text-anchor="middle">enrolled</text><text class="w" x="116" y="60" text-anchor="middle">&#10003;</text></svg></div><div><h4>Enrolled account, registered OU</h4><p>An OU is <b>registered</b> when Control Tower governs it. An account is <b>enrolled</b> when it has the baseline and the OU's controls.</p></div></div>
+  </div>
+
+  <h3>What Control Tower sets up</h3>
+  <p>You launch Control Tower from the <b>management account</b> in a <b>home Region</b>. With the default console setup it creates:</p>
+  <div class="arch"><svg viewBox="0 0 900 330">
+    <rect x="8" y="8" width="884" height="314" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/>
+    <text x="22" y="28">AWS Organizations: root</text>
+    <rect x="30" y="44" width="200" height="64" rx="8" style="fill:#E7157B"/><text class="w" x="130" y="70" text-anchor="middle">Management account</text><text class="w" x="130" y="90" text-anchor="middle">Control Tower, Identity Center</text>
+    <rect class="bx" x="270" y="44" width="330" height="150" rx="8"/><text x="285" y="64">Security OU (foundational)</text>
+    <rect x="290" y="80" width="140" height="60" rx="6" style="fill:#DD344C"/><text class="w" x="360" y="104" text-anchor="middle">Log Archive</text><text class="w" x="360" y="122" text-anchor="middle">S3: trail + Config logs</text>
+    <rect x="445" y="80" width="140" height="60" rx="6" style="fill:#DD344C"/><text class="w" x="515" y="104" text-anchor="middle">Audit</text><text class="w" x="515" y="122" text-anchor="middle">(Security Tooling)</text>
+    <text class="m" x="285" y="168">accounts for service integrations</text><text class="m" x="285" y="184">must sit together in one OU</text>
+    <rect class="bx" x="640" y="44" width="230" height="150" rx="8"/><text x="655" y="64">Sandbox OU (optional)</text>
+    <rect class="bx" x="660" y="80" width="90" height="44" rx="6"/><text x="705" y="106" text-anchor="middle">dev-1</text>
+    <rect class="bx" x="760" y="80" width="90" height="44" rx="6"/><text x="805" y="106" text-anchor="middle">dev-2</text>
+    <text class="m" x="655" y="150">plus your own registered OUs</text>
+    <rect x="30" y="226" width="200" height="74" rx="8" style="fill:#E7157B"/><text class="w" x="130" y="252" text-anchor="middle">Organization trail</text><text class="w" x="130" y="272" text-anchor="middle">every account, every</text><text class="w" x="130" y="288" text-anchor="middle">governed Region</text>
+    <rect x="270" y="226" width="200" height="74" rx="8" style="fill:#E7157B"/><text class="w" x="370" y="252" text-anchor="middle">AWS Config</text><text class="w" x="370" y="272" text-anchor="middle">recorder per account</text><text class="w" x="370" y="288" text-anchor="middle">+ aggregator</text>
+    <rect x="510" y="226" width="360" height="74" rx="8" style="fill:#DD344C"/><text class="w" x="690" y="252" text-anchor="middle">Controls on each registered OU</text><text class="w" x="690" y="272" text-anchor="middle">SCP / RCP / declarative, Config rules,</text><text class="w" x="690" y="288" text-anchor="middle">CloudFormation hooks</text>
+    <line class="ln" x1="230" y1="263" x2="288" y2="140" marker-end="url(#va)"/>
+    <line class="ln" x1="370" y1="226" x2="372" y2="144" marker-end="url(#va)"/>
+  </svg><div class="cap2">A default Control Tower landing zone: management account, Security OU with Log Archive and Audit accounts, optional Sandbox OU, Identity Center, an organization trail and Config, and controls on every registered OU.</div></div>
+  <div class="tw"><table class="t">
+    <tr><th>Piece</th><th>What it does</th></tr>
+    <tr><td class="nw">Log Archive account</td><td>S3 buckets that receive CloudTrail and Config logs from all accounts. Nobody works here; it is evidence.</td></tr>
+    <tr><td class="nw">Audit account</td><td>Also called the <b>Security Tooling</b> account. Security team's read access into all accounts, drift and compliance notifications (SNS). Natural delegated administrator for security services.</td></tr>
+    <tr><td class="nw">Identity Center</td><td>A directory with preconfigured groups for sign-in to all accounts, or you bring your own identity source, or you self-manage identity.</td></tr>
+    <tr><td class="nw">Org CloudTrail + Config</td><td>An organization trail covers every member account, enrolled or not. Config records resources in enrolled accounts so detective controls can evaluate them.</td></tr>
+  </table></div>
+  <div class="callout aws"><b class="h">Landing zone 4.0 <span class="chip v">2025-11</span></b>The current version (17 Nov 2025) made the <b>Config, CloudTrail, Security Roles and Backup integrations optional</b>, dropped the requirement for a <b>Security OU</b>, and added a <b>controls-only</b> setup: Organizations integration plus managed controls, without the <code>AWSControlTowerBaseline</code>. Use it when an existing organization wants Control Tower's controls but keeps its own logging.</div>
+  <div data-opt="Landing zone 4.0 in detail">
+    <ul>
+      <li>The only structural rule left: all hub accounts for service integrations sit in the <b>same OU</b>, directly under the root.</li>
+      <li>Each service gets <b>dedicated resources</b>: separate S3 buckets for Config and CloudTrail, separate SNS topics.</li>
+      <li>Config uses a new spoke baseline for detective controls and a <b>service-linked Config aggregator</b> in the Config hub account, replacing the old organization and account aggregators.</li>
+      <li>Turning off the Config integration also requires turning off Security Roles, Identity Center and Backup integrations.</li>
+      <li>From 4.0, mandatory controls are no longer applied by default, and several old controls that protected per-account trails were removed.</li>
+      <li>Older material that says "Control Tower always creates a Security OU with Log Archive and Audit" describes landing zone 3.3 and earlier.</li>
+    </ul>
+  </div>
+
+  <h3>Controls: behavior and guidance</h3>
+  <p>Every control has two labels. <b>Behavior</b> says how it works. <b>Guidance</b> says how strongly AWS recommends it. The two are independent: a mandatory control can be preventive or detective.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Behavior</th><th>Built with</th><th>When it acts</th><th>Status</th></tr>
+    <tr><td class="nw"><b>Preventive</b></td><td>SCPs, RCPs, declarative policies (all from earlier today)</td><td>Blocks the API call. Works in all Regions.</td><td>enforced / not enabled</td></tr>
+    <tr><td class="nw"><b>Detective</b></td><td>AWS Config rules</td><td>After the resource exists: reports it as noncompliant. Only in Regions Control Tower governs.</td><td>clear / in violation / not enabled</td></tr>
+    <tr><td class="nw"><b>Proactive</b></td><td>CloudFormation hooks</td><td>Before a CloudFormation stack creates or updates the resource: noncompliant resources are not provisioned.</td><td>PASS / FAIL / SKIP</td></tr>
+  </table></div>
+  <div class="callout first"><b class="h">First look: Config rules and CloudFormation hooks</b>An <b>AWS Config rule</b> evaluates recorded resource configurations and marks them compliant or not; Day 2 (automated compliance) covers rules and remediation. A <b>CloudFormation hook</b> is code that CloudFormation runs before it creates or updates a resource and that can fail the operation; Day 5 (policy as code) covers Hooks in full. Key point for now: a hook only sees <b>CloudFormation</b> operations, not console clicks, direct API calls or other IaC tools.</div>
+  <ul>
+    <li><b>Mandatory</b>: protect the resources Control Tower itself deploys (for example, its roles, trail and SNS topics). You cannot turn them off.</li>
+    <li><b>Strongly recommended</b>: common multi-account best practices, applied per OU.</li>
+    <li><b>Elective</b>: lock down or track actions that many enterprises restrict, applied per OU.</li>
+  </ul>
+  <p>Preventive controls are <b>not applied to the management account</b>, because SCPs never restrict it. That is one more reason to keep workloads out of it.</p>
+
+  <h3>Region deny and data residency</h3>
+  <p>Two Region deny controls exist. <code>AWS-GR_REGION_DENY</code> is a <b>landing zone setting</b>: it applies to every OU that has the Control Tower baseline and cannot be scoped to one OU. <code>CT.MULTISERVICE.PV.1</code> does the same job <b>per OU</b>. Both are SCPs that deny actions outside your listed Regions, with exemptions for global services such as IAM and Organizations. You can never deny your home Region.</p>
+  <p>For stricter residency, add the <b>elective data residency controls</b> on the OUs that hold regulated data. Day 2 (data protection, sovereignty and residency) goes further.</p>
+  <div data-opt="The data residency controls">
+    <p>The preventive ones are SCPs, for example "disallow internet access for a customer-managed VPC" (denies creating or attaching internet and egress-only gateways and creating default VPCs), "disallow VPN connections" (Site-to-Site and Client VPN) and "disallow cross-Region networking" (VPC peering and transit gateway peering, which it blocks even within one Region). Detective ones report resources that could move data out. Together they make it hard to create, share or copy data outside the chosen Regions. Existing VPCs keep the internet access they already had; the controls act on new resources.</p>
+  </div>
+
+  <h3>Account vending: four ways to get a governed account</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Option</th><th>How it works</th><th>Pick it when</th></tr>
+    <tr><td class="nw"><b>Account Factory</b></td><td>Console or API form: name, email, OU, Identity Center user. Control Tower creates the account in Organizations, places it in the OU and applies the baseline and controls. Under the hood it is an <b>AWS Service Catalog</b> product. Service Catalog itself is no longer on the C03 service list, so you only need to know that link.</td><td>A few accounts, console-driven, no extra pipeline.</td></tr>
+    <tr><td class="nw"><b>Account Factory Customization (AFC)</b></td><td>Attach a <b>blueprint</b> (a CloudFormation or Terraform template stored as a Service Catalog product in a <b>hub account</b>) when you create, enroll or update an account. One blueprint per account; deploy to the home Region or all governed Regions.</td><td>Every new account needs the same extra resources (roles, a budget, a VPC) and you want no pipeline to maintain.</td></tr>
+    <tr><td class="nw"><b>Account Factory for Terraform (AFT)</b></td><td>A <b>GitOps</b> pipeline in a separate <b>AFT management account</b>. You commit an account request file and <code>git push</code>; AFT provisions the account through Control Tower, then runs global and per-account Terraform customizations. Works with HCP Terraform, Terraform Enterprise and Community Edition; source in CodeCommit or through CodeConnections.</td><td>The platform team runs Terraform and wants account requests reviewed as code.</td></tr>
+    <tr><td class="nw"><b>Customizations for Control Tower (CfCT)</b></td><td>An AWS solution that deploys your <b>CloudFormation templates, SCPs and RCPs</b> to accounts and OUs, triggered by Control Tower <b>lifecycle events</b> (for example, a new account created by Account Factory).</td><td>CloudFormation shop that wants extra policies and stacks on every account automatically.</td></tr>
+  </table></div>
+  <p>Whatever the front door, the result is the same: the account exists in Organizations, sits in a registered OU, has the baseline stack sets, Config and the org trail, and inherits the OU's controls. A new account also gets its default VPC removed and a Control Tower VPC created, unless you configure Account Factory not to create one.</p>
+  <div class="anim" id="a-d1s04-vend"></div>
+
+  <h3>Existing accounts, drift and auto-enrollment</h3>
+  <ul>
+    <li><b>Enroll an existing account</b>: it must be in the same organization and have the <code>AWSControlTowerExecution</code> role (Control Tower assumes it from the management account). It must not have an existing Config recorder or delivery channel. Existing VPCs, including the default VPC, are left alone.</li>
+    <li><b>Drift</b> is any change made outside Control Tower that breaks its expected state: an account moved between OUs, an account removed from the organization, a managed SCP edited or detached. Control Tower scans its managed SCPs, RCPs and declarative policies <b>daily</b> and sends one notification per drift issue through SNS topics aggregated in the Audit account. You resolve drift by re-registering the OU, re-enrolling the account or resetting the landing zone.</li>
+    <li><b>Auto-enrollment</b> <span class="chip v">2025-10</span>: an opt-in landing zone setting (version 3.1 or later). When you move an account into a registered OU, even from the Organizations console or the <code>MoveAccount</code> API, Control Tower applies the new OU's baseline and controls and <b>removes the old OU's</b>. Moving it out of a registered OU removes them. Without the setting, a move is drift, and SCP and Config controls from the old OU stay until you remove them.</li>
+  </ul>
+
+  <div data-opt="Deep dive: why proactive, preventive and detective are layered">
+    <p>No single control type covers every path to a bad resource. A <b>preventive</b> SCP is absolute but blunt: it sees the API call and its condition keys, not the full resource configuration you are about to create. A <b>proactive</b> hook sees the whole resource properties before creation, so it can check "is this bucket encrypted with a KMS key?", but only for CloudFormation operations. A <b>detective</b> Config rule sees every resource regardless of how it was created, but only after it exists.</p>
+    <p>So a typical design for "all S3 buckets must use KMS encryption" layers three controls: a hook so pipelines fail fast, a Config rule to catch console or Terraform creations, and, where an API condition key exists, an SCP to block the worst cases outright. Control Tower's control catalog marks related controls as complementary, mutually exclusive or alternative, which helps you pick a consistent set.</p>
+    <p>One more consequence: proactive controls evaluate the strings passed into the hook, and secure strings or secrets are not resolved first, so a control that needs a resolved secret value cannot evaluate it.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Put the vending choice where your team already lives: Terraform and Git review means AFT; CloudFormation and minimal tooling means Account Factory with an AFC blueprint or CfCT. Turn on <b>auto-enrollment</b> so OU moves made by scripts or by the Organizations console do not leave accounts half-governed.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Control Tower replaces Organizations." No. It runs <b>on top of</b> Organizations: its preventive controls are ordinary SCPs, RCPs and declarative policies attached to your OUs.</li>
+    <li>"A proactive control stops every noncompliant resource." Only those created or updated through <b>CloudFormation</b>. Console, CLI, SDK and Terraform calls bypass hooks; you need a detective or preventive control for those.</li>
+    <li>"Detective controls block the change." They <b>report</b> it after the fact; remediation is a separate step (Day 2).</li>
+    <li>"Preventive controls also protect the management account." SCPs never apply to the management account, so neither do preventive controls.</li>
+    <li>"Control Tower always needs a Security OU with Log Archive and Audit." True up to landing zone 3.3; from 4.0 the integrations are optional and a controls-only setup exists.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "new accounts automatically compliant", "standardized account provisioning", "landing zone", "guardrails" all point to Control Tower plus Account Factory. "Terraform", "GitOps", "pull request for new accounts" point to <b>AFT</b>. "Check templates before deployment" points to <b>proactive</b> controls.</li>
+    <li><b>Usual distractors:</b> a custom Lambda that creates accounts and applies policies (works, but high overhead); a detective control where the stem says "prevent"; a proactive control where resources are created outside CloudFormation; StackSets alone (deploys resources but gives no governance dashboard, drift detection or vending).</li>
+    <li><b>Deciding detail:</b> how resources are created (CloudFormation or not) decides proactive versus detective; whether the stem says "prevent" or "identify" decides preventive versus detective.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can I set up Control Tower in an organization that already has accounts and SCPs?</dt><dd>Yes. You set up the landing zone in the existing organization, register existing OUs and enroll accounts (each needs the <code>AWSControlTowerExecution</code> role and no conflicting Config recorder). Your own SCPs stay; Control Tower adds its managed policies next to them, so watch the per-OU SCP quota.</dd>
+    <dt>Does Region deny break IAM, Organizations or CloudFront?</dt><dd>No. The Region deny SCP is written as "deny everything not in this list" and exempts global services such as IAM and Organizations. Your home Region can never be denied.</dd>
+    <dt>AFT or Account Factory with blueprints?</dt><dd>Both give governed accounts. AFT adds a Terraform pipeline you operate (a separate AFT management account, request files in Git, customization stages). AFC needs no pipeline but allows one blueprint per account. Choose by tooling and how much review you want on each account request.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain what happens between "a team asks for a new AWS account" and "the account is ready and governed" with Control Tower, and which control types guard it.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The request comes through Account Factory, an AFC blueprint or an AFT request file in Git. Control Tower creates the account in Organizations and places it in a registered OU. It deploys the baseline with StackSets: Config recorder, roles, notifications, and the account is covered by the organization trail that writes to the Log Archive account. The account inherits the OU's controls: preventive ones are SCPs, RCPs or declarative policies that block API calls, detective ones are Config rules that report violations, and proactive ones are CloudFormation hooks that stop noncompliant stacks before they deploy. Optional customizations (blueprint, AFT or CfCT) run last. If someone later moves the account or edits a managed SCP, that is drift, unless auto-enrollment is on, which re-applies the right OU's controls automatically.</div></div>
+  <div class="quiz" data-q="d1s04"></div>
+</section>

@@ -1,0 +1,141 @@
+<!-- ================= D1S13 IP PLANNING AND IPAM ================= -->
+<section class="sec" id="d1s13" data-title="IP planning and segmentation with IPAM" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>IP planning and segmentation with Amazon VPC IPAM</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> give every VPC a <b>unique, right-sized CIDR</b> from one company-wide plan, enforce the plan with <b>IPAM pools shared through RAM plus an SCP</b>, and keep the expensive workarounds (NAT, PrivateLink) for the overlaps you inherit.</p>
+
+  <h3>Why it matters</h3>
+  <p>Overlapping CIDRs are the most common reason a network cannot grow: two VPCs with 10.0.0.0/16 can never be peered, cannot be routed through one Transit Gateway table, and clash with on-premises routes. Fixing it later means renumbering or adding translation layers. SAP questions test whether you plan address space centrally and enforce it without manual review.</p>
+
+  <h3>CIDR sizing rules</h3>
+  <ul>
+    <li><b>VPC IPv4 CIDR: /16 to /28</b> (65,536 down to 16 addresses). AWS recommends RFC 1918 private ranges (10/8, 172.16/12, 192.168/16).</li>
+    <li>You can <b>add secondary CIDR blocks</b> later (same /16 to /28 limits, quota-bound), but you <b>cannot resize</b> an existing block or remove the primary one. Some combinations are restricted: a VPC whose primary block is in 10.0.0.0/8 cannot add 172.16.0.0/12 or 192.168.0.0/16 ranges.</li>
+    <li><b>Subnet: /16 to /28</b>, inside the VPC CIDR, no overlap between subnets.</li>
+    <li>Avoid <b>172.17.0.0/16</b>: some AWS services (for example SageMaker AI) use it internally, and conflicts break them.</li>
+  </ul>
+  <div class="two">
+    <div>
+      <p><b>Five addresses per subnet are reserved</b> (example 10.0.0.0/24):</p>
+      <div class="tw"><table class="t">
+        <tr><th>Address</th><th>Used for</th></tr>
+        <tr><td class="nw">10.0.0.0</td><td>Network address</td></tr>
+        <tr><td class="nw">10.0.0.1</td><td>VPC router</td></tr>
+        <tr><td class="nw">10.0.0.2</td><td>Amazon DNS (base of the VPC range + 2)</td></tr>
+        <tr><td class="nw">10.0.0.3</td><td>Reserved for future use</td></tr>
+        <tr><td class="nw">10.0.0.255</td><td>Broadcast (not supported, so reserved)</td></tr>
+      </table></div>
+    </div>
+    <div>
+      <p><b>Usable addresses = size - 5:</b></p>
+      <div class="tw"><table class="t">
+        <tr><th>Prefix</th><th>Addresses</th><th>Usable</th></tr>
+        <tr><td>/28</td><td>16</td><td>11</td></tr>
+        <tr><td>/26</td><td>64</td><td>59</td></tr>
+        <tr><td>/24</td><td>256</td><td>251</td></tr>
+        <tr><td>/22</td><td>1,024</td><td>1,019</td></tr>
+        <tr><td>/20</td><td>4,096</td><td>4,091</td></tr>
+      </table></div>
+      <p class="small">Every interface uses one address: instances, Lambda ENIs, endpoints, load balancer nodes, pods with VPC networking. Size app subnets for peak scale, not for today.</p>
+    </div>
+  </div>
+
+  <h3>Why the plan must be non-overlapping everywhere</h3>
+  <ul>
+    <li><b>VPC peering</b> is impossible if any IPv4 or IPv6 CIDR overlaps.</li>
+    <li>A <b>Transit Gateway</b> routes by destination address; two attachments with the same CIDR make the route ambiguous.</li>
+    <li>VPCs associated with one <b>Direct Connect gateway</b> must not overlap (Day 2), and nothing in AWS can overlap the on-premises ranges it must reach.</li>
+    <li>Plan for what comes later: new Regions, acquisitions, a second cloud. Reserve space for them now.</li>
+  </ul>
+
+  <h3>Amazon VPC IP Address Manager (IPAM)</h3>
+  <p>IPAM replaces the IP spreadsheet. Its building blocks:</p>
+  <div class="kv">
+    <b>Scope</b><span>One IP space for one network. Every IPAM gets a <b>private scope</b> and a <b>public scope</b>. Two scopes may reuse the same addresses for unconnected networks.</span>
+    <b>Pool</b><span>A set of contiguous CIDRs. Pools <b>nest</b>: a top-level pool, Regional pools under it, then pools per environment or business unit.</span>
+    <b>Locale</b><span>The Region where a pool can allocate. A VPC can only take a CIDR from a pool whose locale is its own Region. Fixed once set.</span>
+    <b>Allocation</b><span>A CIDR handed from a pool to a child pool or a resource (a VPC). IPAM never hands out an allocated range twice.</span>
+  </div>
+  <div class="arch"><svg viewBox="0 0 900 250">
+    <rect x="330" y="14" width="240" height="44" rx="8" style="fill:#8C4FFF"/><text x="450" y="34" class="w" text-anchor="middle">Top-level pool 10.0.0.0/8</text><text x="450" y="50" class="w" text-anchor="middle" style="font-weight:400;font-size:11px">private scope, no locale</text>
+    <line class="ln" x1="450" y1="58" x2="230" y2="96" marker-end="url(#va)"/><line class="ln" x1="450" y1="58" x2="670" y2="96" marker-end="url(#va)"/>
+    <rect class="bx" x="120" y="98" width="220" height="40" rx="8"/><text x="230" y="116" text-anchor="middle">Regional pool us-east-1</text><text x="230" y="131" class="m" text-anchor="middle">10.0.0.0/12</text>
+    <rect class="bx" x="560" y="98" width="220" height="40" rx="8"/><text x="670" y="116" text-anchor="middle">Regional pool eu-west-1</text><text x="670" y="131" class="m" text-anchor="middle">10.16.0.0/12</text>
+    <line class="ln" x1="230" y1="138" x2="120" y2="176" marker-end="url(#va)"/><line class="ln" x1="230" y1="138" x2="340" y2="176" marker-end="url(#va)"/>
+    <line class="ln" x1="670" y1="138" x2="560" y2="176" marker-end="url(#va)"/><line class="ln" x1="670" y1="138" x2="780" y2="176" marker-end="url(#va)"/>
+    <rect x="40" y="178" width="160" height="40" rx="8" style="fill:#DD344C"/><text x="120" y="196" class="w" text-anchor="middle">prod 10.0.0.0/14</text><text x="120" y="211" class="w" text-anchor="middle" style="font-weight:400;font-size:10px">RAM share to Prod OU</text>
+    <rect x="260" y="178" width="160" height="40" rx="8" style="fill:#7AA116"/><text x="340" y="196" class="w" text-anchor="middle">dev 10.4.0.0/14</text><text x="340" y="211" class="w" text-anchor="middle" style="font-weight:400;font-size:10px">RAM share to Dev OU</text>
+    <rect x="480" y="178" width="160" height="40" rx="8" style="fill:#DD344C"/><text x="560" y="196" class="w" text-anchor="middle">prod 10.16.0.0/14</text>
+    <rect x="700" y="178" width="160" height="40" rx="8" style="fill:#7AA116"/><text x="780" y="196" class="w" text-anchor="middle">dev 10.20.0.0/14</text>
+    <text x="450" y="242" class="m" text-anchor="middle">Allocation rules on the leaf pools: netmask limits, required tags, locale, auto-import of discovered VPCs</text>
+  </svg><div class="cap2">A typical hierarchy: the routing summary per Region (/12) and per environment (/14) falls out of the plan, which keeps Transit Gateway and on-premises route tables short.</div></div>
+
+  <h3>Rules, sharing and enforcement</h3>
+  <ul>
+    <li><b>Allocation rules</b> per pool: minimum, maximum and default <b>netmask length</b>, <b>required tags</b> (for example only VPCs tagged env=prod), required <b>locale</b>, and <b>automatic import</b> of VPCs it discovers in the pool's range. A request that breaks a rule fails; existing resources that break it are flagged <b>noncompliant</b>.</li>
+    <li><b>Organization-wide</b>: the management account delegates a <b>member account</b> as IPAM administrator (the management account itself cannot be the IPAM account). IPAM then discovers VPCs and CIDRs in every member account.</li>
+    <li><b>Self-service through RAM</b>: share leaf pools with OUs or accounts (needs the Organizations integration; create the share in the IPAM's home Region). Teams pick "IPAM-allocated CIDR" when they create a VPC.</li>
+    <li><b>Enforce with an SCP</b>: IPAM alone does not stop someone typing a manual CIDR. An SCP that denies <code>ec2:CreateVpc</code> and <code>ec2:AssociateVpcCidrBlock</code> when <code>ec2:Ipv4IpamPoolId</code> is null (or not your pool) closes the gap.</li>
+    <li><b>Monitoring</b>: the Resources view shows each CIDR as managed or unmanaged, compliant or noncompliant, and <b>overlapping</b> or not, plus utilization per VPC and subnet.</li>
+  </ul>
+<pre><code>{ "Effect": "Deny",
+  "Action": ["ec2:CreateVpc", "ec2:AssociateVpcCidrBlock"],
+  "Resource": "arn:aws:ec2:*:*:vpc/*",
+  "Condition": { "Null": { "ec2:Ipv4IpamPoolId": "true" } } }</code></pre>
+  <div class="cmp">
+    <div><h4>Free tier</h4><ul><li>Single Region and single account</li><li>BYOIP (IPv4 and IPv6), Amazon-provided contiguous IPv6</li><li>Public IP Insights</li></ul></div>
+    <div><h4>Advanced tier</h4><ul><li><b>Multiple Regions and accounts</b> (the Organizations use case)</li><li>Private IPv4 management, IP history</li><li><b>$0.00027 per active IP per hour</b></li></ul></div>
+  </div>
+  <p><b>BYOIP</b>: you can bring a public IPv4 or IPv6 range you own into a public-scope pool and allocate Elastic IPs from it. BYOIP addresses are not charged the $0.005 per hour public IPv4 fee, and you keep addresses that partners may already allowlist.</p>
+  <div class="anim" id="a-d1s13-ipam"></div>
+
+  <h3>When CIDRs already overlap</h3>
+  <div class="callout first"><b class="h">First look: PrivateLink and Transit Gateway</b>PrivateLink publishes one service from a provider VPC as an interface endpoint (an ENI) in a consumer VPC, so addresses on both sides can overlap. Transit Gateway is a Regional router that connects many VPCs through attachments and route tables. Both are taught in full in the next section.</div>
+  <div class="tw"><table class="t">
+    <tr><th>Remedy</th><th>What it does</th><th>Fits when</th></tr>
+    <tr><td class="nw">Renumber</td><td>Move workloads to a new non-overlapping CIDR (secondary block, new VPC)</td><td>Long-term fix; the only one with no ongoing cost or complexity</td></tr>
+    <tr><td class="nw">PrivateLink</td><td>Expose one service behind an NLB; consumers reach it through an endpoint with their own IP</td><td>Only a few services must be shared, one direction</td></tr>
+    <tr><td class="nw">Private NAT gateway</td><td>Each VPC gets a small <b>routable</b> secondary range; a private NAT gateway translates the overlapping range behind it, and a Transit Gateway routes the routable ranges</td><td>Whole VPCs must talk; documented AWS pattern</td></tr>
+    <tr><td class="nw">TGW / Cloud WAN 1:1 NAT <span class="chip v">Oct 2026</span></td><td>Static 1:1 NAT rules on the attachment (VPC, VPN, Direct Connect, Connect); translation in both directions; 50 rules per attachment, 1,000 per TGW; billed at Regional NAT gateway rates</td><td>Mergers, partner networks. Launched after the exam content was written: know it exists, do not expect questions on it</td></tr>
+    <tr><td class="nw">VPC Lattice <span class="chip new">C03 new</span></td><td>Service-to-service networking that abstracts IP addresses (Day 3)</td><td>HTTP/gRPC services across accounts with IAM auth</td></tr>
+  </table></div>
+
+  <h3>Segmentation strategies</h3>
+  <ul>
+    <li><b>Account and VPC per environment or application</b>: the strongest boundary, matching the OU design from earlier today. Prod and non-prod never share a VPC.</li>
+    <li><b>Subnet tiers per AZ</b>: public (load balancers), private app, isolated data. Tiers let route tables and NACLs express intent ("data subnets have no internet route").</li>
+    <li><b>Shared VPCs</b> (from the RAM section): one network team owns a VPC per environment and shares subnets with many accounts, which saves addresses and attachments.</li>
+    <li><b>Routing domains</b>: CIDR blocks that summarize per environment (prod = 10.0.0.0/14) make it easy to keep prod and dev apart in Transit Gateway route tables (next section).</li>
+  </ul>
+
+  <div data-opt="Deep dive: a worked sizing example">
+    <p>A three-tier app runs in three AZs. The app tier needs up to 1,000 addresses per AZ at peak (containers with VPC networking). The VPC gets a /20 (4,096 addresses).</p>
+    <ul>
+      <li>App: three /22 subnets = 3 x 1,024 = 3,072 addresses, 1,019 usable each (enough for 1,000).</li>
+      <li>Public: three /26 = 192. Data: three /26 = 192.</li>
+      <li>Total 3,456 of 4,096, with 640 left for growth or endpoint subnets.</li>
+    </ul>
+    <p>A /23 app subnet (512, 507 usable) would be too small: a classic exam trap is forgetting the 5 reserved addresses or sizing for average instead of peak.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Turn on the IPAM Organizations integration first and let it <b>discover</b> what exists, then build pools around reality. Use <b>auto-import</b> so existing VPCs become allocations, then add the SCP so every new VPC must come from a pool.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"IPAM blocks overlapping VPCs automatically." It only refuses to allocate a range twice from a pool; a manual CIDR is still possible until an <b>SCP</b> requires a pool ID.</li>
+    <li>"I can grow a /24 VPC to a /22 later." You cannot resize a CIDR block; you add a secondary block.</li>
+    <li>"A /28 subnet has 14 usable addresses like on-premises." AWS reserves 5, so it has 11.</li>
+    <li>"The free IPAM tier covers my organization." Multi-account and multi-Region management need the Advanced tier.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "hundreds of accounts", "prevent overlapping CIDRs", "teams create their own VPCs", "track IP utilization" point to <b>IPAM Advanced with pools shared through RAM</b>, often plus an <b>SCP</b> on <code>ec2:Ipv4IpamPoolId</code>.</li>
+    <li><b>Usual distractors:</b> a spreadsheet plus a Config rule (manual and detective), IPAM in the management account, the Free tier for many accounts, VPC peering between overlapping VPCs.</li>
+    <li><b>Deciding detail:</b> after an acquisition with overlap, "one service" points to PrivateLink; "whole networks without renumbering" points to translation (private NAT gateway, or 1:1 NAT in late-2026 material).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Where should the IPAM live?</dt><dd>In a delegated member account, usually the network account, with the IPAM operating in every Region you use. The management account only delegates.</dd>
+    <dt>Can IPAM plan subnets too?</dt><dd>Yes, pools can also plan subnet space inside a VPC, and the Resources view monitors subnet utilization. VPC-level pools are what the exam focuses on.</dd>
+    <dt>Does IPAM work for IPv6?</dt><dd>Yes: public scope pools hold Amazon-provided or BYOIP IPv6, and the free tier already includes contiguous Amazon-provided IPv6 blocks. IPv6 design is the topic after the next.</dd>
+    <dt>What does Advanced cost at scale?</dt><dd>It bills per active IP per hour. For example 10,000 active IPs x 730 hours x $0.00027 is about $1,971 a month, so weigh it against the cost of one overlap incident.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how you would stop 200 account teams from creating overlapping VPCs.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>I integrate IPAM with Organizations and delegate the network account as IPAM admin, using the Advanced tier because it spans accounts and Regions. I provision one top-level pool such as 10.0.0.0/8, carve Regional pools with a locale, then prod and dev pools with allocation rules for netmask size and required tags. I share the leaf pools with the matching OUs through RAM, so teams create VPCs with an IPAM-allocated CIDR and IPAM never hands out the same range twice. Then I attach an SCP that denies CreateVpc and AssociateVpcCidrBlock when ec2:Ipv4IpamPoolId is null, so manual CIDRs are impossible. IPAM monitoring flags any old VPC that overlaps or breaks the rules.</div></div>
+  <div class="quiz" data-q="d1s13"></div>
+</section>

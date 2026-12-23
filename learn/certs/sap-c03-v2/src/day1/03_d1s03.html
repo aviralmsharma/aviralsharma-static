@@ -1,0 +1,183 @@
+<!-- ================= D1S03 RCPS, DECLARATIVE AND OTHER ORG POLICIES ================= -->
+<section class="sec" id="d1s03" data-title="RCPs, declarative and other org policies" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>RCPs, declarative and other organization policies: guarding resources and settings</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <b>resource control policy (RCP)</b> is the resource-side twin of an SCP that caps what <i>anyone</i>, including principals outside your organization, can do to resources in member accounts; <b>declarative policies</b> go further and set the service configuration itself (no public AMIs, IMDSv2 by default), and policies such as <b>tag</b>, backup, AI opt-out and Bedrock policies push one standard to every account.</p>
+
+  <h3>Why it matters</h3>
+  <p>SCPs leave two gaps. A developer can write a bucket or key policy that lets an <b>external account</b> in, and SCPs cannot touch that caller. And an SCP blocks API calls, so a setting can drift when a service adds a new API or a service-linked role acts. Exam stems with "outside the organization", "regardless of the resource policy", "for all new instances" or "standard tag values" are about the policies in this section.</p>
+
+  <h3>Resource control policies: a ceiling on your resources</h3>
+  <ul>
+    <li><b>Launched 13 Nov 2024</b> with S3, STS, KMS, SQS and Secrets Manager. The list has since grown to about <b>88 services</b>, including DynamoDB, ECR, EFS, EBS, SNS, CloudWatch Logs, Cognito, OpenSearch Serverless, AWS Backup, Private CA, IAM Roles Anywhere, CloudFront, AWS WAF and Bedrock AgentCore.</li>
+    <li><b>Not on the list</b>: notably <b>Lambda, API Gateway and RDS</b>. For those, put the same conditions in the resource-based policies themselves.</li>
+    <li>An RCP applies to every request to a resource in a member account, <b>whoever calls</b>: your roles, other accounts, the root user, AWS services.</li>
+    <li>It never grants. Enabling RCPs attaches <b>RCPFullAWSAccess</b> to every root, OU and account. You cannot detach it, and it changes nothing until you add your own RCPs.</li>
+    <li>Your own RCPs must be <b>Deny</b> statements, the <code>Principal</code> must be <code>"*"</code> (narrow it with conditions), <code>NotPrincipal</code> and <code>NotAction</code> are not supported, and <code>Action</code> must name a service (no bare <code>"*"</code>).</li>
+    <li>RCPs cannot restrict: resources in the <b>management account</b>, <b>service-linked roles</b>, <b>AWS managed KMS keys</b>, and <code>kms:RetireGrant</code>.</li>
+  </ul>
+  <p><b>Quotas</b>: 5 RCPs per root, OU or account (RCPFullAWSAccess counts, so 4 of your own), 5,120 characters each. Per organization: <span class="chip chg">Changed Jul 2026</span> 2,000 RCPs since 22 Jul 2026 (was 1,000).</p>
+  <div class="callout first"><b class="h">First look: data perimeters</b>A <b>data perimeter</b> means only trusted identities reach trusted resources from expected networks. RCPs enforce the identity side on your resources, SCPs the resource side on your identities, VPC endpoint policies the network side. Part B today builds the full perimeter, and the cross-account section covers the confused deputy problem in detail.</div>
+
+  <h3>Three RCP patterns</h3>
+  <p><b>1. Only my organization's identities.</b> Deny any request to S3, SQS, KMS or Secrets Manager unless the caller belongs to your organization or is an AWS service.</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "EnforceOrgIdentities",
+    "Effect": "Deny",
+    "Principal": "*",
+    "Action": ["s3:*", "sqs:*", "kms:*", "secretsmanager:*"],
+    "Resource": "*",
+    "Condition": {
+      "StringNotEqualsIfExists": {"aws:PrincipalOrgID": "o-a1b2c3d4e5"},
+      "BoolIfExists": {"aws:PrincipalIsAWSService": "false"}
+    }
+  }]
+}</code></pre>
+  <p>How the conditions work: all conditions must be true for the Deny to apply. The first is true when the caller's organization is not yours (or the key is absent). The second is true when the caller is not an AWS service principal. So an outsider is denied; your roles and services such as CloudTrail delivering logs pass. Trusted partners need an extra exception, for example on <code>aws:PrincipalAccount</code>.</p>
+
+  <p><b>2. Encryption in transit everywhere.</b> Deny S3 requests that do not use TLS, for every bucket in scope, instead of editing thousands of bucket policies:</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "EnforceTLS",
+    "Effect": "Deny",
+    "Principal": "*",
+    "Action": "s3:*",
+    "Resource": "*",
+    "Condition": {"BoolIfExists": {"aws:SecureTransport": "false"}}
+  }]
+}</code></pre>
+
+  <p><b>3. Confused deputy protection for AWS services.</b> When an AWS service principal (for example <code>cloudtrail.amazonaws.com</code>) writes to your bucket, it should do so only on behalf of <i>your</i> organization. <code>aws:SourceOrgID</code> carries the organization the service acts for:</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "EnforceConfusedDeputyProtectionForS3",
+    "Effect": "Deny",
+    "Principal": "*",
+    "Action": "s3:*",
+    "Resource": "*",
+    "Condition": {
+      "StringNotEqualsIfExists": {"aws:SourceOrgID": "o-a1b2c3d4e5"},
+      "Null": {"aws:SourceAccount": "false"},
+      "Bool": {"aws:PrincipalIsAWSService": "true"}
+    }
+  }]
+}</code></pre>
+  <p>The Deny applies only to AWS service principals that send source context (<code>aws:SourceAccount</code> present) on behalf of another organization. Calls by your own principals are not affected.</p>
+
+  <h3>SCP or RCP?</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>SCP</th><th>RCP</th></tr>
+    <tr><td class="nw">Limits</td><td>What <b>your principals</b> (IAM users and roles in member accounts) can do, on any resource</td><td>What can be done to <b>your resources</b> in member accounts, by any caller</td></tr>
+    <tr><td class="nw">Typical use</td><td>Region deny, protect security services, deny leaving the org, stop your roles using resources outside the org (<code>aws:ResourceOrgID</code>)</td><td>Block external principals (<code>aws:PrincipalOrgID</code>), enforce TLS, confused deputy protection (<code>aws:SourceOrgID</code>), only expected networks</td></tr>
+    <tr><td class="nw">Cannot</td><td>Restrict principals outside the organization, service-linked roles</td><td>Restrict resources of unsupported services (Lambda, API Gateway, RDS), service-linked roles, AWS managed KMS keys, or your principals using external resources</td></tr>
+    <tr><td class="nw">Default</td><td>FullAWSAccess, can be replaced (allow list)</td><td>RCPFullAWSAccess, cannot be detached; custom RCPs are Deny only</td></tr>
+    <tr><td class="nw">Management account</td><td>Not affected</td><td>Not affected</td></tr>
+    <tr><td class="nw">Per node / size</td><td>10 / 10,240 characters (since May 2026)</td><td>5 / 5,120 characters</td></tr>
+  </table></div>
+  <p>Some controls fit both. "Require encryption on S3 uploads" as an SCP binds your principals; as an RCP it also binds a partner who uploads into your bucket. When outsiders touch the resource, prefer the RCP.</p>
+
+  <div class="anim" id="a-d1s03-who"></div>
+
+  <h3>Declarative policies: set the configuration, not the permission</h3>
+  <p>SCPs and RCPs decide whether an <b>API call</b> is allowed. A <b>declarative policy</b> instead tells the service, in its <b>control plane</b>, which configuration must hold. Consequences:</p>
+  <ul>
+    <li>The setting <b>stays enforced when the service adds new features or APIs</b>; you do not have to find and deny every new API.</li>
+    <li>It also governs <b>service-linked roles</b>, which SCPs and RCPs cannot.</li>
+    <li>It applies to the <b>management account</b> too, and to accounts that join later.</li>
+    <li>Detaching the policy rolls the attribute back to its previous state. You get <b>custom error messages</b> (link users to your wiki) and an <b>account status report</b> to check readiness before you attach.</li>
+  </ul>
+  <p><b>EC2 policies</b> (the original declarative policy, for EC2, VPC and EBS) cover:</p>
+  <div class="tw"><table class="t">
+    <tr><th>Attribute</th><th>What it enforces</th></tr>
+    <tr><td class="nw">Instance metadata defaults</td><td>IMDS defaults for all new instance launches, for example IMDSv2 (tokens required)</td></tr>
+    <tr><td class="nw">Image Block Public Access</td><td>AMIs cannot be shared publicly</td></tr>
+    <tr><td class="nw">Allowed Images settings</td><td>Which AMIs can be discovered and used (Allowed AMIs)</td></tr>
+    <tr><td class="nw">Snapshot Block Public Access</td><td>EBS snapshots cannot be made public</td></tr>
+    <tr><td class="nw">Serial console access</td><td>Whether the EC2 serial console is accessible</td></tr>
+    <tr><td class="nw">VPC Block Public Access</td><td>Whether resources in VPCs can reach the internet through internet gateways</td></tr>
+    <tr><td class="nw">VPC encryption controls</td><td>Encryption in transit within and between VPCs (off, monitor, enforce)</td></tr>
+  </table></div>
+  <p><b>Naming changed.</b> The Organizations documentation now files <b>every</b> non-authorization policy type under "declarative policies", and the original one is called "EC2 policies". Older material calls tag, backup and AI opt-out policies "management policies"; they are the same features. <b>S3 policies</b> (since Nov 2025) enforce S3 Block Public Access for the whole organization.</p>
+  <div data-opt="Deep dive: the full declarative list and how inheritance works">
+    <p>The declarative family today: EC2, S3, backup, tag, chat applications, AI services opt-out, Security Hub, Security Hub CSPM, Amazon Inspector, Amazon Bedrock, GuardDuty, Shield Network Security Director and upgrade rollout policies. Most allow 10 policies per root, OU or account and 10,000 characters each; chat applications policies allow 5 per node, and AI opt-out policies 5 per node of up to 2,500 characters.</p>
+    <p>Unlike SCPs, these types do not use Allow and Deny. Policies from the root, each OU and the account merge through inheritance operators such as <code>@@assign</code> (and controls on whether child policies may change a value) into one <b>effective policy</b> per account, which you can view in the console or API. SCPs have no effective-policy view.</p>
+  </div>
+  <div class="callout first"><b class="h">First look: VPC Block Public Access and IMDSv2</b>VPC Block Public Access is a VPC-level switch that stops traffic through internet gateways; it is covered in Part C today (VPC building blocks). IMDSv2 requires a session token for the instance metadata service, which protects instance credentials from SSRF-style attacks.</div>
+
+  <h3>Tag policies: consistent tags across accounts</h3>
+  <p>Tags drive cost allocation and ABAC, so a typo ("costcenter" vs "CostCenter") breaks reports and access rules. A <b>tag policy</b> defines the allowed <b>key capitalization</b> and <b>values</b>, and with <code>enforced_for</code> it <b>blocks</b> noncompliant create and tag operations on the resource types you name. Without enforcement it only reports.</p>
+<pre><code>{
+  "tags": {
+    "CostCenter": {
+      "tag_key": {"@@assign": "CostCenter"},
+      "tag_value": {"@@assign": ["HR", "Legal"]},
+      "enforced_for": {"@@assign": ["ec2:ALL_SUPPORTED"]}
+    }
+  }
+}</code></pre>
+  <p><b>The gap</b>: basic enforcement does <b>not</b> catch a resource created with no tag at all. To require a tag key:</p>
+  <ul>
+    <li><b>"Required tag key" for IaC</b>: list required keys per resource type in the tag policy, then turn on the AWS managed CloudFormation hook <code>AWS::TagPolicies::TaggingComplianceValidator</code> in warn or fail mode (StackSets can roll it out), or the equivalent check in Terraform (AWS provider 6.22.0 or later) and Pulumi.</li>
+    <li><b>An SCP on request tags</b> blocks API calls by your principals that do not carry the tag (example below).</li>
+  </ul>
+  <div data-opt="Example: SCP that requires a tag at creation">
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "RequireCostCenterOnNewInstances",
+    "Effect": "Deny",
+    "Action": "ec2:RunInstances",
+    "Resource": "arn:aws:ec2:*:*:instance/*",
+    "Condition": {"Null": {"aws:RequestTag/CostCenter": "true"}}
+  }]
+}</code></pre>
+  </div>
+  <div class="tw"><table class="t">
+    <tr><th>Tool</th><th>Catches</th><th>Type</th></tr>
+    <tr><td class="nw">Tag policy (enforced_for)</td><td>Wrong values and wrong key case at create or tag time</td><td>Preventive</td></tr>
+    <tr><td class="nw">Tag policy required keys + IaC hook</td><td>Missing keys in CloudFormation, Terraform or Pulumi deployments</td><td>Preventive in the pipeline</td></tr>
+    <tr><td class="nw">SCP with aws:RequestTag</td><td>Missing keys on any API call by your principals</td><td>Preventive</td></tr>
+    <tr><td class="nw">AWS Config rule (required-tags)</td><td>Existing resources that lack tags</td><td>Detective</td></tr>
+  </table></div>
+
+  <h3>The other policy types, briefly</h3>
+  <ul>
+    <li><b>Backup policies</b>: apply AWS Backup plans to resources across accounts from the organization. Day 5 covers backup design.</li>
+    <li><b>AI services opt-out policies</b>: control data collection by AWS AI services for all accounts in the organization at once, instead of opting out account by account.</li>
+    <li><b>Amazon Bedrock policies</b>: reference a specific Guardrail version (created in the management account, per Region) so its safeguards apply to <b>every model inference call</b> in the accounts below. Day 4 covers Guardrails.</li>
+    <li><b>Security Hub, Inspector and GuardDuty policies</b>: enable and configure those services centrally (Day 2, central detection).</li>
+    <li><b>Chat applications policies</b> control access from Slack or Microsoft Teams; <b>upgrade rollout policies</b> stagger automatic upgrades across accounts.</li>
+  </ul>
+
+  <div data-opt="Deep dive: why the IfExists and Null operators matter">
+    <p><code>StringNotEqualsIfExists</code> on <code>aws:PrincipalOrgID</code> first checks whether the key is in the request. If it is not, the condition is simply true; if it is, the value is compared with your organization ID. So a caller that carries no principal organization at all still meets the Deny condition, which is the safe direction for a perimeter. AWS service principals such as CloudTrail are such callers, which is why the <code>aws:PrincipalIsAWSService</code> exception is needed so they can still deliver logs and events.</p>
+    <p>In the confused deputy RCP, <code>"Null": {"aws:SourceAccount": "false"}</code> means "the key is present". AWS uses aws:SourceAccount rather than aws:SourceOrgID in that test so the control still works when the service acts for an account that is in no organization at all. Service integrations that send no source context are left alone.</p>
+    <p>Before attaching an RCP, review IAM Access Analyzer external access findings and CloudTrail for current external access, then roll out from test accounts to OUs to the root, as with SCPs.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Layer them: SCPs on identities, RCPs on supported resources, resource policies for the services RCPs do not cover, and declarative policies for settings that must hold no matter which API or role is used. Keep RCP exceptions explicit (named partner accounts, AWS services) so reviewers can read the perimeter in one place.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"An RCP blocks the developer from saving a permissive bucket policy." No. The policy saves; the RCP is evaluated on each request and denies the outsider.</li>
+    <li>"An RCP covers every service." No. About 88 services; Lambda, API Gateway and RDS are not among them.</li>
+    <li>"I can write an RCP that allows a partner." No. Custom RCPs are Deny only; access is still granted by the resource policy.</li>
+    <li>"Tag policy enforcement guarantees every resource has a CostCenter tag." No. It checks values and case of tags that are supplied, not missing keys.</li>
+    <li>"A declarative policy is just an SCP with a nicer editor." No. It sets the configuration in the service control plane, covers service-linked roles and new APIs, and also applies to the management account.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "principals outside the organization", "even if a bucket policy allows it", "third parties", "only on behalf of our organization" point to an RCP. "Ensure the setting stays enabled", "all new instances use IMDSv2", "no public AMIs or snapshots" point to a declarative (EC2) policy. "Standardize tag keys and values" points to a tag policy; "must have a tag" adds an SCP on aws:RequestTag or the IaC required-tag check.</li>
+    <li><b>Usual distractors:</b> an SCP with aws:PrincipalOrgID to stop outsiders (SCPs do not bind them); Access Analyzer or Config alone (detect, not prevent); an RCP for Lambda or API Gateway (unsupported).</li>
+    <li><b>Deciding detail:</b> who must be stopped and what is guarded. Your principals: SCP. Anyone on your resources: RCP (if the service is supported). A configuration that must never drift: declarative policy.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Does an RCP affect my own principals?</dt><dd>Yes, every request to a resource in scope is evaluated, so a too-broad RCP can lock out your own roles. That is why the identity perimeter RCP keys on aws:PrincipalOrgID and exempts AWS services.</dd>
+    <dt>What do I do for Lambda function URLs or API Gateway?</dt><dd>Use their resource-based policies with the same condition keys (for example aws:PrincipalOrgID), plus network controls. RCPs do not cover them today.</dd>
+    <dt>Can an SCP and an RCP both apply to one request?</dt><dd>Yes. If a role in member account A reads a bucket in member account B, A's SCPs and B's RCPs are both evaluated, and both must allow.</dd>
+    <dt>Why use a declarative policy for IMDSv2 instead of an SCP condition?</dt><dd>The declarative policy sets the default for every new launch in the service itself, including launches by service-linked roles and through APIs added later, with a readable error message. An SCP only checks specific API calls by your principals.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain why an SCP cannot stop an external account from reading your bucket and how an RCP does.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>An SCP limits the IAM users and roles that belong to member accounts of my organization. An external account's role is not one of them, so if a bucket policy grants it access, no SCP is evaluated for that caller. An RCP is attached to my accounts but evaluated on requests to my resources, whoever calls. A Deny RCP with StringNotEqualsIfExists on aws:PrincipalOrgID and an aws:PrincipalIsAWSService exception denies any caller outside my organization, even when the bucket policy allows them, while my roles and AWS services delivering logs keep working. It covers S3 and about 88 services, not Lambda, API Gateway or RDS, and it never applies to the management account.</div></div>
+  <div class="quiz" data-q="d1s03"></div>
+</section>

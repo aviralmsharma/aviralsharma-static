@@ -1,0 +1,110 @@
+<!-- ================= D5S09 RESILIENCE ENGINEERING AND CHAOS TESTS ================= -->
+<section class="sec" id="d5s09" data-title="Resilience engineering and chaos tests" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Resilience engineering and chaos tests: static stability, cells, shuffle sharding and AWS Fault Injection Service</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> design so a failure needs <b>no action</b> (capacity already in the other AZs, failures contained in <b>cells</b> and <b>shuffle shards</b>, unhealthy parts replaced automatically), then <b>prove it</b> with controlled experiments in <b>AWS Fault Injection Service (FIS)</b> that have a steady-state hypothesis, a limited blast radius and <b>stop conditions</b>, and measure the real recovery time.</p>
+
+  <h3>Why it matters</h3>
+  <p>Multi-AZ on a diagram is a hope; a recovery time measured during an injected AZ failure is evidence. Untested failover paths are where real outages hide: a missing permission, a hard-coded endpoint, a scale-out that the impaired control plane cannot deliver. Stems that say <b>"prove"</b>, <b>"validate the RTO"</b>, <b>"simulate an AZ failure"</b>, <b>"chaos engineering"</b>, <b>"limit the blast radius"</b>, <b>"a single customer took down the service"</b> or <b>"without manual intervention"</b> point here.</p>
+
+  <h3>Designing for failure</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Pattern</th><th>Mechanism</th><th>Protects against</th></tr>
+    <tr><td><b>Redundancy across AZs</b></td><td>At least two, usually three, AZs for every tier; Multi-AZ data stores (Day 3, Aurora and RDS HA)</td><td>Loss of one data center or AZ</td></tr>
+    <tr><td><b>Static stability</b></td><td>Capacity for the failure is <b>already running</b>: no launches, no scaling, no control plane calls during the event</td><td>An impaired control plane at the worst moment</td></tr>
+    <tr><td><b>Cell-based architecture</b></td><td>Many independent, identical copies (cells) of the stack, each serving a subset of customers behind a <b>thin cell router</b></td><td>Bad deployments, poison requests, noisy tenants affecting everyone</td></tr>
+    <tr><td><b>Shuffle sharding</b></td><td>Each customer gets a near-unique <b>combination</b> of workers or cells</td><td>One customer's problem reaching other customers</td></tr>
+    <tr><td><b>Self-healing</b></td><td>Health checks detect failure and automation replaces or routes around it (ELB, Auto Scaling, Route 53, ARC)</td><td>Single instance or task failures, without a human</td></tr>
+  </table></div>
+
+  <h4>Static stability: why "Auto Scaling will replace it" is not enough</h4>
+  <p>The Amazon Builders' Library explains the idea with a <b>control plane</b> (launch, change, delete resources) and a <b>data plane</b> (resources doing their daily work). Data planes are simpler and more available. A design that waits for Auto Scaling to launch instances in the healthy AZs <b>depends on the control plane</b> during the event, plus everything a new instance needs (configuration download, registration, credentials).</p>
+  <p>A statically stable design <b>overprovisions</b> so the surviving AZs carry the full load: with three AZs, AWS overprovisions by <b>50 percent</b>, so each AZ runs at about two thirds of its tested level. When an AZ fails, ELB health checks move traffic and nothing needs to launch. Day 5, DR strategies applied the same rule to Regions: fail over with data plane actions.</p>
+
+  <h4>Cells and shuffle sharding</h4>
+  <p>The Well-Architected whitepaper on <b>cell-based architecture</b> applies the bulkhead idea to the whole stack: a failure or bad deployment stays inside one cell, and you deploy <b>cell by cell</b>. The router stays deliberately simple, because it is the one shared part.</p>
+  <p><b>Shuffle sharding</b> goes further. The Builders' Library example: 8 workers split into 4 fixed shards of 2 means a poison customer takes out 1/4 of the service. Giving every customer its own <b>pair</b> of the 8 workers creates <b>28</b> possible shuffle shards, so the impact drops to about 1/28; customers who share one worker with the bad customer still have their other worker, <b>if clients retry</b>. Route 53 uses this with shards of 4 out of 2,048 virtual name servers.</p>
+  <div class="anim" id="a-d5s09-shuffle"></div>
+
+  <h4>Self-healing in brief</h4>
+  <p>ELB health checks take a target out of rotation; an Auto Scaling group with the <b>ELB health check type</b> also <b>replaces</b> it; Route 53 health checks fail over DNS (Day 2, Global traffic routing); ARC zonal shift and autoshift move load balancer traffic away from an AZ (Day 5, Multi-Region recovery tooling). Circuit breakers, bulkheads and safe automatic remediation are covered in Day 5, Safe remediation and self-healing.</p>
+
+  <h3>Chaos engineering: the method</h3>
+  <ol>
+    <li><b>Steady state:</b> define normal with business and technical metrics, for example orders per minute, p99 latency, 5xx rate, sign-in failures.</li>
+    <li><b>Hypothesis:</b> "If one AZ loses power, steady state holds and recovers within 5 minutes."</li>
+    <li><b>Blast radius:</b> start small (one instance, one test account, a percentage of targets), grow to an AZ, then to production with care.</li>
+    <li><b>Stop conditions:</b> a CloudWatch alarm on the steady-state metric that ends the experiment if customers are hurt.</li>
+    <li><b>Run, observe, verify, fix.</b> Each finding becomes a fix, an alarm or a runbook change, and the experiment becomes a regression test in the pipeline.</li>
+  </ol>
+
+  <h3>AWS Fault Injection Service <span class="chip new">C03 new</span></h3>
+  <div class="kv">
+    <b>Experiment template</b><span>The reusable definition: <b>actions</b>, <b>targets</b>, <b>stop conditions</b>, an <b>IAM role</b> FIS assumes, log configuration and experiment options.</span>
+    <b>Actions</b><span>The faults, for example <code>aws:ec2:stop-instances</code>, <code>aws:network:disrupt-connectivity</code>, <code>aws:rds:failover-db-cluster</code>, <code>aws:ebs:pause-volume-io</code>, <code>aws:ec2:asg-insufficient-instance-capacity-error</code>. Most AWS faults need no agent; actions can run in parallel or in order (<code>startAfter</code>) with a duration.</span>
+    <b>Targets</b><span>Resources chosen by ARN, tags and filters (for example running instances in one AZ), with a <b>selection mode</b>: <code>ALL</code>, <code>COUNT(n)</code> or <code>PERCENT(n)</code>. The selection mode is your blast-radius dial.</span>
+    <b>Stop conditions</b><span>One or more <b>CloudWatch alarms</b>. If an alarm fires, FIS stops the experiment, and a stopped experiment <b>cannot be resumed</b>.</span>
+    <b>Safety lever</b><span>One per account per Region <span class="chip v">2024-09</span>. Engaged, it stops all running experiments and cancels new ones, for example during a peak sales event.</span>
+    <b>Multi-account</b><span>An <b>orchestrator account</b> owns the template; <b>target account configurations</b> name an IAM role in each target account, so one experiment can fail a cross-account system.</span>
+  </div>
+  <div data-opt="Example: targets and a stop condition in an experiment template">
+<pre><code>"targets": { "Web-ASG-Instances": {
+    "resourceType": "aws:ec2:instance",
+    "resourceTags": { "AzImpairmentPower": "IceAsg" },
+    "filters": [ { "path": "Placement.AvailabilityZone", "values": ["us-east-1a"] } ],
+    "selectionMode": "ALL" } },
+"stopConditions": [ { "source": "aws:cloudwatch:alarm",
+    "value": "arn:aws:cloudwatch:us-east-1:111122223333:alarm:checkout-5xx-high" } ]</code></pre>
+  </div>
+
+  <h4>The scenario library</h4>
+  <div class="tw"><table class="t">
+    <tr><th>Scenario</th><th>What it injects</th></tr>
+    <tr><td><b>AZ Availability: Power Interruption</b></td><td>In one AZ: stops EC2 instances (EKS and ECS on EC2 lose their pods and tasks), blocks new launches including Auto Scaling, cuts subnet connectivity for 2 minutes, fails over RDS clusters whose writer is there, interrupts ElastiCache nodes, pauses one EBS volume, blocks S3 Express One Zone access, and after 5 minutes starts ARC zonal autoshift for autoshift-enabled resources. By default 30 minutes of outage symptoms, then 30 minutes of recovery symptoms.</td></tr>
+    <tr><td><b>Cross-Region: Connectivity</b></td><td>Blocks traffic between the experiment Region and another Region, to prove a multi-Region design runs isolated.</td></tr>
+    <tr><td><b>AZ: Application Slowdown</b>, <b>Cross-AZ: Traffic Slowdown</b> <span class="chip v">2025-11</span></td><td>Gray failures: added latency in one AZ or between AZs, which health checks often miss.</td></tr>
+  </table></div>
+  <p>Scenarios target resources by <b>tags</b> (default key <code>AzImpairmentPower</code>), skip actions with no targets, and come with <b>no stop conditions</b>: you must add yours. Newer actions cover MemoryDB and DynamoDB multi-Region replication pauses, Kinesis, EBS I/O latency and Direct Connect BGP disruption.</p>
+  <div class="anim" id="a-d5s09-fis"></div>
+
+  <h3>Measuring recovery time</h3>
+  <ul>
+    <li><b>Start the clock</b> at fault injection (the FIS experiment log has action start times) and <b>stop it</b> when the steady-state metric is back inside its threshold, not when the last instance is replaced.</li>
+    <li>Break the time into parts: <b>detection</b> (health check interval times failure threshold, alarm periods), <b>decision</b> (automatic, or a human pressing a button), <b>action</b> (DNS TTL and client caching for Route 53, zonal shift, database failover) and <b>warm-up</b>. The longest part is what you tune.</li>
+    <li>For Region failover, test the <b>runbook</b> too: ARC Region switch plans and routing controls (Day 5, Multi-Region recovery tooling) inside an FIS experiment or a game day.</li>
+    <li>The next-generation <b>Resilience Hub</b> creates FIS-backed tests and scores each one pass or fail against success criteria and the RTO, which turns tests into posture tracking.</li>
+    <li><b>Game days</b> (Well-Architected REL12-BP05) rehearse the people and procedures: scheduled, announced, with business decision-makers, ending in a blameless review whose fixes are tracked.</li>
+  </ul>
+
+  <div data-opt="Deep dive: the arithmetic of zonal independence, and FIS pricing">
+    <ul>
+      <li>The Builders' Library shows why foundational services are built <b>zonal</b>: if a regional service calls another regional service and one of three AZs is impaired, a request avoids it with probability 2/3 &times; 2/3 = 4/9. With N regional hops it is (2/3)<sup>N</sup>; with zone-local calls it stays at 2/3. That is why NAT gateways are per AZ and why you keep one per AZ.</li>
+      <li>Cell sizing is a trade-off: smaller cells mean a smaller blast radius but more cells to deploy, monitor and route; a cell must also be sized for its largest customer.</li>
+      <li>FIS pricing: 0.10 USD per action-minute, plus 0.10 USD per action-minute for each additional target account, and 5 USD per experiment report. The safety lever bills only for action time that ran before it stopped the experiment. Next-gen Resilience Hub tests are billed at 0.10 USD per FIS action-minute.</li>
+      <li>FIS actions inject at the AWS API or infrastructure level (for example a network ACL that FIS creates and tags <code>managedByFIS</code>), so the experiment role needs exactly those permissions; scope it with tag conditions.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Write the experiment before the architecture review: "AZ power interruption in us-east-1a, ALB 5xx alarm as stop condition, hypothesis: checkout recovers within 3 minutes with no launches." If the design cannot pass it on paper (capacity, NAT per AZ, database failover, sticky clients), it will not pass it in FIS.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Multi-AZ plus Auto Scaling is statically stable." Only if the surviving AZs already have enough capacity. Waiting for launches depends on the control plane, and the FIS AZ scenario deliberately blocks launches in the failed AZ.</li>
+    <li>"FIS scenarios come with safe stop conditions." They come with none; add CloudWatch alarms on your steady-state metrics.</li>
+    <li>"A stop condition pauses the experiment." It stops it for good; you start a new experiment from the template.</li>
+    <li>"Shuffle sharding needs no client changes." Clients must retry on the other workers in their shard to get the benefit.</li>
+    <li>"Chaos engineering means breaking production at random." It is a controlled experiment with a hypothesis, a limited blast radius and guardrails, usually started in a test environment.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "simulate an AZ outage", "prove the workload survives" = FIS AZ Availability: Power Interruption. "Stop automatically if customers are affected" = stop condition on a CloudWatch alarm. "Halt all experiments now" = safety lever. "Experiments across many accounts" = multi-account experiment from an orchestrator account. "No dependency on scaling during failure" = static stability. "One tenant's bad request affected everyone" = cells and shuffle sharding.</li>
+    <li><b>Usual distractors:</b> a script that terminates instances (no symptoms model, no guardrails); scaling policies as the recovery plan; multi-Region active-active for a poison-request problem (the poison request replicates); Resilience Hub assessments alone as proof (they recommend tests, they are not the test); manual console failover for a measured RTO.</li>
+    <li><b>Deciding detail:</b> look for the guardrail. Among two FIS answers, the right one has a steady-state alarm as stop condition and a scoped target selection.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Should I run FIS in production?</dt><dd>Eventually, for the scenarios that matter, because staging rarely has production's traffic and dependencies. Get there in steps: test accounts first, small selection modes, tight stop conditions, a safety lever, and announce the window.</dd>
+    <dt>How do I test a gray failure that health checks do not see?</dt><dd>Use the slowdown scenarios or latency actions, and watch whether your client timeouts, retries and latency alarms react. Gray failures are where shuffle sharding and zonal independence pay off.</dd>
+    <dt>How is this different from Resilience Hub?</dt><dd>Resilience Hub assesses the design against RTO and RPO targets and recommends or runs tests; FIS is the engine that injects the faults. Use both: assessments find gaps, experiments prove fixes.</dd>
+    <dt>What does static stability cost?</dt><dd>With three AZs, roughly half again the capacity you need for peak. Savings Plans and right-sizing lower the price; the alternative is accepting minutes of degraded service while capacity launches.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="r3J0fEgNCLQ" data-title="AWS re:Invent 2023 - Practice like you play: How Amazon scales resilience to new heights (ARC316)" data-why="How Amazon runs game days and fault injection at scale; recommended by Well-Architected REL12-BP05. A full session: skim for the parts on experiments and game days." data-min="60" data-src="AWS Events"></div>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how you would prove that a three-AZ web application survives the loss of one AZ, and how you would measure its recovery time.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>First the design: an ALB in front of an Auto Scaling group across three AZs, overprovisioned by about 50 percent so two AZs carry peak load without launches, a NAT gateway per AZ and a Multi-AZ database. Then the hypothesis: if one AZ loses power, the checkout 5xx rate stays under the alarm threshold and steady state returns within a few minutes. I build an FIS experiment template from the AZ Availability: Power Interruption scenario, tag the resources, and add a CloudWatch alarm on 5xx rate and latency as the stop condition; the safety lever is there if anything else goes wrong. I start in a test account, then production in an announced window. The recovery time runs from the action start time in the FIS log to the moment the steady-state metrics are back in range, and I split it into detection, decision, action and warm-up to see what to tune. Findings become fixes and the experiment runs again as a regression test, with game days for the people side.</div></div>
+  <div class="quiz" data-q="d5s09"></div>
+</section>

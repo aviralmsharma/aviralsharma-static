@@ -1,0 +1,175 @@
+<!-- ================= D1S02 SERVICE CONTROL POLICIES ================= -->
+<section class="sec" id="d1s02" data-title="Service control policies end to end" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Service control policies end to end: the ceiling on what your principals can do</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an SCP sets the <b>maximum</b> permissions of IAM users and roles in member accounts and never grants anything; it is checked at every level from the root down to the account, where every level must allow the action and a Deny at any level wins, and it does not touch the management account, service-linked roles or principals from outside the organization.</p>
+
+  <h3>Why it matters</h3>
+  <p>An account administrator can attach <code>AdministratorAccess</code> to anyone in their account. The central security team needs limits that <b>no one inside the account can remove</b>: stay in approved Regions, never stop the audit trail, never leave the organization. SCPs are that tool, and the exam uses them in every "prevent, including administrators" question.</p>
+
+  <h3>What an SCP is, and what it is not</h3>
+  <ul>
+    <li>An SCP is a JSON policy in the IAM policy language, attached to the <b>root, an OU or an account</b>.</li>
+    <li>It is a <b>guardrail</b>: it says what is the most a principal could ever do. It <b>never grants</b>. A role still needs an identity-based policy (or a resource-based policy) that allows the action.</li>
+    <li>SCPs exist only when the organization has <b>all features</b> and the SCP policy type is enabled. Enabling it attaches the AWS managed <b>FullAWSAccess</b> SCP (Allow <code>*</code> on <code>*</code>) to every root, OU and account.</li>
+  </ul>
+  <div class="callout first"><b class="h">First look: where SCPs sit in IAM evaluation</b>For a request in a member account, AWS checks several policy types. An explicit Deny anywhere ends it. Otherwise the action must be allowed by the <b>SCPs</b> (and RCPs, next section), by a <b>permissions boundary</b> if one is set, and by an <b>identity or resource policy</b>. SCPs are one filter among several. The full evaluation logic is the first section of Part B today.</div>
+
+  <h3>Who is bound, and who is not</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Bound by SCPs</th><th>Not bound by SCPs</th></tr>
+    <tr><td><ul>
+      <li>IAM users and IAM roles in <b>member accounts</b></li>
+      <li>The <b>root user</b> of each member account</li>
+      <li>Delegated administrator accounts (they are members)</li>
+      <li>Roles created by IAM Identity Center in member accounts</li>
+    </ul></td><td><ul>
+      <li>Every user and role in the <b>management account</b></li>
+      <li><b>Service-linked roles</b> (they let AWS services do their integrated work)</li>
+      <li><b>Principals from outside the organization</b> that your resource policies let in, for example a partner account named in a bucket policy</li>
+      <li>A few root-only tasks, such as signing up for Enterprise Support</li>
+    </ul></td></tr>
+  </table></div>
+  <div class="callout first"><b class="h">First look: the outside-principal gap</b>An SCP limits <i>your identities</i>. If a developer writes a bucket policy that lets account 999988887777 read the bucket, no SCP can stop that external caller. <b>Resource control policies (RCPs)</b> close this gap by limiting what can be done to your <i>resources</i>, whoever calls. They are the next section.</div>
+
+  <h3>How SCPs are evaluated down the tree</h3>
+  <p>For one request, Organizations looks at the <b>direct path</b> from the root to the account. Two rules decide:</p>
+  <ol>
+    <li><b>Allow at every level.</b> The root, each OU on the path and the account itself must each have at least one SCP that allows the action. If one level has no Allow, the action is implicitly denied for everything below it.</li>
+    <li><b>Deny at any level wins.</b> An explicit Deny in any SCP on the path blocks the action, whatever the other levels allow.</li>
+  </ol>
+  <div class="arch"><svg viewBox="0 0 900 250" aria-hidden="true">
+    <defs><marker id="va2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+    <rect x="20" y="20" width="150" height="44" rx="6" style="fill:#E7157B"/><text x="95" y="47" text-anchor="middle" style="fill:#fff;font-weight:600">Root</text>
+    <rect x="250" y="20" width="150" height="44" rx="6" style="fill:var(--soft);stroke:#CD2264;stroke-dasharray:5 3"/><text x="325" y="47" text-anchor="middle">Workloads OU</text>
+    <rect x="480" y="20" width="150" height="44" rx="6" style="fill:var(--soft);stroke:#CD2264;stroke-dasharray:5 3"/><text x="555" y="47" text-anchor="middle">Prod OU</text>
+    <rect x="710" y="20" width="170" height="44" rx="6" style="fill:var(--card);stroke:var(--line2)"/><text x="795" y="47" text-anchor="middle">Account shop-prod</text>
+    <path d="M170,42 H246" style="stroke:var(--muted)" marker-end="url(#va2)"/><path d="M400,42 H476" style="stroke:var(--muted)" marker-end="url(#va2)"/><path d="M630,42 H706" style="stroke:var(--muted)" marker-end="url(#va2)"/>
+    <rect x="20" y="84" width="150" height="26" rx="4" style="fill:var(--tint-g)"/><text x="95" y="101" text-anchor="middle" style="font-size:11px">FullAWSAccess</text>
+    <rect x="20" y="116" width="150" height="26" rx="4" style="fill:var(--tint-r)"/><text x="95" y="133" text-anchor="middle" style="font-size:11px">Deny outside EU Regions</text>
+    <rect x="250" y="84" width="150" height="26" rx="4" style="fill:var(--tint-g)"/><text x="325" y="101" text-anchor="middle" style="font-size:11px">FullAWSAccess</text>
+    <rect x="480" y="84" width="150" height="26" rx="4" style="fill:var(--tint-g)"/><text x="555" y="101" text-anchor="middle" style="font-size:11px">FullAWSAccess</text>
+    <rect x="480" y="116" width="150" height="26" rx="4" style="fill:var(--tint-r)"/><text x="555" y="133" text-anchor="middle" style="font-size:11px">Deny leave organization</text>
+    <rect x="710" y="84" width="170" height="26" rx="4" style="fill:var(--tint-g)"/><text x="795" y="101" text-anchor="middle" style="font-size:11px">FullAWSAccess</text>
+    <text x="450" y="180" text-anchor="middle" style="font-weight:600">Effective ceiling for shop-prod = Allow at every level, minus every Deny on the path</text>
+    <text x="450" y="204" text-anchor="middle" class="m">Here: everything is allowed except actions outside the EU Regions and organizations:LeaveOrganization.</text>
+    <text x="450" y="228" text-anchor="middle" class="m">The role still needs an IAM policy that grants the action.</text>
+  </svg><div class="cap2">SCP inheritance on the path root &rarr; Workloads &rarr; Prod &rarr; account. Green = Allow, red = Deny.</div></div>
+
+  <div class="anim" id="a-d1s02-eval"></div>
+
+  <h3>Deny list or allow list</h3>
+  <div class="cmp">
+    <div><h4>Deny list (most common)</h4><ul>
+      <li>Keep <b>FullAWSAccess</b> at every level and add SCPs with <b>Deny</b> statements.</li>
+      <li>New AWS services are usable as soon as they launch.</li>
+      <li>Low maintenance; each Deny is a clear, named rule. AWS's published SCP examples use this strategy.</li>
+    </ul></div>
+    <div><h4>Allow list (tighter)</h4><ul>
+      <li>Replace FullAWSAccess at a level with an SCP that <b>allows only named services</b>.</li>
+      <li>A new service is blocked until someone adds it, which suits "security must review every service first".</li>
+      <li>More maintenance. A forgotten Allow at one level silently blocks everything below it.</li>
+    </ul></div>
+  </div>
+  <p>Most organizations mix them: a deny list everywhere, and an allow list on a few tightly controlled OUs.</p>
+
+  <h3>Full IAM language and bigger quotas</h3>
+  <p><span class="chip v">2025-09</span> Since 19 Sep 2025 SCPs support the <b>full IAM policy language</b>. Before that, Allow statements in SCPs could not use conditions or specific resource ARNs. Now an SCP can use:</p>
+  <ul>
+    <li><b>Conditions and specific resource ARNs in Allow statements</b>, so an allow list can say "allow these services, only in these Regions".</li>
+    <li><b>NotAction with Allow</b>, and <b>NotResource</b>.</li>
+    <li><b>Wildcards anywhere</b> in action names, not only at the end.</li>
+  </ul>
+  <p><span class="chip chg">Changed May 2026</span> Since 15 May 2026 you can attach up to <b>10 SCPs</b> to each root, OU or account (was 5), and each SCP can hold up to <b>10,240 characters</b> (was 5,120). An organization can store up to 10,000 SCPs. Whitespace counts toward the size, so the visual editor strips it.</p>
+
+  <h3>Common patterns</h3>
+  <p><b>1. Deny Regions you do not use.</b> <code>aws:RequestedRegion</code> is the Region the API call goes to. Global services such as IAM, Organizations, CloudFront, Route 53 and Support have a single endpoint in us-east-1, so they must be exempted with <code>NotAction</code> or they break.</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "DenyOutsideApprovedRegions",
+    "Effect": "Deny",
+    "NotAction": ["cloudfront:*", "iam:*", "organizations:*", "route53:*", "support:*"],
+    "Resource": "*",
+    "Condition": {
+      "StringNotEquals": {"aws:RequestedRegion": ["eu-west-1", "eu-central-1"]}
+    }
+  }]
+}</code></pre>
+  <p>Add other global services you use (for example <code>budgets:*</code>, <code>globalaccelerator:*</code>, <code>waf:*</code>) to the NotAction list.</p>
+  <div class="callout first"><b class="h">First look: Region deny and Bedrock</b>Amazon Bedrock cross-Region inference sends a request to other Regions inside a geography. A Region-deny SCP must allow those Regions for Bedrock, or inference fails. Day 4 covers this.</div>
+
+  <p><b>2. Protect the security baseline, with a break-glass exception.</b> Deny the calls that switch off detection, except for one named role. <code>aws:PrincipalArn</code> is the ARN of the calling role, so <code>ArnNotLike</code> exempts it in every account.</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "ProtectSecurityServices",
+    "Effect": "Deny",
+    "Action": [
+      "cloudtrail:StopLogging", "cloudtrail:DeleteTrail", "cloudtrail:UpdateTrail",
+      "guardduty:DeleteDetector", "guardduty:DisassociateFromAdministratorAccount",
+      "config:StopConfigurationRecorder", "config:DeleteConfigurationRecorder",
+      "config:DeleteDeliveryChannel"
+    ],
+    "Resource": "*",
+    "Condition": {
+      "ArnNotLike": {"aws:PrincipalArn": "arn:aws:iam::*:role/SecurityBreakGlass"}
+    }
+  }]
+}</code></pre>
+  <p>An organization trail created from the management account already cannot be changed by member accounts; this SCP also protects account-level trails, GuardDuty and Config.</p>
+
+  <p><b>3. Deny leaving the organization.</b> A member account that leaves escapes every policy, so this is in almost every baseline:</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "DenyLeaveOrganization",
+    "Effect": "Deny",
+    "Action": "organizations:LeaveOrganization",
+    "Resource": "*"
+  }]
+}</code></pre>
+
+  <p><b>4. Test before you attach to the root.</b> AWS strongly recommends never attaching an untested SCP to the root. Use a <b>policy staging OU</b>: attach the new SCP there, move accounts in one at a time, watch for <code>AccessDenied</code> in CloudTrail, then roll out to wider OUs. IAM <b>service last accessed data</b> shows which services an OU or account actually uses, so you can deny the rest safely.</p>
+
+  <div data-opt="Deep dive: an allow list with a condition (full IAM language)">
+    <p>With the full language, an allow list can carry conditions. This SCP, attached to a data-processing OU in place of FullAWSAccess, lets accounts use only four services and only in two Regions:</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "AllowApprovedServicesInEU",
+    "Effect": "Allow",
+    "Action": ["s3:*", "glue:*", "athena:*", "cloudwatch:*"],
+    "Resource": "*",
+    "Condition": {
+      "StringEquals": {"aws:RequestedRegion": ["eu-west-1", "eu-central-1"]}
+    }
+  }]
+}</code></pre>
+    <p>Everything else, including IAM (whose requests go to us-east-1), is implicitly denied below this OU. That is the trade-off of an allow list: it is tight, but you must list every service the accounts need, including the global ones. AWS also warns that relying only on Allow statements can lead to unintended access when broad and narrow Allows overlap, so keep explicit Denies for the rules that must always hold.</p>
+    <p>Two more details: disabling the SCP policy type on the root detaches every SCP (re-enabling it restores only FullAWSAccess), and Organizations does not offer an "effective policy" view for SCPs, so you read each level on the path. Most services name the policy type in the AccessDenied message, which helps.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Keep SCPs few, coarse and stable: Region deny, security baseline protection, leave-organization deny, and a short list of forbidden services. Put fine-grained rules in IAM policies and permissions boundaries, where account teams can manage them. Exempt only named break-glass or pipeline roles, never whole accounts by moving them to the root.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"An SCP Allow gives the role access." No. SCPs only filter; an IAM policy must still grant.</li>
+    <li>"AdministratorAccess beats an SCP." No. An SCP Deny, or a missing Allow at any level, wins over any IAM policy in the account.</li>
+    <li>"An SCP on the root protects the management account too." No. Nothing in the management account is limited.</li>
+    <li>"An SCP denying s3:GetObject stops a partner account reading my bucket." No. SCPs bind only your organization's principals. Use an RCP.</li>
+    <li>"Removing FullAWSAccess from an OU just removes a default." It removes the Allow at that level: every account below loses every action that no other SCP there allows.</li>
+    <li>"SCPs can block what a service-linked role does." No. Service-linked roles are not affected.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "prevent", "no one, including administrators or the root user", "all member accounts", "accounts created later", "only in approved Regions" point to an SCP at the root or an OU.</li>
+    <li><b>Usual distractors:</b> IAM policies or permissions boundaries pushed with StackSets (admins can change them); Config rules with remediation (detect, not prevent); attaching the SCP to the management account (no effect); a Region deny with <code>Action "*"</code> and no NotAction for global services.</li>
+    <li><b>Deciding detail:</b> who is the caller. A principal in a member account means SCP; a principal outside the organization means RCP or resource policy; the management account means neither works.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can I give one role an exception without a new OU?</dt><dd>Yes. Add a condition to the Deny statement, for example <code>ArnNotLike</code> on <code>aws:PrincipalArn</code> for the break-glass or pipeline role. Protect that role with its own tight trust policy.</dd>
+    <dt>Why does my Region-deny SCP break IAM and Organizations?</dt><dd>Their API endpoints are in us-east-1, so <code>aws:RequestedRegion</code> is us-east-1 for every call. List those global services in <code>NotAction</code>.</dd>
+    <dt>Do SCPs apply to the member account root user?</dt><dd>Yes. That is one of their main uses: even the root user of a member account cannot do what the SCPs deny.</dd>
+    <dt>Deny list or allow list for a regulated workload OU?</dt><dd>Use the deny list baseline everywhere, then add an allow list on the regulated OU if new services must be reviewed before use. Remember that the allow list must include the global services the accounts need.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain why a role with AdministratorAccess in a member account still gets AccessDenied, and when it would not.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>AdministratorAccess is an identity policy: it grants inside the account. SCPs are a ceiling set above the account. For the request to work, every level from the root through each OU to the account must have an SCP that allows the action, and no SCP on that path may deny it. So a Region deny at the root, or an allow list on an OU that does not include the service, blocks the admin role. It would not be blocked if the role were in the management account, because SCPs never apply there, or if it were a service-linked role, or if the Deny had a condition that exempts it, such as an ArnNotLike on aws:PrincipalArn for a break-glass role.</div></div>
+  <div class="quiz" data-q="d1s02"></div>
+</section>

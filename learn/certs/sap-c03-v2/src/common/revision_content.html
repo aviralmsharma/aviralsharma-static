@@ -1,0 +1,299 @@
+<section class="rv" id="day">
+<h2>Exam day in one minute <span class="rmin">1 min</span></h2>
+<p><b>75 questions</b> (65 scored, 10 unscored and not identified) in <b>180 minutes</b> = <b>2.4 min per question</b>. Pass mark <b>750</b> on a 100-1,000 scale (not 720). Scoring is compensatory, with no per-domain minimum.</p>
+<ul>
+<li><b>Pass 1:</b> answer every question in about 2 minutes and flag the slow ones. Checkpoints: Q25 at 60 min, Q50 at 120 min.</li>
+<li><b>Pass 2:</b> spend the last 30 minutes on flags. Test only the place where two options differ.</li>
+<li><b>Read the last sentence first.</b> It holds the qualifier. The company story only sets the scene.</li>
+<li><b>Choose TWO is all-or-nothing:</b> every right option and no wrong one. No partial credit.</li>
+<li><b>Never leave a blank.</b> Guessing costs nothing. A strange question may be an unscored trial.</li>
+</ul>
+<div class="tw"><table class="t">
+<tr><th>Qualifier</th><th>What it rewards</th><th>Usual losing option</th></tr>
+<tr><td>Least operational overhead</td><td>Managed service, one org-wide setting</td><td>Custom Lambda, scripts, per-account work</td></tr>
+<tr><td>Most cost-effective</td><td>Cheapest option that meets every constraint</td><td>Over-built (active/active where warm standby fits)</td></tr>
+<tr><td>Prevent</td><td>SCP, RCP, declarative policy, hook in FAIL mode</td><td>Config rule, Access Analyzer, GuardDuty (detect)</td></tr>
+<tr><td>Detect / identify</td><td>Config, Security Hub CSPM, Access Analyzer</td><td>A preventive control nobody asked for</td></tr>
+<tr><td>All accounts automatically</td><td>Policy at root or OU, service-managed StackSet, delegated admin auto-enable</td><td>Per-account setup pushed by script</td></tr>
+<tr><td>Without code changes</td><td>Amazon MQ, DAX, org guardrails, IAM principal cost allocation</td><td>Rewrite to SQS, app-side wrappers</td></tr>
+<tr><td>Fastest / within seconds</td><td>Global Accelerator, BFD, health-check failover</td><td>DNS changes waiting on TTL, control plane edits</td></tr>
+<tr><td>No internet path</td><td>Interface endpoint (PrivateLink); gateway endpoint for S3, DynamoDB</td><td>NAT gateway</td></tr>
+</table></div>
+</section>
+
+<section class="rv" id="d1">
+<h2>D1 Architecture built for the cloud (25%) <span class="rmin">4 min</span></h2>
+<h3>Decision rules</h3>
+<div class="tw"><table class="t">
+<tr><th>If the stem says</th><th>Pick</th><th>Because / the trap</th></tr>
+<tr><td>Hundreds of VPCs, transitive, isolate prod from dev</td><td>Transit Gateway with several route tables</td><td>Peering is never transitive; one TGW table plus NACLs is not segmentation</td></tr>
+<tr><td>Expose a service across accounts, overlapping CIDRs</td><td>PrivateLink (one service); VPC Lattice (many, IAM auth)</td><td>ECS-only, no per-call IAM: Service Connect. App Mesh is gone</td></tr>
+<tr><td>On-premises resolves PHZs; VPCs resolve corporate names</td><td>Inbound endpoint; one outbound endpoint + rules shared by RAM or Profiles</td><td>Forwarding to VPC +2 is not supported; a rule beats a PHZ</td></tr>
+<tr><td>Highest DX resiliency, 99.99%</td><td>4 connections, 2 locations, unique devices; VPN as cheap backup</td><td>A LAG is one connection; hosted connections are excluded</td></tr>
+<tr><td>Static IPs, UDP, not affected by DNS caching</td><td>Global Accelerator</td><td>It does not cache; CloudFront is the HTTP and caching option</td></tr>
+<tr><td>Per-client API keys, quotas, caching, WAF, private API</td><td>API Gateway REST API</td><td>HTTP API lacks all of these; WAF cannot attach to an NLB</td></tr>
+<tr><td>Pods Pending, Insufficient cpu</td><td>Capacity layer: Karpenter, Cluster Autoscaler, EKS Auto Mode</td><td>HPA only changes replica counts</td></tr>
+<tr><td>In order per customer, never processed twice</td><td>SQS FIFO, MessageGroupId = customer, idempotent consumer</td><td>Dedup covers producer retries for 5 min, not consumer failures</td></tr>
+<tr><td>Wait for a human for days, or for a job to finish</td><td>Step Functions Standard (.waitForTaskToken, .sync)</td><td>Express: 5 min, request-response only</td></tr>
+<tr><td>Events from all org accounts to one bus</td><td>Bus policy with aws:PrincipalOrgID; sender owns the rule</td><td>One hop only: no forwarding to a third account or Region</td></tr>
+<tr><td>Every Region writes, strong reads, RPO 0</td><td>DynamoDB MRSC (3 Regions); SQL: Aurora DSQL</td><td>MREC is last writer wins on the whole item</td></tr>
+<tr><td>Relational, RPO seconds, RTO minutes across Regions</td><td>Aurora Global Database (switchover for planned moves)</td><td>Only switchover gives RPO 0; failover loses the lag</td></tr>
+<tr><td>Mask PII columns or rows; partners must not see rows</td><td>Lake Formation data filters; Clean Rooms</td><td>Not copies per audience; bucket policies stop at objects</td></tr>
+<tr><td>Answer from company documents, cite sources</td><td>RAG with a Bedrock Knowledge Base</td><td>Not fine-tuning; exact codes missed = hybrid search, not a reranker</td></tr>
+<tr><td>Agent in any framework, isolated sessions, APIs as tools</td><td>AgentCore Runtime + Gateway <span class="chip new">C03 new</span></td><td>Bedrock Agents Classic is closed to new customers</td></tr>
+<tr><td>Thousands of tenants, isolation without per-tenant roles</td><td>Token vending machine: session tag TenantID + LeadingKeys</td><td>Tenant ID from the signed JWT, never a client header</td></tr>
+</table></div>
+<h3>Numbers and limits</h3>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>Lambda</td><td>Timeout 15 min exam-era (30 min now); 1,000 concurrency per Region</td></tr>
+<tr><td>Fargate largest task</td><td>16 vCPU, 120 GB; no GPU</td></tr>
+<tr><td>API Gateway</td><td>REST 29 s default; HTTP API 30 s; 10,000 RPS per account per Region</td></tr>
+<tr><td>WebSocket API</td><td>2 h per connection, 10 min idle, 128 KB per message</td></tr>
+<tr><td>Step Functions</td><td>Standard 1 year, exactly-once; Express 5 min; Distributed Map 10,000 parallel</td></tr>
+<tr><td>Direct Connect</td><td>Hosted 50 Mbps-25 Gbps, 1 VIF; DX gateway 20 VGWs or 6 TGWs</td></tr>
+<tr><td>VPN / BFD</td><td>1.25 Gbps per tunnel (5 Gbps Large Bandwidth on TGW); BFD about 1 s vs 90 s</td></tr>
+<tr><td>RDS failover</td><td>Multi-AZ instance 60-120 s, standby not readable; DB cluster &lt;35 s</td></tr>
+<tr><td>Aurora</td><td>6 copies in 3 AZs; 15 replicas; Global Database 10 secondaries, lag &lt;1 s</td></tr>
+<tr><td>DynamoDB</td><td>Per partition 3,000 RCU / 1,000 WCU; Streams 24 h; PITR 1-35 days</td></tr>
+<tr><td>S3 per prefix</td><td>3,500 writes, 5,500 GET (11,000 now); multipart required &gt;5 GB</td></tr>
+<tr><td>SageMaker AI</td><td>Real-time 25 MB, 60 s; serverless 4 MB, no GPU; async 1 GB, 1 h</td></tr>
+</table></div>
+<div class="callout mis"><b class="h">Traps</b><ul>
+<li>TGW <b>appliance mode</b> goes on the inspection VPC attachment, not the spokes.</li>
+<li>Route 53 failover waits for health checks plus cached TTLs. CloudFront origin failover covers only GET, HEAD and OPTIONS.</li>
+<li>Reserved concurrency caps and guarantees; only provisioned concurrency keeps functions warm.</li>
+<li>RDS read replicas never fail over automatically. DAX passes strongly consistent reads straight through.</li>
+<li>A static VPN route on the TGW beats propagated DX routes, so all traffic moves to the VPN.</li>
+</ul></div>
+</section>
+
+<section class="rv" id="d2">
+<h2>D2 Security, compliance, governance (25%) <span class="rmin">4 min</span></h2>
+<h3>Decision rules</h3>
+<div class="tw"><table class="t">
+<tr><th>If the stem says</th><th>Pick</th><th>Because / the trap</th></tr>
+<tr><td>Prevent, even administrators, all accounts incl. future</td><td>SCP at the root or an OU</td><td>Config remediation only detects; SCP on the management account does nothing</td></tr>
+<tr><td>Outsiders blocked even if a bucket policy allows</td><td>RCP with aws:PrincipalOrgID</td><td>SCPs never bind outside principals; no RCP for Lambda, API Gateway, RDS</td></tr>
+<tr><td>IMDSv2 always, no public AMIs or snapshots</td><td>Declarative (EC2) policy</td><td>Holds for new APIs and also binds the management account</td></tr>
+<tr><td>No copying data to buckets outside the company</td><td>SCP with aws:ResourceOrgID</td><td>Endpoint policies only cover traffic through that endpoint</td></tr>
+<tr><td>Only from our networks, stolen credentials</td><td>Network keys: aws:SourceVpc, SourceVpce, VpceOrgID</td><td>aws:SourceIp with private CIDRs fails</td></tr>
+<tr><td>Third-party vendor serving many customers</td><td>Role trust with sts:ExternalId, vendor-generated</td><td>AWS service principal writing to a bucket: aws:SourceArn / SourceAccount</td></tr>
+<tr><td>Hundreds of projects, no role per team</td><td>ABAC with session tags</td><td>Developers create roles safely: permissions boundary</td></tr>
+<tr><td>SSO to many accounts, Entra ID or Okta, auto deprovision</td><td>Identity Center org instance, SAML 2.0 + SCIM</td><td>SAML authenticates only; SCIM provisions</td></tr>
+<tr><td>CI/CD without keys; on-prem servers; pods</td><td>OIDC role with sub condition; IAM Roles Anywhere; EKS Pod Identity</td><td>Keys in Secrets Manager are still long-term keys</td></tr>
+<tr><td>Customers sign up; mobile app writes to S3</td><td>Cognito user pool; identity pool</td><td>User pool issues JWTs, not AWS credentials</td></tr>
+<tr><td>Share encrypted snapshots with another account</td><td>Customer managed key + key policy for that account</td><td>AWS managed keys cannot be shared</td></tr>
+<tr><td>Harvest now, decrypt later</td><td>PQ TLS policy (hybrid ML-KEM) on ALB, NLB, API Gateway <span class="chip new">C03 new</span></td><td>Do not re-encrypt data at rest; TLS 1.3 only; signatures: ML-DSA</td></tr>
+<tr><td>Logs nobody can delete, including root</td><td>Org trail to Log Archive bucket with Object Lock compliance mode</td><td>Log file validation detects, does not prevent; governance mode is removable</td></tr>
+<tr><td>Auto-remediate noncompliant resources</td><td>Config rule + SSM Automation</td><td>CSPM controls are service-linked: fix via EventBridge</td></tr>
+<tr><td>Data must stay in the EU (Bedrock)</td><td>eu. geographic profile + SCP denying "unspecified"</td><td>Global profile is cheaper but routes to any Region</td></tr>
+<tr><td>Guardrail in every account, no app changes</td><td>Organizations Bedrock policy (enforced guardrail)</td><td>Per role: bedrock:GuardrailIdentifier; any model: ApplyGuardrail</td></tr>
+</table></div>
+<p><b>Agents:</b> tool limits outside the agent = <b>AgentCore Policy</b> (Cedar) on the Gateway. The user's own CRM permissions = <b>AgentCore Identity 3LO</b>. Manager approval = <b>Step Functions Standard .waitForTaskToken</b>. Prompts and responses = <b>model invocation logging</b>.</p>
+<h3>Numbers and limits</h3>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>SCP</td><td>10 per root/OU/account, 10,240 chars (were 5 and 5,120); 10,000 per org</td></tr>
+<tr><td>RCP</td><td>5 per target, 5,120 chars, 2,000 per org; about 88 services</td></tr>
+<tr><td>Organizations</td><td>OUs 5 levels deep, 2,000 OUs; 10 accounts by default</td></tr>
+<tr><td>Role sessions</td><td>15 min to 12 h (default 1 h); role chaining max 1 h; 50 session tags</td></tr>
+<tr><td>KMS</td><td>Encrypt max 4,096 bytes; rotation 90-2,560 days (default 365); deletion wait 7-30 days</td></tr>
+<tr><td>ACM</td><td>198-day public certs; CloudFront cert must be in us-east-1</td></tr>
+<tr><td>CloudTrail / GuardDuty</td><td>Event history 90 days; data events off by default; GuardDuty findings 90 days</td></tr>
+<tr><td>Config</td><td>Periodic 1, 3, 6, 12 or 24 h; remediation 5 attempts by default</td></tr>
+</table></div>
+<div class="callout mis"><b class="h">Traps</b><ul>
+<li>The <b>management account</b> is outside every SCP and RCP. Delegated admin accounts are bound. Service-linked roles are not.</li>
+<li>Removing FullAWSAccess from an OU removes the Allow for every account below it.</li>
+<li>A Region-deny SCP needs NotAction for global services (IAM, Organizations, CloudFront, Route 53).</li>
+<li>Proactive controls and hooks see only CloudFormation. Console, CLI and Terraform bypass them.</li>
+<li>Guardrails do not inspect tool calls. Guardrail PII masking does not mask invocation logs. Invocation logs go to the same account and Region; centralize afterwards.</li>
+</ul></div>
+</section>
+
+<section class="rv" id="d3">
+<h2>D3 Cost-optimized design (15%) <span class="rmin">2 min</span></h2>
+<h3>Decision rules</h3>
+<div class="tw"><table class="t">
+<tr><th>If the stem says</th><th>Pick</th><th>Because / the trap</th></tr>
+<tr><td>Steady base, moving to containers or serverless, many Regions</td><td>Compute Savings Plans</td><td>EC2 Instance SP pays more but locks one family in one Region</td></tr>
+<tr><td>Interruptible, lowest cost</td><td>Spot (diversified, price-capacity-optimized); Fargate Spot with an On-Demand base</td><td>Fargate Spot never falls back by itself</td></tr>
+<tr><td>Database engine migration, keep the discount</td><td>Database Savings Plans</td><td>Compute SP does not cover RDS</td></tr>
+<tr><td>NAT charges high, traffic to S3 or DynamoDB</td><td>Gateway endpoints (free)</td><td>SQS, ECR, CloudWatch calls: interface endpoints</td></tr>
+<tr><td>Two VPCs exchange large volumes over the TGW</td><td>Add VPC peering for that pair</td><td>Peering has no processing fee</td></tr>
+<tr><td>Global users, cut egress and origin load</td><td>CloudFront + Origin Shield</td><td>Global Accelerator adds DT-Premium</td></tr>
+<tr><td>Unknown access pattern; known pattern</td><td>S3 Intelligent-Tiering; lifecycle rules</td><td>Minimum durations and the 128 KB rule</td></tr>
+<tr><td>I/O &ge;25% of Aurora spend; dev idle at night</td><td>I/O-Optimized; Serverless v2 scaling to 0</td><td>I/O-Optimized is a price choice</td></tr>
+<tr><td>Bedrock: overnight; same long prefix; per team, no code change</td><td>Batch; prompt caching; IAM principal cost allocation</td><td>Per-app tags: application inference profile</td></tr>
+<tr><td>Shared costs; spikes; stop further provisioning</td><td>Cost Categories split charges; Anomaly Detection managed monitors; Budgets actions</td><td>Budgets and anomalies alert after spend</td></tr>
+</table></div>
+<h3>Numbers and limits</h3>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>Savings Plans max discount</td><td>Compute 66%, EC2 Instance 72%, SageMaker AI 64%, Database 35% (1-year, No Upfront)</td></tr>
+<tr><td>Spot / Fargate Spot</td><td>Up to 90% / 70% off; 2-minute warning</td></tr>
+<tr><td>Inter-AZ</td><td>$0.01 per GB each direction = $0.02 per GB crossing</td></tr>
+<tr><td>NAT gateway</td><td>$0.045 per hour + $0.045 per GB processed</td></tr>
+<tr><td>Interface endpoint / TGW</td><td>About $0.01/h per AZ + $0.01/GB; TGW $0.05/attachment-hour + $0.02/GB</td></tr>
+<tr><td>S3 minimum durations</td><td>IA 30 days; Glacier Instant and Flexible 90; Deep Archive 180</td></tr>
+<tr><td>EBS Snapshots Archive</td><td>Up to 75% cheaper, 90-day minimum, full copies</td></tr>
+<tr><td>Bedrock levers</td><td>Batch -50%; Flex -50%; Priority +75%; global profile about 10% cheaper</td></tr>
+<tr><td>Prompt caching</td><td>Write 1.25&times; (5 min) or 2&times; (1 h); read 0.1&times;</td></tr>
+<tr><td>Cost allocation tags</td><td>Activated by management account; up to 24 h to appear; backfill 12 months</td></tr>
+</table></div>
+<div class="callout mis"><b class="h">Traps</b><ul>
+<li>A Savings Plan never reserves capacity. A Capacity Reservation bills at On-Demand rates.</li>
+<li>Rightsize first, then commit, and commit to the base, not the peak.</li>
+<li>A tag policy checks values and case, not missing keys. Requiring a tag = SCP on aws:RequestTag or an IaC hook.</li>
+<li>Flex fails with ValidationException on models without it. Prompt caching does not work in batch.</li>
+<li>Essentials logs lose metric filters, subscription filters, Live Tail and EMF, and the class is fixed.</li>
+</ul></div>
+</section>
+
+<section class="rv" id="d4">
+<h2>D4 Resilience, migration, continuity (15%) <span class="rmin">2 min</span></h2>
+<h3>Decision rules</h3>
+<div class="tw"><table class="t">
+<tr><th>If the stem says</th><th>Pick</th><th>Because / the trap</th></tr>
+<tr><td>No CMDB, unknown dependencies, wave plan</td><td>AWS Transform discovery and wave planning</td><td>Migration Hub and ADS closed to new customers</td></tr>
+<tr><td>Lift and shift hundreds of servers, minimal downtime</td><td>AWS Transform MGN: test launches, then cutover</td><td>MGN migrates; Elastic Disaster Recovery recovers</td></tr>
+<tr><td>Oracle to Aurora PostgreSQL, minimal downtime</td><td>DMS Schema Conversion, then full load + CDC with validation</td><td>DMS creates tables and primary keys only</td></tr>
+<tr><td>Refactor incrementally, no big bang</td><td>Strangler fig behind ALB or API Gateway</td><td>Refactor Spaces closed; services own their data</td></tr>
+<tr><td>Mainframe: keep COBOL team / maintainable Java</td><td>Replatform on a compatible runtime / AWS Transform refactor</td><td>DMS from Db2 for z/OS: full load only</td></tr>
+<tr><td>RPO hours; minutes; seconds; near zero</td><td>Backup and restore; pilot light; warm standby; active/active</td><td>Cheapest strategy that meets both RPO and RTO</td></tr>
+<tr><td>On-premises servers, RPO seconds, RTO minutes</td><td>Elastic Disaster Recovery</td><td>AWS Backup alone cannot give seconds</td></tr>
+<tr><td>One AZ impaired; ordered Region failover with approval</td><td>ARC zonal shift; ARC Region switch</td><td>Failover must use data plane only, never edit records</td></tr>
+<tr><td>Recover even if the account is compromised</td><td>Logically air-gapped vault, compliance lock, multi-party approval</td><td>Same-account snapshots and governance mode fail</td></tr>
+<tr><td>Prove the workload survives an AZ loss</td><td>FIS AZ Power Interruption + stop condition on a CloudWatch alarm</td><td>Scripts that kill instances have no guardrails</td></tr>
+</table></div>
+<h3>Numbers and limits</h3>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>DR strategies</td><td>Backup/restore RTO up to 24 h; pilot light tens of min; warm standby minutes</td></tr>
+<tr><td>Elastic Disaster Recovery</td><td>RPO seconds; RTO typically 5-20 min</td></tr>
+<tr><td>MGN ports</td><td>TCP 1500 data to staging subnet; TCP 443 control</td></tr>
+<tr><td>Retire signals</td><td>&lt;5% CPU and memory (zombie); 5-20% over 90 days; no inbound for 90 days</td></tr>
+<tr><td>Vault Lock compliance</td><td>Grace time &ge;72 h, then nobody can remove it</td></tr>
+<tr><td>S3 RTC</td><td>99.99% of new objects in 15 min, still asynchronous</td></tr>
+<tr><td>Static stability, 3 AZs</td><td>Overprovision 50%</td></tr>
+<tr><td>FIS AZ scenario</td><td>30 min outage + 30 min recovery; no stop conditions included</td></tr>
+</table></div>
+<div class="callout mis"><b class="h">Traps</b><ul>
+<li>Replication copies corruption and deletes. Always keep point-in-time backups.</li>
+<li>Vault Lock does not stop deletion of a key the attacker controls. Keep the key separate.</li>
+<li>An EKS cluster is Regional. The DR Region needs its own cluster, replicated ECR images, secrets and data. Pull through cache can depend on the failed Region.</li>
+<li>A FIS stop condition ends the experiment for good; start a new one from the template.</li>
+<li>For large migrations AWS advises rehost or replatform first, then modernize.</li>
+</ul></div>
+</section>
+
+<section class="rv" id="d5">
+<h2>D5 Operational excellence and automation (20%) <span class="rmin">3 min</span></h2>
+<h3>Decision rules</h3>
+<div class="tw"><table class="t">
+<tr><th>If the stem says</th><th>Pick</th><th>Because / the trap</th></tr>
+<tr><td>Every account in the OU, incl. accounts created later</td><td>Service-managed StackSet, automatic deployment</td><td>Never deploys to the management account</td></tr>
+<tr><td>Block bad resources before provisioning</td><td>CloudFormation Hook in FAIL mode</td><td>Console-made resources: Config rule</td></tr>
+<tr><td>Rotate credentials automatically</td><td>Secrets Manager dynamic reference</td><td>Parameter Store has no rotation; NoEcho only masks output</td></tr>
+<tr><td>Tools account deploys to workload accounts</td><td>CMK on artifact bucket + deploy role per target</td><td>aws/s3 key cannot trust other accounts</td></tr>
+<tr><td>Shift 10%, roll back on error rate</td><td>Canary + alarm-based rollback</td><td>Circuit breaker only catches tasks failing to start</td></tr>
+<tr><td>Vendor-neutral tracing for new services</td><td>OpenTelemetry (ADOT) to X-Ray</td><td>X-Ray SDKs in maintenance mode</td></tr>
+<tr><td>See all accounts, no copy / one central copy / SIEM archive</td><td>OAM; Logs centralization rules; subscription filter to Firehose + S3</td><td>Centralization does not back-fill</td></tr>
+<tr><td>Too many alerts; error budget</td><td>Composite alarms; Application Signals SLOs with burn rate</td><td>Synthetics = no users needed; RUM = real users</td></tr>
+<tr><td>Alarm must run a runbook, with approval</td><td>EventBridge alarm state change &rarr; SSM Automation with aws:approve</td><td>Alarm actions cannot start runbooks</td></tr>
+<tr><td>Retry storm; unhealthy instances behind ALB not replaced</td><td>Backoff + jitter + retry budget or circuit breaker; ELB health check type</td><td>More retries add load; EC2 checks miss a hung app</td></tr>
+</table></div>
+<h3>Numbers and limits</h3>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>Parameter Store</td><td>Standard 4 KB, 10,000; advanced 8 KB, 100,000, cross-account sharing</td></tr>
+<tr><td>Secrets Manager</td><td>0.40 USD per secret per month; rotation as often as every 4 h</td></tr>
+<tr><td>StackSet defaults</td><td>MaxConcurrentCount 1, FailureToleranceCount 0; up to 5 delegated admins</td></tr>
+<tr><td>CodeDeploy Lambda canary</td><td>10% for 5, 10, 15 or 30 min</td></tr>
+<tr><td>ECS circuit breaker</td><td>50% of desired count, clamped 3-200</td></tr>
+<tr><td>Metric retention</td><td>60 s data 15 days; 1 h data 15 months</td></tr>
+<tr><td>X-Ray default sampling</td><td>First request each second + 5%</td></tr>
+<tr><td>Cross-account observability</td><td>1 sink per Region; 100,000 sources; 5 monitoring accounts per source</td></tr>
+<tr><td>Burn rate</td><td>2% of budget in 1 h of a 720 h window = 14.4</td></tr>
+<tr><td>Lambda async / ASG grace</td><td>2 retries; grace 300 s console, 0 s CLI</td></tr>
+</table></div>
+<div class="callout mis"><b class="h">Traps</b><ul>
+<li>Drift detection only reports. A drift-aware change set reverts.</li>
+<li>DeletionPolicy does not protect a resource replaced by an update; that is UpdateReplacePolicy.</li>
+<li>ssm-secure does not work across accounts.</li>
+<li>A metric filter sees only new events and cannot be added to an Essentials log group.</li>
+<li>Latency alarms say nothing about answer quality. Gate releases with Bedrock or AgentCore Evaluations; Model Monitor is Legacy.</li>
+</ul></div>
+</section>
+
+<section class="rv" id="changed">
+<h2>Changed recently: know both values <span class="rmin">2 min</span></h2>
+<div class="callout tip"><b class="h">Rule</b>Questions were written months before launch, so a value that changed near launch should not decide a question. If one seems to, read it with the exam-era value.</div>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Exam-era value</th><th>Current value</th><th>Date</th></tr>
+<tr><td>Lambda max timeout <span class="chip chg">Changed Nov 2026</span></td><td>15 min</td><td>30 min</td><td>19 Nov 2026</td></tr>
+<tr><td>S3 GET/HEAD per prefix <span class="chip chg">Changed Nov 2026</span></td><td>5,500/s</td><td>11,000/s</td><td>20 Nov 2026</td></tr>
+<tr><td>SCPs per root, OU or account</td><td>5</td><td>10</td><td>15 May 2026</td></tr>
+<tr><td>SCP size</td><td>5,120 chars</td><td>10,240 chars</td><td>15 May 2026</td></tr>
+<tr><td>RCPs per organization</td><td>1,000</td><td>2,000</td><td>22 Jul 2026</td></tr>
+<tr><td>Aurora Global Database secondaries</td><td>5 Regions</td><td>10 Regions</td><td>May 2025</td></tr>
+<tr><td>SQS, async Lambda, EventBridge payload</td><td>256 KB</td><td>1 MB</td><td>Aug 2025, Oct 2025, Jan 2026</td></tr>
+<tr><td>EBS gp3</td><td>16 TiB, 16,000 IOPS, 1,000 MiB/s</td><td>64 TiB, 80,000 IOPS, 2,000 MiB/s</td><td>Sep 2025</td></tr>
+<tr><td>S3 max object</td><td>5 TB</td><td>50 TB</td><td>Dec 2025</td></tr>
+<tr><td>ACM public cert validity</td><td>395 days</td><td>198 days</td><td>18 Feb 2026</td></tr>
+<tr><td>Durable functions operations per execution</td><td>3,000</td><td>30,000</td><td>Oct 2026</td></tr>
+<tr><td>Inspector ECR rescan default</td><td>14 days</td><td>7 days</td><td>15 Oct 2026</td></tr>
+<tr><td>DX prefixes per VIF</td><td>100</td><td>Up to 1,000</td><td>Aug 2026</td></tr>
+<tr><td>Route 53 Profiles per VPC</td><td>1</td><td>Several, priority 100-9900</td><td>Nov 2026</td></tr>
+<tr><td>Application Migration Service</td><td>Application Migration Service</td><td>AWS Transform MGN</td><td>8 Jun 2026</td></tr>
+<tr><td>Security Hub</td><td>Security Hub</td><td>Security Hub CSPM + new Security Hub</td><td>2 Dec 2025</td></tr>
+<tr><td>Route 53 Resolver</td><td>Route 53 Resolver</td><td>Route 53 VPC Resolver</td><td>Nov 2025</td></tr>
+<tr><td>CloudWatch Logs class</td><td>Infrequent Access</td><td>Essentials</td><td>Dec 2026</td></tr>
+<tr><td>CodeCommit</td><td>Closed to new customers</td><td>Back in full GA</td><td>24 Nov 2025</td></tr>
+<tr><td>KMS post-quantum keys</td><td>ML-DSA only</td><td>ML-DSA + ML-KEM</td><td>Oct 2026</td></tr>
+<tr><td>SageMaker AI real-time payload</td><td>6 MB (older docs)</td><td>25 MB</td><td>-</td></tr>
+</table></div>
+</section>
+
+<section class="rv" id="legacy">
+<h2>Legacy: never the answer for a new design <span class="rmin">1 min</span></h2>
+<div class="tw"><table class="t">
+<tr><th>Service <span class="chip leg">Legacy</span></th><th>Status and date</th><th>Use instead</th></tr>
+<tr><td>Migration Hub, Application Discovery Service</td><td>Closed 7 Nov 2025</td><td>AWS Transform</td></tr>
+<tr><td>Refactor Spaces</td><td>Closed 7 Nov 2025</td><td>ALB or API Gateway routing</td></tr>
+<tr><td>Snowball Edge</td><td>Closed 7 Nov 2025</td><td>Data Transfer Terminal, DataSync</td></tr>
+<tr><td>Incident Manager, Change Manager</td><td>Closed 7 Nov 2025</td><td>OpsCenter + partner tool; aws:approve</td></tr>
+<tr><td>Mainframe Modernization runtimes</td><td>Managed 7 Nov 2025; self-managed 30 Jul 2026</td><td>AWS Transform, vendor runtimes</td></tr>
+<tr><td>App Runner</td><td>Closed 30 Apr 2026</td><td>ECS Express Mode</td></tr>
+<tr><td>ARC readiness checks</td><td>Closed 30 Apr 2026</td><td>Region switch plan evaluation, Resilience Hub</td></tr>
+<tr><td>Audit Manager</td><td>Closed 30 Apr 2026</td><td>Conformance packs, Security Hub CSPM, Artifact</td></tr>
+<tr><td>CloudTrail Lake</td><td>Closed 31 May 2026</td><td>Organization trail; Security Lake</td></tr>
+<tr><td>Bedrock Agents Classic</td><td>Closed 30 Jul 2026</td><td>AgentCore</td></tr>
+<tr><td>Kendra</td><td>Closed 30 Jul 2026</td><td>Bedrock Knowledge Bases</td></tr>
+<tr><td>SageMaker Model Monitor, Clarify</td><td>Closed 30 Jul 2026</td><td>MLflow + Evidently, CloudWatch alarms</td></tr>
+<tr><td>App Mesh</td><td>End of support 30 Sep 2026</td><td>Service Connect (ECS), VPC Lattice</td></tr>
+<tr><td>QLDB</td><td>Ended 31 Jul 2025</td><td>Aurora PostgreSQL</td></tr>
+<tr><td>Timestream for LiveAnalytics</td><td>Closed 20 Jun 2025</td><td>Timestream for InfluxDB</td></tr>
+<tr><td>CloudEndure Disaster Recovery</td><td>Discontinued 29 Sep 2025</td><td>Elastic Disaster Recovery</td></tr>
+<tr><td>X-Ray SDKs and daemon</td><td>Maintenance 25 Feb 2026</td><td>ADOT (OpenTelemetry)</td></tr>
+</table></div>
+</section>
+
+<section class="rv" id="last">
+<h2>Last look: 12 one-line rules <span class="rmin">1 min</span></h2>
+<ol>
+<li>The <b>management account</b> is outside every SCP and RCP; run security tools from a delegated administrator.</li>
+<li>Your principals = <b>SCP</b>; anyone on your resources = <b>RCP</b>; a setting that must never drift = <b>declarative policy</b>.</li>
+<li>"Prevent" rules out Config, Access Analyzer and GuardDuty; they detect.</li>
+<li>Cross-account access needs <b>both sides</b>: the caller's IAM policy and the resource or key policy.</li>
+<li>Express workflows stop at <b>5 minutes</b> and cannot wait; human approval = Standard .waitForTaskToken.</li>
+<li>Pick the <b>cheapest DR strategy that meets both RPO and RTO</b>, and fail over with data plane actions only.</li>
+<li>Replication copies corruption; keep point-in-time backups in every design.</li>
+<li>"Nobody, including root" = <b>compliance mode</b> (Object Lock, Vault Lock, snapshot lock).</li>
+<li>Residency = <b>geographic</b> inference profile; global ("unspecified") breaks it.</li>
+<li>Agent controls live outside the model: Policy, Identity, IAM and approval, never the system prompt.</li>
+<li>Tenant ID comes from the <b>validated JWT</b> and is enforced by IAM, the database or KMS.</li>
+<li>S3 or DynamoDB from private subnets = <b>gateway endpoint</b>, free; NAT costs $0.045 per GB.</li>
+</ol>
+</section>

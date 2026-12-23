@@ -1,0 +1,119 @@
+<!-- ================= D5S05 DR STRATEGIES ================= -->
+<section class="sec" id="d5s05" data-title="DR strategies" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>DR strategies: backup and restore, pilot light, warm standby and multi-site active/active</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> pick the <b>least costly</b> of the four AWS disaster recovery strategies that meets both the <b>RPO</b> (how much data you may lose) and the <b>RTO</b> (how long you may be down), keep point-in-time backups in every strategy because replication also copies corruption, and design the failover so it uses <b>data plane</b> operations only.</p>
+
+  <h3>Why it matters</h3>
+  <p>Every DR question gives you two numbers and a budget hint: "RPO of 15 minutes", "back online within 4 hours", "MOST cost-effective". The four strategies are a ladder: each step down in RPO and RTO costs more because more of the workload is <b>already running</b> in the recovery Region. The exam rewards the cheapest rung that still meets both numbers, and punishes designs whose failover needs an API that may be impaired during the disaster.</p>
+
+  <h3>RPO and RTO, precisely</h3>
+  <div class="cmp">
+    <div><h4>RPO: recovery point objective</h4><ul>
+      <li>The maximum acceptable <b>time since the last recovery point</b>: how much recent data you may lose.</li>
+      <li>Set by <b>how often data is copied</b>: a nightly backup means up to 24 hours of loss; continuous asynchronous replication means seconds.</li>
+    </ul></div>
+    <div><h4>RTO: recovery time objective</h4><ul>
+      <li>The maximum acceptable <b>delay between the interruption and service restored</b>.</li>
+      <li>Set by <b>how much must still be built, started, scaled and redirected</b> when disaster strikes.</li>
+    </ul></div>
+  </div>
+  <p>Both are business decisions per workload. Recovery from a disaster also differs from <b>high availability</b>: Multi-AZ designs (Day 3, Relational HA and Aurora Global Database) absorb component and AZ failures without a "disaster" being declared; DR covers losing a Region, or losing data to corruption, deletion or ransomware.</p>
+
+  <h3>The four strategies</h3>
+  <div class="arch"><svg viewBox="0 0 900 330" role="img" aria-label="Four DR strategies from backup and restore to multi-site active/active, showing what runs in the recovery Region">
+    <text x="20" y="22" class="m">What already exists in the recovery Region before the disaster</text>
+    <rect x="20" y="36" width="200" height="200" rx="10" style="fill:none;stroke:var(--muted);stroke-dasharray:6 4"/>
+    <rect x="240" y="36" width="200" height="200" rx="10" style="fill:none;stroke:var(--muted);stroke-dasharray:6 4"/>
+    <rect x="460" y="36" width="200" height="200" rx="10" style="fill:none;stroke:var(--muted);stroke-dasharray:6 4"/>
+    <rect x="680" y="36" width="200" height="200" rx="10" style="fill:none;stroke:var(--muted);stroke-dasharray:6 4"/>
+    <text x="120" y="58" text-anchor="middle" style="font-weight:700">Backup and restore</text>
+    <text x="340" y="58" text-anchor="middle" style="font-weight:700">Pilot light</text>
+    <text x="560" y="58" text-anchor="middle" style="font-weight:700">Warm standby</text>
+    <text x="780" y="58" text-anchor="middle" style="font-weight:700">Multi-site active/active</text>
+    <rect x="40" y="72" width="160" height="40" rx="6" style="fill:#7AA116"/><text x="120" y="97" class="w" text-anchor="middle">Backups (copied)</text>
+    <rect x="40" y="122" width="160" height="40" rx="6" style="fill:none;stroke:var(--line2);stroke-dasharray:4 3"/><text x="120" y="147" class="m" text-anchor="middle">IaC templates only</text>
+    <rect x="40" y="172" width="160" height="40" rx="6" style="fill:none;stroke:var(--line2);stroke-dasharray:4 3"/><text x="120" y="197" class="m" text-anchor="middle">no compute</text>
+    <rect x="260" y="72" width="160" height="40" rx="6" style="fill:#527FFF"/><text x="340" y="97" class="w" text-anchor="middle">Live replicated data</text>
+    <rect x="260" y="122" width="160" height="40" rx="6" style="fill:#8C4FFF"/><text x="340" y="147" class="w" text-anchor="middle">Core infra (VPC, LB)</text>
+    <rect x="260" y="172" width="160" height="40" rx="6" style="fill:none;stroke:#ED7100;stroke-dasharray:4 3"/><text x="340" y="197" class="m" text-anchor="middle">compute "switched off"</text>
+    <rect x="480" y="72" width="160" height="40" rx="6" style="fill:#527FFF"/><text x="560" y="97" class="w" text-anchor="middle">Live replicated data</text>
+    <rect x="480" y="122" width="160" height="40" rx="6" style="fill:#8C4FFF"/><text x="560" y="147" class="w" text-anchor="middle">Full infra</text>
+    <rect x="480" y="172" width="70" height="40" rx="6" style="fill:#ED7100"/><text x="515" y="197" class="w" text-anchor="middle">small</text>
+    <rect x="550" y="172" width="90" height="40" rx="6" style="fill:none;stroke:#ED7100;stroke-dasharray:4 3"/><text x="595" y="197" class="m" text-anchor="middle">scale up</text>
+    <rect x="700" y="72" width="160" height="40" rx="6" style="fill:#527FFF"/><text x="780" y="97" class="w" text-anchor="middle">Live data, both write</text>
+    <rect x="700" y="122" width="160" height="40" rx="6" style="fill:#8C4FFF"/><text x="780" y="147" class="w" text-anchor="middle">Full infra</text>
+    <rect x="700" y="172" width="160" height="40" rx="6" style="fill:#ED7100"/><text x="780" y="197" class="w" text-anchor="middle">full capacity, serving</text>
+    <text x="120" y="258" text-anchor="middle" class="m">RPO hours</text><text x="120" y="276" text-anchor="middle" class="m">RTO up to 24 hours</text>
+    <text x="340" y="258" text-anchor="middle" class="m">RPO minutes</text><text x="340" y="276" text-anchor="middle" class="m">RTO tens of minutes</text>
+    <text x="560" y="258" text-anchor="middle" class="m">RPO seconds</text><text x="560" y="276" text-anchor="middle" class="m">RTO minutes</text>
+    <text x="780" y="258" text-anchor="middle" class="m">RPO and RTO</text><text x="780" y="276" text-anchor="middle" class="m">near zero</text>
+    <line class="ln" x1="40" y1="306" x2="860" y2="306" marker-end="url(#va)"/>
+    <text x="450" y="324" text-anchor="middle" class="m">more already running: lower RPO and RTO, higher cost and complexity</text>
+  </svg><div class="cap2">RPO and RTO ranges as given in Well-Architected REL13-BP02. Pilot light and warm standby are active/passive; multi-site is active/active.</div></div>
+  <div class="tw"><table class="t">
+    <tr><th>Strategy</th><th>In the recovery Region before the event</th><th>What you do at failover</th><th>Relative cost</th></tr>
+    <tr><td><b>Backup and restore</b></td><td>Backup copies (EBS, RDS, DynamoDB, EFS snapshots and S3 copies); infrastructure only as code</td><td>Deploy the stack from templates, restore data, then redirect traffic</td><td>Lowest</td></tr>
+    <tr><td><b>Pilot light</b></td><td>Data stores <b>always on</b> with continuous replication; core infrastructure ready; application servers configured but <b>switched off</b> (best practice: not deployed at all)</td><td>Deploy or start compute, scale it, promote the database, redirect</td><td>Low</td></tr>
+    <tr><td><b>Warm standby</b></td><td>A <b>scaled-down but fully functional</b> copy that can serve traffic now</td><td>Scale up to production size, promote the database, redirect</td><td>Medium to high</td></tr>
+    <tr><td><b>Multi-site active/active</b></td><td>Full capacity in every Region, <b>serving users all the time</b></td><td>Stop routing to the failed Region</td><td>Highest</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Pilot light versus warm standby:</b> pilot light <b>cannot serve any request</b> until compute is started; warm standby already can, at reduced capacity. That difference is also why warm standby is easier to test continuously.</li>
+    <li><b>Hot standby:</b> a warm standby provisioned at <b>full production capacity</b>. It is still active/passive (only one Region serves), but needs no scaling at failover.</li>
+    <li><b>Active/active writes:</b> reads are usually served locally. Writes are either <b>write global</b> (one writer Region, for example Aurora Global Database with write forwarding), <b>write local</b> (each Region writes, for example DynamoDB global tables) or <b>write partitioned</b> (each record has a home Region). Day 3, Relational HA and Aurora Global Database, and Day 3, NoSQL at global scale, covered the mechanics.</li>
+  </ul>
+  <div class="callout first"><b class="h">First look: the tools behind each rung</b>Backups and cross-Region or cross-account copies come from <b>AWS Backup</b> (Day 5, Backup governance and ransomware protection). The recovery stack is deployed from <b>CloudFormation or CDK</b> templates (Day 5, CloudFormation and CDK). Server-level replication with AWS Elastic Disaster Recovery and orchestrated failover with ARC come in the next section.</div>
+
+  <h3>Two rules AWS applies to every strategy</h3>
+  <ul>
+    <li><b>Replication is not a backup.</b> Continuous replication copies a corrupting write or a malicious delete within seconds. Every strategy also needs <b>point-in-time backups or versioning</b>, ideally also kept in the recovery Region.</li>
+    <li><b>Do not over-build.</b> Choose the least costly strategy that meets <b>both</b> objectives, and do not design for stricter targets than the business set.</li>
+  </ul>
+
+  <h3>Data plane versus control plane during recovery</h3>
+  <p>AWS divides services into a <b>control plane</b> (APIs that create, change and delete resources) and a <b>data plane</b> (the part that does the real-time work: answering DNS, routing packets, serving queries). Data planes have higher availability design goals, so AWS advises that a failover should use <b>only data plane operations</b>.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Failover action</th><th>Plane</th><th>Why it matters</th></tr>
+    <tr><td>Route 53 answers DNS based on <b>health check status</b></td><td>Data</td><td>The DNS failover of Day 2, Global traffic routing, keeps working when the primary Region is impaired</td></tr>
+    <tr><td><b>Editing</b> Route 53 records or weights</td><td>Control</td><td>The change API may be unavailable when you need it most</td></tr>
+    <tr><td>Global Accelerator health-based failover</td><td>Data</td><td>Automatic, and not affected by DNS caching</td></tr>
+    <tr><td>Changing a Global Accelerator <b>traffic dial</b></td><td>Control</td><td>A manual dial move is a configuration change</td></tr>
+    <tr><td>Auto Scaling launching instances; restoring a backup</td><td>Control</td><td>Pilot light and warm standby depend on it; pre-provision (hot standby) or reserve capacity to remove the dependency</td></tr>
+  </table></div>
+  <p>The design goal is <b>static stability</b>: the recovery Region already has what it needs, and failover only flips data plane switches. AWS also recommends failover that is <b>human-initiated but automated</b>: a person declares the disaster, a tested runbook does the steps.</p>
+
+  <h3>Choosing per workload tier</h3>
+  <p>Large estates do not pick one strategy. They <b>tier</b> workloads by business impact and give each tier its own objectives, for example: customer payments on warm standby or active/active, order history on pilot light, internal reporting on backup and restore. Try the picker: set the two objectives and how much you value static stability over cost.</p>
+  <div class="anim" id="a-d5s05-picker"></div>
+
+  <div data-opt="Deep dive: what really sets RPO and RTO in each strategy">
+    <ul>
+      <li><b>Backup and restore RPO</b> equals the backup interval, plus copy time to the recovery Region. RTO is the sum of deploying infrastructure from code, restoring every data store (large volumes take longest) and DNS propagation. Because a restore is a control plane call, AWS suggests <b>scheduled periodic restores</b> into the recovery Region: you then hold operable data stores even if the restore API is unavailable during the disaster, and you test your backups for free.</li>
+      <li><b>Pilot light RTO</b> is dominated by launching and warming compute. Golden images (for example from EC2 Image Builder, copied to both Regions) and templates with a condition for a scaled-down Region keep it short. Raise <b>service quotas</b> in the recovery Region beforehand: a quota sized for 2 instances blocks a scale-out to 200.</li>
+      <li><b>Warm standby</b> can hold enough capacity for the first wave of traffic and let Auto Scaling handle the rest: a deliberate middle ground between cost and static stability.</li>
+      <li><b>Active/active RTO</b> is near zero only if each Region has the headroom to absorb the other's load, and RPO depends on the write strategy: write local with asynchronous replication can still lose the last writes of the failed Region.</li>
+      <li><b>Capacity reservations</b> (Day 4, Purchase options) guarantee instance capacity in the recovery Region for pilot light; AWS describes a pattern for sharing them to limit cost.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Write the two numbers per tier first, then pick the cheapest rung that meets both. For anything above backup and restore, make the recovery Region statically stable for the first minutes (data replicated, enough compute running or reserved, health-check-driven routing), keep point-in-time backups next to the replicas, and rehearse the runbook on a schedule.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Pilot light and warm standby are the same, one is just smaller." Pilot light serves nothing until compute starts; warm standby can take traffic now. That is the RTO difference.</li>
+    <li>"Cross-Region replication means we no longer need backups." Replication faithfully copies corruption and deletions; only point-in-time copies let you go back.</li>
+    <li>"Our failover script updates the Route 53 records, so it is automatic and safe." Record changes are control plane operations; prefer health-check-driven failover or routing controls.</li>
+    <li>"Active/active always means zero data loss." Only with a write strategy that commits synchronously across Regions; asynchronous write local can lose recent writes.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "RPO hours", "lowest cost", "restore within a day" point to <b>backup and restore</b>; "RPO minutes, RTO tens of minutes", "minimal running resources" to <b>pilot light</b>; "RPO seconds, RTO minutes", "already serving reduced traffic" to <b>warm standby</b>; "no downtime", "users in both Regions" to <b>multi-site active/active</b>; "must not depend on scaling during the event" to <b>hot standby</b> or reserved capacity.</li>
+    <li><b>Usual distractors:</b> active/active where warm standby meets the numbers (over-built, not cost-effective); backup and restore for an RPO of minutes; replication without backups when the stem mentions corruption or ransomware; a failover that edits DNS records or dials by API.</li>
+    <li><b>Deciding detail:</b> does the cheaper strategy meet <b>both</b> numbers? If yes, it wins.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Where does AWS Elastic Disaster Recovery fit on the ladder?</dt><dd>Well-Architected cites it as giving warm-standby-like recovery (RPO seconds, RTO minutes) at close to pilot-light cost, because only a low-cost staging area runs until you recover. Details are in the next section.</dd>
+    <dt>Do I need a second Region at all?</dt><dd>Not always. The DR whitepaper notes that a well-architected Multi-AZ workload whose definition of disaster is losing a data center may need only backup and restore. Regional loss, or a regulation that requires it, is what calls for pilot light or above.</dd>
+    <dt>Automatic or manual failover?</dt><dd>AWS recommends human-initiated, automated failover for Regional DR: automatic triggers can flap or fail over on a false signal, while a manual decision followed by a tested automated runbook is both safe and fast.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how you would choose between pilot light and warm standby for a workload, and what a failover must avoid depending on.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Start from the business numbers. Pilot light keeps data stores always on and replicating, with the core infrastructure ready but compute switched off, which gives an RPO of minutes and an RTO of tens of minutes because compute must still start and scale. Warm standby runs a scaled-down but fully working copy that already serves traffic, which gives an RPO of seconds and an RTO of minutes. If the RTO allows tens of minutes, pilot light is the cheaper choice; if it needs minutes, warm standby. In both I keep point-in-time backups, because replication copies corruption. During failover I want only data plane actions, such as Route 53 answering on health checks; editing records, moving dials, Auto Scaling and restores are control plane calls, so I pre-provision or reserve capacity and use health-check-driven routing.</div></div>
+  <div class="quiz" data-q="d5s05"></div>
+</section>

@@ -1,0 +1,90 @@
+Object.assign(QUIZ, {
+  d4s01: [
+    {q:'A team is building a chat assistant on Amazon Bedrock. It must be able to switch between models from different providers without rewriting request code, use tool calling, and route through a geographic cross-Region inference profile with Bedrock Guardrails applied. Which API should it use?',
+     o:['InvokeModel on bedrock-runtime with each provider\'s native JSON body','The OpenAI-compatible Responses API on the bedrock-mantle endpoint','Converse (and ConverseStream) on bedrock-runtime','A batch inference job started with CreateModelInvocationJob'],
+     a:2,
+     w:['InvokeModel works with profiles and guardrails, but every provider has its own body format, so switching models means rewriting the request and response handling.',
+        'bedrock-mantle offers OpenAI-compatible APIs at the same price, but cross-Region inference and Guardrails work only on bedrock-runtime, so two requirements fail.',
+        'Right: Converse gives one message format for every model that supports messages, including tool definitions and guardrail settings, so a model switch is a modelId change. It runs on bedrock-runtime, where cross-Region profiles and Guardrails work.',
+        'Batch inference processes JSONL records from S3 asynchronously and writes results back to S3 hours later. A chat assistant needs synchronous answers.'],
+     e:'Converse on bedrock-runtime is the default for new chat and tool-use code.',
+     k:['1.2.1']},
+    {q:'An application sets maxTokens to 32,000 on every Converse call, although its answers average about 400 output tokens. CloudWatch shows InvocationThrottles at peak, while the sum of InputTokenCount and OutputTokenCount stays well below the TPM quota. What explains this?',
+     o:['Bedrock bills each call for maxTokens output tokens, and the billing system throttles to protect the budget','At the start of each call Bedrock reserves total input tokens plus maxTokens against the TPM quota, so the reservations exhaust the quota long before actual usage does','Cache-read tokens are counted against TPM but are missing from these metrics','Converse calls count twice against the RPM quota, once for the request and once for the response'],
+     a:1,
+     w:['Billing uses actual tokens, not maxTokens or the burndown rate. The throttling comes from the quota system, not from billing.',
+        'Right: the quota reserves input plus cache writes plus maxTokens when the request starts and returns the unused part at the end. With 32,000 reserved per call, few calls fit in a minute. Size maxTokens from OutputTokenCount.',
+        'Cache-read tokens are explicitly excluded from the quota calculation; only new input, cache writes and output (times the burndown rate) count.',
+        'Each call is one request against RPM. The symptom here is token reservation, not request counting.'],
+     k:['1.2.1']},
+    {q:'A company\'s Region-deny SCP allows only eu-central-1. Developers in eu-central-1 start calling an eu. geographic inference profile and get access-denied errors. Which TWO changes are needed for the calls to work while data stays in the EU? (Choose TWO.)',
+     o:['Grant the role IAM Allow on the inference profile, the model in eu-central-1 and the model in every destination Region of the eu. profile','Enable the model for each account on the Bedrock Model access page','Change the SCP to also allow the destination Regions of the eu. profile, or exempt Bedrock calls that carry the eu. profile in bedrock:InferenceProfileArn','Add "unspecified" to the Regions allowed by the SCP','Buy Provisioned Throughput for the model in eu-central-1 and attach it to the eu. profile'],
+     a:[0, 2],
+     w:['Correct: a geographic profile is authorized on three resources: the profile, the model in the source Region and the model in each destination Region.',
+        'The Model access page and PutFoundationModelEntitlement were retired in October 2025; access is now governed by IAM and SCPs.',
+        'Correct: Bedrock evaluates the model in the destination Regions, so an SCP that allows only the home Region denies the routed call. Allowing the profile\'s EU Regions, or exempting with bedrock:InferenceProfileArn, fixes it while still keeping other services in eu-central-1.',
+        '"unspecified" is the value used for the Region-less model ARN of global profiles. Allowing it would open global routing to any Region, which breaks the EU requirement, and it does not cover geographic profiles.',
+        'Provisioned Throughput does not work with inference profiles, and it does not change authorization.'],
+     k:['1.2.1']},
+    {q:'A customer-facing shopping assistant sees slower responses during sales events. The business will pay more per token for faster answers on this application only, but does not want a monthly capacity commitment or a call with the account team. Which option fits?',
+     o:['Set service_tier to "priority" on the assistant\'s requests for a model that supports Priority','Reserve input and output tokens per minute on the Reserved tier for 1 month','Set service_tier to "flex" to move the traffic off the busy Standard tier','Move the assistant to batch inference so its requests skip the on-demand queue'],
+     a:0,
+     w:['Right: Priority is chosen per request, needs no reservation, is served ahead of Standard and Flex at a premium price, and most supported models get up to 25% more output tokens per second.',
+        'Reserved gives guaranteed TPM, but it is a 1-month or 3-month commitment obtained through the account team, which the business ruled out.',
+        'Flex is the discounted, slower tier for work that can wait. It makes the latency problem worse.',
+        'Batch inference runs behind on-demand traffic, best effort, with results in S3 hours later. A shopping assistant needs interactive answers.'],
+     k:['1.2.1']},
+    {q:'A German insurer calls a Claude model in eu-central-1 and is throttled at peak. Policy says prompts and outputs must be processed only in EU Regions. The insurer wants to pay per token with no hourly capacity charges and the least code change. What should it do?',
+     o:['Switch the modelId to the global. inference profile, which is cheaper and has its own quota','Switch the modelId to the eu. geographic inference profile, update IAM and the SCP for its destination Regions, and request a higher cross-Region quota in eu-central-1 if needed','Buy Provisioned Throughput model units for the model in eu-central-1','Deploy the application in us-east-1 as well and split traffic between the two Regions with Route 53'],
+     a:1,
+     w:['A global profile can process requests in any supported commercial Region worldwide, which breaks the EU-only policy, even though it is about 10% cheaper.',
+        'Right: the eu. profile spreads requests across EU Regions only, has its own TPM and RPM quotas raised in the source Region, is priced per token at the source-Region rate with no routing charge, and needs only a modelId change plus permissions.',
+        'Provisioned Throughput would add capacity in one Region, but it is billed per model unit per hour whether used or not, which the insurer ruled out.',
+        'Processing in us-east-1 breaks the EU-only policy, and running a second Region deployment is far more change than a modelId switch.'],
+     k:['1.2.1']}
+  ]
+});
+EXAM.push(
+  {s:'d4s01', k:['1.2.1'], q:'A media company is adding generative AI to two workloads on Amazon Bedrock. First, every night it must summarize about 3 million archived articles; results are needed by the next working day, and the job must cost as little as possible. Second, an editor assistant used by 2,000 journalists during the day is throttled at peak on its model in us-east-1. The company has no data residency requirement for either workload and wants to minimize cost and operational effort. Its SCPs block all Regions except us-east-1 and us-west-2. Which combination of steps will meet these requirements? (Choose TWO.)',
+   o:['Write the articles as JSONL records to Amazon S3 and run a Bedrock batch inference job with CreateModelInvocationJob, reading the results from S3','Run the nightly summaries as on-demand Converse calls with service_tier set to "priority" so they finish quickly','Switch the editor assistant to the model\'s global cross-Region inference profile, grant IAM on the profile and the Region-less model ARN, and allow aws:RequestedRegion "unspecified" for Bedrock in the SCP','Buy a 3-month Reserved tier reservation for the editor assistant sized for its peak hour','Buy Provisioned Throughput model units and attach them to the editor assistant\'s cross-Region inference profile'],
+   a:[0, 2],
+   w:['Correct: batch inference is built for large offline jobs, is 50% cheaper than on-demand for supported models, and finishes within hours (24 h default timeout, up to 168 h), which matches next-day results.',
+      'Priority is a premium tier for latency-sensitive traffic. Paying a premium for an overnight job breaks the lowest-cost requirement.',
+      'Correct: with no residency requirement, the global profile adds capacity across commercial Regions, has its own quota and is about 10% cheaper. Global routing needs the three-part IAM policy and an SCP that allows "unspecified" (or an exemption with bedrock:InferenceProfileArn).',
+      'Reserved needs a 1-month or 3-month commitment through the account team and is sized for steady traffic. Paying for peak capacity all month is not the lowest-cost fix for daytime peaks.',
+      'Provisioned Throughput cannot be used with inference profiles, and model units are billed every hour whether used or not.']
+  },
+  {s:'d4s01', k:['1.2.1'], q:'A healthcare company runs a claims application on Amazon ECS in private subnets of a VPC in eu-west-1. The subnets have no NAT gateway and no route to an internet gateway, and the security team will not add one. The application must call Anthropic Claude through the Converse API. The security team also wants to make sure only the application\'s task role can use this network path to invoke models, and wants to avoid data processing charges for internet egress. The application code must keep using the standard AWS SDK endpoint names. Which solution will meet these requirements?',
+   o:['Create a gateway VPC endpoint for Amazon Bedrock and add it to the private subnets\' route tables with an endpoint policy that names the task role','Create an interface VPC endpoint for com.amazonaws.eu-west-1.bedrock-runtime with private DNS enabled, a security group that allows HTTPS from the tasks, and an endpoint policy that allows bedrock:InvokeModel only for the task role','Create an interface VPC endpoint for com.amazonaws.eu-west-1.bedrock with private DNS enabled and an endpoint policy that allows the task role','Add a NAT gateway in a public subnet and restrict outbound traffic to the Bedrock public IP ranges with a network ACL'],
+   a:1,
+   w:['Bedrock has no gateway endpoint; only S3 and DynamoDB do. The route-table approach does not exist for Bedrock.',
+      'Right: Converse is served by bedrock-runtime, which has an interface endpoint. Private DNS lets the SDK use the normal endpoint name over private IPs, the endpoint policy limits use to the task role and the InvokeModel action that authorizes Converse, and no internet path or NAT charges are involved.',
+      'The bedrock endpoint is the control plane (creating profiles, guardrails, jobs). Inference calls such as Converse go to bedrock-runtime, so the application still could not reach the model.',
+      'A NAT gateway creates the internet path the security team refused, adds per-GB processing charges, and NACLs on IP ranges are fragile and cannot express which role may call.']
+  },
+  {s:'d4s01', k:['1.2.1'], q:'A financial services company runs an internal research assistant on Amazon Bedrock in a single Region. A compliance rule requires that prompts are processed only in that Region, so cross-Region inference is not allowed. At peak the application receives ThrottlingException errors. CloudWatch shows that InputTokenCount plus OutputTokenCount per minute reaches only about a quarter of the model\'s TPM quota and that RPM is far below its quota. The application sets maxTokens to 16,000 on every call, while OutputTokenCount averages 600 tokens per call with a maximum of 1,500. The company wants the fix with the least cost and effort. Which solution will meet these requirements?',
+   o:['Purchase Provisioned Throughput model units for the model in the Region','Switch the application from Converse to InvokeModel, which uses a separate quota','Lower maxTokens to a value just above the observed maximum output, such as 2,000, and keep monitoring OutputTokenCount and InvocationThrottles','Move the assistant to a geographic cross-Region inference profile for more capacity'],
+   a:2,
+   w:['Provisioned Throughput adds dedicated capacity but is billed hourly per model unit; it is costly and unnecessary when the quota is mostly unused.',
+      'Converse and InvokeModel share the same model quota (Converse is even authorized by bedrock:InvokeModel), so switching APIs changes nothing.',
+      'Right: Bedrock reserves total input plus maxTokens at the start of each call. With 16,000 reserved per call, reservations exhaust TPM while real usage is a quarter of it. A maxTokens close to the real maximum output frees that headroom at no cost.',
+      'A cross-Region profile would add capacity, but it processes prompts in other Regions, which the compliance rule forbids.']
+  }
+);
+FLASH.push(
+  {f:'Bedrock service tiers and the request field', b:'service_tier = reserved | priority | default | flex. No field means Standard. Priority, Standard and Flex share one on-demand quota; Reserved is a separate 1- or 3-month TPM reservation with overflow to Standard.'},
+  {f:'How Bedrock counts tokens against TPM', b:'Start: reserve total input (input + cache writes) + max_tokens. End: keep input + cache writes + output x burndown rate, return the rest. Cache reads do not count. Billing uses actual tokens.'},
+  {f:'Geographic vs global cross-Region inference profile', b:'Geographic (us., eu., apac.): stays in that geography, standard price. Global (global.): any supported commercial Region, about 10% cheaper, IAM/SCP must allow aws:RequestedRegion "unspecified". Both priced by the source Region, logged in the source Region.'},
+  {f:'Converse vs InvokeModel permissions', b:'Converse is authorized by bedrock:InvokeModel and ConverseStream by bedrock:InvokeModelWithResponseStream, so denying InvokeModel also blocks Converse.'},
+  {f:'Provisioned Throughput in one line', b:'Model units billed hourly (no commitment, 1 or 6 months), needed for most custom models; not usable with inference profiles.'}
+);
+SOURCES.push(
+  {s:'d4s01', t:'Inference using the Converse API - Bedrock User Guide', u:'https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html'},
+  {s:'d4s01', t:'Service tiers for optimizing performance and cost - Bedrock User Guide', u:'https://docs.aws.amazon.com/bedrock/latest/userguide/service-tiers-inference.html'},
+  {s:'d4s01', t:'How tokens are counted in Amazon Bedrock', u:'https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-token-burndown.html'},
+  {s:'d4s01', t:'Cross-Region inference - Bedrock User Guide', u:'https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html'},
+  {s:'d4s01', t:'Global cross-Region inference - Bedrock User Guide', u:'https://docs.aws.amazon.com/bedrock/latest/userguide/global-cross-region-inference.html'},
+  {s:'d4s01', t:'Inference profiles (system-defined and application) - Bedrock User Guide', u:'https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles.html'},
+  {s:'d4s01', t:'Bedrock endpoints (bedrock-runtime and bedrock-mantle)', u:'https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html'},
+  {s:'d4s01', t:'Batch inference - Bedrock User Guide', u:'https://docs.aws.amazon.com/bedrock/latest/userguide/batch-inference.html'}
+);

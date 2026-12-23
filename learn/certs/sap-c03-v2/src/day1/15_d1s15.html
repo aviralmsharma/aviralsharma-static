@@ -1,0 +1,111 @@
+<!-- ================= D1S15 IPV6 AND DUAL STACK ================= -->
+<section class="sec" id="d1s15" data-title="IPv6 and dual-stack migration" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>IPv6 and dual-stack migration: getting off public IPv4 step by step</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a VPC always keeps IPv4, but you can add IPv6 to make it <b>dual-stack</b>, put new workloads in <b>IPv6-only subnets</b> that reach IPv4-only services through <b>DNS64 plus NAT64</b>, and cut the public IPv4 bill by moving the <b>edge first</b>.</p>
+
+  <h3>Why it matters</h3>
+  <p>Two pressures push companies to IPv6. <b>Cost</b>: every public IPv4 address is billed (section 12 today). <b>Exhaustion</b>: large EKS or batch fleets run out of private IPv4 space in a crowded 10.0.0.0/8 plan. IPv6 adoption and dual-stack migration is a skill added in SAP-C03 <span class="chip new">C03 new</span>. Questions give you a mix of IPv4-only and IPv6 parts and ask which routes, gateways and DNS settings make them talk.</p>
+
+  <h3>IPv6 in a VPC: the basics that differ from IPv4</h3>
+  <div class="kv">
+    <b>Sizes</b><span>An <b>Amazon-provided</b> IPv6 block is a <b>/56</b> per VPC (you cannot choose the range); each subnet gets a <b>/64</b>. With IPAM or BYOIP the VPC block can be /44 to /60 and a subnet /44 to /64, in steps of /4. Up to 5 IPv6 CIDRs per VPC.</span>
+    <b>Public by default</b><span>Amazon-provided IPv6 addresses are <b>globally unique and always advertised</b> on the internet. Whether a host is reachable is decided only by <b>routes, security groups and NACLs</b>. There is <b>no NAT for IPv6-to-IPv6</b> and no Elastic IP for IPv6: addresses are already static.</span>
+    <b>Where addresses come from</b><span>Amazon's pool, your own range (<b>BYOIPv6</b>), or an <b>IPAM IPv6 pool</b> (section 13). Private IPv6 (ULA, or your own GUA marked private) is also possible through IPAM; it is never advertised and is dropped at the internet gateway.</span>
+    <b>Reserved</b><span>The first four and the last address of every IPv6 subnet, as with IPv4.</span>
+  </div>
+
+  <h3>Three subnet types</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Subnet</th><th>Addresses</th><th>Key facts</th></tr>
+    <tr><td class="nw">IPv4-only</td><td>IPv4 CIDR</td><td>Where most VPCs start.</td></tr>
+    <tr><td class="nw">Dual-stack</td><td>IPv4 and IPv6 CIDR</td><td>Resources speak both. IPv4 and IPv6 traffic are <b>independent</b>: separate routes, separate rules. Still consumes IPv4 addresses.</td></tr>
+    <tr><td class="nw">IPv6-only</td><td>IPv6 CIDR only</td><td>Only <b>Nitro-based</b> EC2 instances. Hosts get IPv4 <b>link-local</b> addresses (169.254.0.0/16) only for VPC-local services. Saves private IPv4 space.</td></tr>
+  </table></div>
+  <ul>
+    <li><b>You cannot remove IPv4 from a VPC.</b> Every VPC keeps an IPv4 CIDR; "IPv6-only" exists only at the subnet level.</li>
+    <li><b>There is no migration path from an IPv4-only subnet to an IPv6-only subnet.</b> You create new IPv6-only subnets and move workloads into them. An existing subnet can only become dual-stack.</li>
+  </ul>
+
+  <h3>Getting out: internet gateway, egress-only internet gateway, NAT64</h3>
+  <div class="arch"><svg viewBox="0 0 900 300">
+    <rect x="20" y="20" width="640" height="260" rx="10" style="fill:none;stroke:#8C4FFF;stroke-width:2"/><text x="32" y="40">Dual-stack VPC 10.0.0.0/16 + 2001:db8:1234:1a00::/56</text>
+    <rect x="40" y="60" width="270" height="200" rx="8" class="bx"/><text x="52" y="80">Public subnet (dual-stack)</text>
+    <rect x="70" y="100" width="100" height="44" rx="6" style="fill:#ED7100"/><text x="120" y="126" class="w" text-anchor="middle">ALB</text>
+    <rect x="190" y="100" width="100" height="44" rx="6" style="fill:#8C4FFF"/><text x="240" y="120" class="w" text-anchor="middle">NAT</text><text x="240" y="136" class="w" text-anchor="middle" style="font-weight:400;font-size:11px">gateway</text>
+    <text x="52" y="176" class="m">0.0.0.0/0 &rarr; igw</text><text x="52" y="194" class="m">::/0 &rarr; igw</text>
+    <rect x="350" y="60" width="290" height="200" rx="8" class="bx"/><text x="362" y="80">Private subnet (IPv6-only, DNS64 on)</text>
+    <rect x="380" y="100" width="110" height="44" rx="6" style="fill:#ED7100"/><text x="435" y="126" class="w" text-anchor="middle">Nitro instance</text>
+    <text x="362" y="176" class="m">64:ff9b::/96 &rarr; nat-gw (NAT64)</text><text x="362" y="194" class="m">::/0 &rarr; eigw (outbound only)</text><text x="362" y="212" class="m">2001:db8:1234:1a00::/56 &rarr; local</text>
+    <rect x="720" y="60" width="160" height="50" rx="6" style="fill:#8C4FFF"/><text x="800" y="90" class="w" text-anchor="middle">Internet gateway</text>
+    <rect x="720" y="200" width="160" height="50" rx="6" style="fill:#8C4FFF"/><text x="800" y="222" class="w" text-anchor="middle">Egress-only</text><text x="800" y="238" class="w" text-anchor="middle">internet gateway</text>
+    <line class="ln" x1="310" y1="85" x2="718" y2="85" marker-end="url(#va)"/>
+    <line class="ln" x1="490" y1="130" x2="700" y2="215" marker-end="url(#va)"/><text x="640" y="160" class="m">IPv6 out</text>
+    <line class="ln" x1="378" y1="122" x2="292" y2="122" marker-end="url(#va)" style="stroke:var(--accent);stroke-width:2.4"/><text x="335" y="114" class="m" text-anchor="middle">to IPv4</text>
+  </svg><div class="cap2">Public dual-stack subnet: ::/0 to the internet gateway. IPv6-only private subnet: ::/0 to an egress-only internet gateway, and the NAT64 prefix to a NAT gateway that sits in a public subnet.</div></div>
+  <ul>
+    <li><b>Internet gateway</b>: two-way for IPv6, just like a public IPv4 subnet. <b>Egress-only internet gateway</b> (EIGW): <b>stateful, outbound-only</b> IPv6; the internet cannot open connections in. It has <b>no hourly charge</b> (only data transfer), cannot have a security group, and a route table cannot point ::/0 at both an IGW and an EIGW.</li>
+    <li><b>NAT gateways do not translate IPv6 to IPv6.</b> The EIGW is the IPv6 equivalent of "private subnet with NAT".</li>
+    <li><b>DNS64</b> is a <b>subnet setting</b>. When a host in that subnet asks for a name that has only an IPv4 (A) record, Route 53 VPC Resolver (formerly Route 53 Resolver) <b>synthesizes</b> an IPv6 answer by prepending the well-known prefix <b>64:ff9b::/96</b>. If a real IPv6 (AAAA) record exists, it returns that and no translation happens.</li>
+    <li><b>NAT64</b> is built into every NAT gateway; <b>there is nothing to enable</b>. You route 64:ff9b::/96 to the NAT gateway. It replaces the IPv6 source with its own private IPv4 (the IGW maps that to its Elastic IP) and strips the prefix from the destination. It can also send the IPv4 packet to a transit gateway or virtual private gateway, so IPv6-only hosts can reach IPv4-only on-premises servers.</li>
+  </ul>
+  <div class="anim" id="a-d1s15-nat64"></div>
+
+  <h3>Security groups and NACLs</h3>
+  <ul>
+    <li>IPv4 and IPv6 rules are <b>separate</b>. A rule for 0.0.0.0/0 does not cover ::/0; add an IPv6 rule for every IPv4 rule you need.</li>
+    <li>When you add IPv6 to a VPC, AWS adds an <b>outbound ::/0</b> rule to security groups and <b>IPv6 allow rules</b> to the default NACL, but <b>only if you never modified</b> those rules. Custom NACLs never get them: add inbound and outbound ::/0 rules yourself, including the return ports.</li>
+    <li>Rules that <b>reference a security group</b> already cover IPv6 traffic from its members.</li>
+    <li>For NAT64, allow traffic to and from <b>64:ff9b::/96</b> in security groups and NACLs.</li>
+  </ul>
+
+  <h3>Who speaks IPv6 at the front door</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Service</th><th>IPv6 support (verified dates)</th></tr>
+    <tr><td class="nw">ALB and NLB</td><td><b>Dual-stack</b> listeners with IPv6 targets end to end (Nov 2021). An internet-facing ALB can run <b>without any public IPv4</b> for IPv6-only clients (May 2024). The ALB keeps two connections and talks to targets in the <b>target group's</b> IP type, so a dual-stack ALB accepts IPv6 clients and forwards to IPv4 targets: that is what makes "edge first" work. Catch: ALB user authentication (OIDC IdP or Cognito) needs IPv4, so it fails without a public IPv4.</td></tr>
+    <tr><td class="nw">API Gateway</td><td>Dual-stack on <b>all endpoint types</b> (Mar 2025).</td></tr>
+    <tr><td class="nw">CloudFront</td><td>IPv6 viewers; IPv6 and dual-stack custom origins (Sep 2025); dual-stack VPC origins <span class="chip v">Oct 2026</span>. (CloudFront is Day 2.)</td></tr>
+    <tr><td class="nw">Global Accelerator</td><td>Dual-stack accelerators: 2 IPv4 plus 2 IPv6 static addresses (Day 2).</td></tr>
+    <tr><td class="nw">EKS</td><td>An <b>IPv6 cluster</b> gives Pods and Services IPv6 addresses only; you choose the IP family <b>at cluster creation</b> and cannot change it; Nitro-based nodes or Fargate.</td></tr>
+    <tr><td class="nw">VPC Lattice</td><td>Can connect IPv4 and IPv6 services to each other (Day 3).</td></tr>
+  </table></div>
+  <p>Many AWS service endpoints (for example EC2 and S3) offer dual-stack endpoints, but support is uneven. Always check the <b>"AWS services that support IPv6"</b> table before planning an IPv6-only subnet.</p>
+
+  <h3>A migration strategy that works</h3>
+  <ol>
+    <li><b>Measure</b>: use IPAM <b>Public IP Insights</b> to see every public IPv4 address and what owns it.</li>
+    <li><b>Plan addresses</b>: create IPAM IPv6 pools (Amazon-provided contiguous blocks or BYOIPv6) so VPCs get predictable, summarizable ranges.</li>
+    <li><b>Edge first</b>: make internet-facing ALBs, NLBs, API Gateway and CloudFront dual-stack. Clients on either protocol work, and back ends stay IPv4. Move instances to private subnets so they no longer need a public IPv4 each.</li>
+    <li><b>Dual-stack the VPCs</b>: add IPv6 CIDRs, ::/0 routes (IGW for public subnets, EIGW for private), and IPv6 rules in security groups and custom NACLs. Make service-to-service paths dual-stack.</li>
+    <li><b>IPv6-only where possible</b>: new subnets for Nitro instances and containers (EKS IPv6 clusters), with DNS64 plus NAT64 for the remaining IPv4-only dependencies.</li>
+    <li><b>Shrink IPv4</b>: release unused Elastic IPs, and where an IPv4 range must stay public and allowlisted by partners, bring it with BYOIP (not charged).</li>
+  </ol>
+
+  <div data-opt="Deep dive: how the NAT64 translation keeps the flow working">
+    <p>The NAT gateway keeps one translation entry per flow, exactly as for IPv4 NAT. Outbound, the IPv6 source becomes the NAT gateway's private IPv4 and the destination 64:ff9b::c633:640a becomes 198.51.100.10 (the last 32 bits are the IPv4 address in hex). Inbound, the reply comes to the NAT gateway's address; it looks up the entry, writes the client's IPv6 address back as the destination and prepends 64:ff9b::/96 to the IPv4 source. The client never sees IPv4 at all.</p>
+    <p>For on-premises IPv4 names, DNS64 also works on answers that come back through Resolver outbound endpoints and forwarding rules (hybrid DNS is Day 2): the outbound endpoint uses IPv4 toward your DNS servers, and Resolver synthesizes the IPv6 answer for the DNS64 subnet.</p>
+    <p>EKS IPv6 clusters solve IPv4 egress differently: each Pod also gets a host-local IPv4 that the VPC CNI translates to the node's IPv4, so Pods reach IPv4 destinations without DNS64 or NAT64 in the subnet. Nodes keep both an IPv4 and an IPv6 address.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>IPv6 does not remove the NAT gateway while IPv4-only dependencies remain: the NAT gateway still has an Elastic IP and charges per hour and per GB for NAT64 traffic. Ask partners and SaaS providers for dual-stack endpoints; every destination that answers with a real AAAA record skips NAT64 and leaves through the EIGW, with no NAT gateway processing charge (normal data transfer still applies).</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"IPv6 addresses are private until I ask for public ones." Amazon-provided IPv6 addresses are always globally routable; only routes and rules keep them private.</li>
+    <li>"I can switch my subnets to IPv6-only." There is no in-place conversion; create new IPv6-only subnets. And the VPC itself always keeps IPv4.</li>
+    <li>"NAT64 must be enabled on the NAT gateway." It is always on. What you enable is DNS64, on the subnet.</li>
+    <li>"A 0.0.0.0/0 rule also allows IPv6." No, IPv6 needs its own ::/0 rules in security groups and NACLs.</li>
+    <li>"An egress-only internet gateway works for IPv4." It is IPv6 only; outbound IPv4 still needs a NAT gateway.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "IPv6-only workloads must reach an IPv4-only service" = DNS64 on the subnet plus 64:ff9b::/96 to a NAT gateway. "Outbound only over IPv6" = egress-only internet gateway. "Reduce public IPv4 cost" = dual-stack edge, private instances, Public IP Insights, BYOIP.</li>
+    <li><b>Usual distractors:</b> an Elastic IP for IPv6, a NAT gateway for IPv6-to-IPv6, removing the VPC's IPv4 CIDR, converting a subnet in place, routing ::/0 to an IGW when inbound must be blocked.</li>
+    <li><b>Deciding detail:</b> which side is IPv4-only. A dual-stack front end solves IPv6 clients reaching IPv4 servers; DNS64 plus NAT64 solves IPv6-only clients reaching IPv4 servers.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Do I still need IPv4 planning if new subnets are IPv6-only?</dt><dd>Yes. The VPC needs an IPv4 CIDR, NAT gateways and IPv4-facing load balancers still use IPv4 addresses, and many connections to on-premises remain IPv4. You only need far fewer IPv4 addresses.</dd>
+    <dt>Can an IPv6-only instance reach an IPv4-only database in another VPC?</dt><dd>Yes: NAT64 translates to IPv4 and sends the packet on through the transit gateway like any other IPv4 traffic. The source the database sees is the NAT gateway's private IPv4.</dd>
+    <dt>What changes for security monitoring?</dt><dd>Flow logs, CloudTrail and security group rules all carry IPv6 addresses. Allowlists and SIEM parsers that expect IPv4 must be updated before you switch.</dd>
+    <dt>Should I use private IPv6 (ULA)?</dt><dd>Only if a range must never reach the internet even by mistake. AWS drops private IPv6 at the internet gateway, so internet access then needs a hop through a subnet with public IPv6.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain how an IPv6-only instance downloads from an IPv4-only website, naming every component involved.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The instance lives in an IPv6-only subnet with DNS64 turned on. It asks the VPC Resolver for the name; the site has only an A record, so the Resolver synthesizes an IPv6 answer by putting 64:ff9b:: in front of the IPv4 address. The subnet route table sends 64:ff9b::/96 to a NAT gateway in a public subnet. The NAT gateway does NAT64, which is always on: it swaps the source for its own private IPv4 and strips the prefix from the destination, and the internet gateway maps its private IPv4 to its Elastic IP. The reply comes back to the NAT gateway, which reverses the translation. Real IPv6 destinations skip all this and leave through the egress-only internet gateway.</div></div>
+  <div class="quiz" data-q="d1s15"></div>
+</section>

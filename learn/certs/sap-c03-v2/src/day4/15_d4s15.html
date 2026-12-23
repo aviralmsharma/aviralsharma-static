@@ -1,0 +1,93 @@
+<!-- ================= D4S15 STORAGE, DATABASE AND OBSERVABILITY COST ================= -->
+<section class="sec" id="d4s15" data-title="Storage, database and observability cost" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Storage, database and observability cost: tiering, gp3, capacity modes and log economics</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> data cost is set by <b>how often bytes are touched</b>, so move cold data down tiers (Intelligent-Tiering or lifecycle, EFS lifecycle, snapshot archive) while respecting <b>minimum durations</b>, pay for performance only where needed (gp3, I/O-Optimized at 25%+ I/O), match database capacity modes to traffic shape, and treat logs and metrics as data with <b>retention, classes and cardinality</b>.</p>
+
+  <h3>Why it matters</h3>
+  <p>Storage, database and monitoring bills grow silently: logs kept forever, gp2 volumes sized for IOPS, snapshots nobody deletes, a custom metric per customer ID. Exam stems give an access pattern and a cost goal; the answer is the tier or mode whose <b>pricing mechanism</b> matches the pattern. Storage classes themselves are in Day 2, Storage by access pattern; backup mechanics are in Day 5. Here: the cost logic.</p>
+
+  <h3>S3: Intelligent-Tiering or lifecycle rules</h3>
+  <div class="cmp">
+    <div><h4>S3 Intelligent-Tiering</h4><ul><li>Moves each object by <b>its own access</b>: Frequent, Infrequent after <b>30 days</b> without access, Archive Instant Access after <b>90 days</b>. Optional opt-in tiers: Archive Access (90-730 days) and Deep Archive Access (180-730 days), which need a restore.</li><li><b>No retrieval fees</b>, no minimum duration; an accessed object returns to Frequent.</li><li>Charges a small <b>monitoring fee per object</b>. Objects under <b>128 KB</b> are not monitored, stay in Frequent and pay no fee.</li><li>Best for <b>unknown or changing</b> access.</li></ul></div>
+    <div><h4>Lifecycle rules</h4><ul><li>Move or expire objects by <b>age</b> (or prefix, tag, size), not by access.</li><li>Each transition is a billed request per object; since Sep 2024 transitions <b>skip objects under 128 KB</b> by default.</li><li>Colder classes have <b>minimum durations</b>: Standard-IA and One Zone-IA 30 days, Glacier Instant and Flexible Retrieval 90, Deep Archive 180. Deleting earlier bills the rest.</li><li>Best for <b>known</b> patterns (logs read for 30 days, then kept 7 years).</li></ul></div>
+  </div>
+  <ul>
+    <li><b>Small objects</b> defeat tiering: IA classes and Glacier Instant Retrieval bill at least 128 KB per object; Glacier Flexible Retrieval and Deep Archive add about 40 KB of metadata per object. Aggregate small files (for example into larger archives) before archiving.</li>
+    <li><b>Retrieval cost</b> rises as storage price falls. Glacier Flexible Retrieval offers expedited (1-5 min), standard (3-5 h) and <b>free bulk</b> (5-12 h) retrievals; Deep Archive restores within 12 h (standard) or 48 h (bulk) and stores at about $0.00099 per GB-month (us-east-1, AWS product page).</li>
+    <li><b>EFS lifecycle</b>: defaults move files to <b>IA after 30 days</b> and <b>Archive after 90 days</b> without access; moving back to Standard on access is <b>off</b> by default. Archive ($0.008 per GB-month) needs Elastic throughput.</li>
+  </ul>
+
+  <h3>EBS volumes and snapshots</h3>
+  <ul>
+    <li><b>gp2 to gp3</b>: gp3 is up to <b>20% cheaper per GB</b> and includes 3,000 IOPS and 125 MiB/s at any size; you buy more IOPS and throughput separately. gp2 ties IOPS to size (3 per GiB), so teams over-provision GB to get IOPS. Convert with <b>Elastic Volumes</b>, no detach or downtime.</li>
+    <li><b>io2 vs io1</b>: io2 Block Express is the current Provisioned IOPS choice (99.999% durability vs 99.8-99.9% for io1, up to 256,000 IOPS). Use it only when gp3 limits or latency are not enough.</li>
+    <li><b>EBS Adaptive Volumes</b> <span class="chip v">Nov 2026</span>: gp3a and io2a bill for data stored, not provisioned size (gp3a up to 50% below gp3 when over 250 GB is unused). Newer than the exam: gp3 stays the exam-era answer.</li>
+  </ul>
+  <div class="anim" id="a-d4s15-gp3"></div>
+  <div class="tw"><table class="t">
+    <tr><th>Snapshot and backup lever</th><th>Cost mechanism</th><th>Watch out</th></tr>
+    <tr><td><b>EBS Snapshots Archive</b></td><td>$0.0125 vs $0.05 per GB-month standard (up to 75% less); restore $0.03 per GB</td><td>90-day minimum; restore up to 72 hours; archived snapshots are <b>full</b> snapshots, so archive monthly or yearly ones, not daily incrementals</td></tr>
+    <tr><td><b>Data Lifecycle Manager</b></td><td>No extra charge; creates, retains and deletes EBS snapshots and EBS-backed AMIs on a schedule (tag-targeted), can archive and copy</td><td>Retention you forget to set is the cost leak</td></tr>
+    <tr><td><b>AWS Backup cold storage</b></td><td>Lifecycle moves supported backups to cold storage</td><td>90-day minimum: retention must be at least transition age + 90 days</td></tr>
+    <tr><td><b>AWS Backup low-cost warm tier for S3</b> <span class="chip v">Nov 2025</span></td><td>Up to 30% cheaper after backups sit 60+ days in the vault</td><td>Day 5 covers backup design and vault locks</td></tr>
+  </table></div>
+
+  <h3>Database capacity modes and commitments</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Choice</th><th>Pick it when</th><th>Mechanism</th></tr>
+    <tr><td><b>DynamoDB on-demand</b></td><td>Unknown, spiky or new traffic; the default since the Nov 2024 50% price cut</td><td>Pay per request; no capacity planning</td></tr>
+    <tr><td><b>DynamoDB provisioned + auto scaling</b> (+ reserved capacity)</td><td>Steady, predictable traffic with high utilisation</td><td>Pay per WCU-hour and RCU-hour; reserved capacity (Standard class only) up to 54% (1 year) or 77% (3 years)</td></tr>
+    <tr><td><b>DynamoDB Standard-IA table class</b></td><td>Storage dominates: storage cost above about half of throughput cost</td><td>About 60% cheaper storage, about 25% dearer reads and writes</td></tr>
+    <tr><td><b>Aurora I/O-Optimized</b></td><td>I/O charges are <b>25% or more</b> of Aurora spend (up to 40% savings)</td><td>No per-I/O charge; higher instance and storage prices. Switch once per 30 days; back any time</td></tr>
+    <tr><td><b>Aurora Serverless v2, 0 ACU minimum</b></td><td>Dev, test or idle-most-of-the-day databases</td><td>Auto-pauses with no connections, resumes on the next connection</td></tr>
+    <tr><td><b>RDS reserved DB instances</b></td><td>Steady instances on one engine</td><td>Size-flexible for Aurora, MySQL, MariaDB, PostgreSQL, Db2 and Oracle BYOL</td></tr>
+    <tr><td><b>Database Savings Plans</b></td><td>Estate spans engines, Regions or is migrating</td><td>Up to 35% (1 year, no upfront); not stacked with RIs on the same usage (Purchase options, earlier today)</td></tr>
+  </table></div>
+  <div class="anim" id="a-d4s15-aurora"></div>
+
+  <h3>Observability cost: logs, metrics, traces</h3>
+  <div class="callout first"><b class="h">First look: CloudWatch building blocks</b>A <b>metric filter</b> turns matching log lines into a CloudWatch metric. A <b>subscription filter</b> streams matching log events to Kinesis, Firehose, Lambda or OpenSearch. <b>Embedded metric format (EMF)</b> writes metrics as structured log lines that CloudWatch extracts. <b>X-Ray sampling rules</b> decide which requests are traced. Full coverage: Day 5, Metrics, logs and traces.</div>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Standard log class</th><th>Essentials log class <span class="chip chg">Renamed Dec 2026</span></th></tr>
+    <tr><td>Ingestion (pricing example)</td><td>$0.50 per GB</td><td>$0.25 per GB</td></tr>
+    <tr><td>Storage</td><td>$0.03 per GB-month</td><td>$0.03 per GB-month</td></tr>
+    <tr><td>Features</td><td>Everything</td><td>Logs Insights queries; <b>no</b> metric filters, subscription filters, Live Tail, EMF extraction, anomaly detection or GetLogEvents</td></tr>
+  </table></div>
+  <p>Essentials was called <b>Infrequent Access</b> until Dec 2026; APIs now return ESSENTIALS. The class is fixed when the log group is created.</p>
+  <ul>
+    <li><b>Retention</b>: log groups keep data <b>forever by default</b>. Set 1 day to 10 years per group, or an <b>account-level retention policy</b> per Region <span class="chip v">Nov 2026</span> that overrides group settings.</li>
+    <li><b>Logs Intelligent Tiering</b> <span class="chip v">Jul 2026</span>: an account-level setting moves log data unread for 30 days to an Infrequent Access tier and after 90 days to Archive Instant Access; reading promotes it back. No fees to enable or transition.</li>
+    <li><b>Filter at the source</b>: drop debug logs in production, and use subscription filter patterns so only needed events are streamed and paid for downstream.</li>
+    <li><b>Metrics</b>: classic custom metrics cost $0.30 per metric-month (first 10,000), and <b>every unique dimension combination is a separate metric</b>. EMF avoids PutMetricData request charges ($0.01 per 1,000 after 1M free) but the metrics still bill. OpenTelemetry metrics <span class="chip v">Jun 2026</span> bill $0.50 per GB ingested, not per series.</li>
+    <li><b>Traces</b>: X-Ray records $5 per million traces after 100,000 free a month. The default rule samples the first request each second plus 5%; tune rules per route rather than tracing everything.</li>
+  </ul>
+
+  <div data-opt="Deep dive: the cardinality trap in numbers">
+    <p>A team adds a <code>CustomerId</code> dimension to a latency metric so support can see per-customer latency. With 10 endpoints and 5,000 customers that is <b>50,000 unique metrics</b>. At classic prices: first 10,000 at $0.30 = $3,000, next 40,000 at $0.10 = $4,000, so about <b>$7,000 per month</b> for one metric name (us-east-1 list prices, prorated hourly).</p>
+    <p>Cheaper designs: keep the metric per endpoint (10 metrics) and put CustomerId in the log line, query it with Logs Insights when needed; use <b>Contributor Insights</b>-style top-N analysis on logs; or send the series as <b>OpenTelemetry metrics</b>, where cost follows bytes ingested, not the number of series.</p>
+    <p>Vended logs (VPC Flow Logs, Lambda logs since May 2025 and similar) use tiered delivery pricing ($0.50 per GB for the first 10 TB, then $0.25, $0.10, $0.05), so very high volumes get cheaper per GB. Logs that are only analysed in bulk (for example VPC Flow Logs) can be delivered straight to S3 and queried with Athena, which skips CloudWatch Logs storage.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>For every data store, ask three questions: how long must it be kept (set expiry), how often is it read after day 30 (pick the tier), and is the price driven by GB, requests, I/O or series (pick the mode). Automate the answer with lifecycle rules, DLM or AWS Backup plans and account-level log retention, so new resources inherit it.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Intelligent-Tiering is always cheaper." For billions of tiny objects or data with a known pattern, lifecycle rules (or Standard) can win; objects under 128 KB never tier.</li>
+    <li>"Moving everything to Glacier Deep Archive saves money." Not if objects are deleted or read before 180 days, or are small enough that the per-object metadata dominates.</li>
+    <li>"Archiving daily EBS snapshots saves 75%." Archived snapshots are full copies, so archiving many incrementals of one volume can cost more.</li>
+    <li>"Aurora I/O-Optimized is faster, so always use it." It is a pricing choice; under about 25% I/O share Standard is cheaper.</li>
+    <li>"Essentials logs are the same, just cheaper." They lose metric filters, subscription filters, Live Tail and EMF, and the class cannot be changed later.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "unknown or changing access patterns" points to <b>S3 Intelligent-Tiering</b>; "accessed for 30 days, then rarely" to <b>lifecycle rules</b>; "gp2", "provisioned large volumes for IOPS" to <b>gp3</b>; "I/O charges are a large part of the Aurora bill" to <b>I/O-Optimized</b>; "dev database idle at night" to <b>Aurora Serverless v2 scaling to 0</b>; "unpredictable DynamoDB traffic" to <b>on-demand</b>; "logs kept indefinitely" to <b>retention policies</b>; "ad hoc queries only" to <b>Essentials</b>.</li>
+    <li><b>Usual distractors:</b> Deep Archive for data read within weeks, Standard-IA for small objects, io2 when gp3 meets the IOPS, provisioned DynamoDB for spiky traffic, exporting all logs to S3 by Lambda instead of setting retention, high-cardinality custom metrics.</li>
+    <li><b>Deciding detail:</b> minimum duration and 128 KB rules for S3; the 25% I/O share for Aurora; which features Essentials drops.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can I combine Intelligent-Tiering with lifecycle rules?</dt><dd>Yes: a lifecycle rule can move objects into Intelligent-Tiering and later expire them, or move very old data to Deep Archive. Intelligent-Tiering can also be the bucket default storage class.</dd>
+    <dt>How do I find gp2 volumes and idle resources across 200 accounts?</dt><dd>Compute Optimizer (EBS recommendations) and Cost Optimization Hub list them organization-wide, deduplicated; Cost-aware design and rightsizing, earlier today, covers them.</dd>
+    <dt>Is switching Aurora to I/O-Optimized risky?</dt><dd>No downtime on non-NVMe instances; you can switch to I/O-Optimized once every 30 days and back to Standard any time, and existing Aurora RIs still apply.</dd>
+    <dt>Why does my log bill keep growing when traffic is flat?</dt><dd>Storage accumulates: with no retention, every month adds another month of GB-months. Set an account-level retention policy and consider Logs Intelligent Tiering for old data.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain when S3 Intelligent-Tiering beats lifecycle rules, and when Aurora I/O-Optimized beats Standard.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Intelligent-Tiering moves each object by its own access: after 30 days without access to Infrequent, after 90 to Archive Instant Access, with optional archive tiers, no retrieval fees and no minimum duration, for a small per-object monitoring fee. That wins when access is unknown or uneven. Lifecycle rules move by age, so they win when the pattern is known, and they avoid the monitoring fee, but colder classes carry 30, 90 or 180-day minimums and retrieval fees. Objects under 128 KB do not tier in either. Aurora Standard charges per I/O on top of instance and storage. I/O-Optimized removes I/O charges and raises instance and storage prices, so it wins when I/O is 25% or more of the Aurora bill, with savings up to 40%; you can switch once every 30 days.</div></div>
+  <div class="quiz" data-q="d4s15"></div>
+</section>

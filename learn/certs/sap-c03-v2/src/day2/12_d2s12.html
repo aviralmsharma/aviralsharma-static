@@ -1,0 +1,143 @@
+<!-- ================= D2S12 DATA PROTECTION, SOVEREIGNTY AND RESIDENCY ================= -->
+<section class="sec" id="d2s12" data-title="Data protection, sovereignty and residency" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Data protection, sovereignty and residency</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> protect data in <b>layers</b> (classify, encrypt, least privilege, log, back up), keep it <b>where</b> the law says with Region deny and data residency controls plus a review of every path that copies data out of a Region, and when the question is <b>who</b> may operate or reach it, choose a sovereign option such as the <b>AWS European Sovereign Cloud</b> or <b>Dedicated Local Zones</b>.</p>
+
+  <h3>Why it matters</h3>
+  <p>Regulators write rules like "customer data stays in the EU" or "only EU residents operate the systems". You must turn each sentence into a concrete control and know which features quietly copy data elsewhere. SAP-C03 skills 2.4.1, 2.4.2 and 2.4.4 test the right control for each requirement and the near-miss that does not cover it.</p>
+
+  <h3>Five layers of data protection</h3>
+  <p>Each layer stops a different failure; most were taught earlier.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Layer</th><th>Question it answers</th><th>Main AWS controls</th></tr>
+    <tr><td><b>1 Classify</b></td><td>Which data is sensitive, and where?</td><td>A classification tag (for example <code>DataClass</code>); separate accounts or OUs for regulated data</td></tr>
+    <tr><td><b>2 Encrypt</b></td><td>If storage or a network is exposed, is data readable?</td><td>KMS customer managed keys at rest; TLS and ACM in transit (earlier today)</td></tr>
+    <tr><td><b>3 Least privilege</b></td><td>Who can reach it?</td><td>IAM, SCPs, RCPs, data perimeters (Day 1); Block Public Access, Object Ownership (below)</td></tr>
+    <tr><td><b>4 Audit</b></td><td>Who did reach it, and can we prove it?</td><td>CloudTrail with data events, Config, immutable log archive (next section)</td></tr>
+    <tr><td><b>5 Back up</b></td><td>Can we recover after deletion or ransomware?</td><td>AWS Backup, immutable copies (Day 5)</td></tr>
+  </table></div>
+  <p><b>Amazon Macie</b> finds sensitive data in S3 (layer 1), but it is not on the SAP-C03 service list, so expect it only as a distractor.</p>
+  <div class="callout first"><b class="h">First look: backup as data protection</b>Encryption and access control do not help if an attacker with valid credentials deletes or encrypts your data. The fifth layer is a copy that the attacker cannot change: <b>AWS Backup</b> vaults with <b>Vault Lock</b>, and <b>S3 Object Lock</b> in compliance mode. Covered in full on Day 5, AWS Backup and ransomware protection.</div>
+
+  <h3>Residency and sovereignty are different requirements</h3>
+  <div class="cmp">
+    <div><h4>Data residency: <i>where</i></h4><ul>
+      <li>Where data is <b>stored and processed</b>: a country, a set of Regions, a data center.</li>
+      <li>Met with <b>Region choice</b>, <b>Region deny</b> and controls on every path that <b>copies</b> data out.</li>
+      <li>Example: "Patient records must stay in Germany."</li>
+    </ul></div>
+    <div><h4>Data sovereignty: <i>who and under which law</i></h4><ul>
+      <li>Who <b>controls, operates and can access</b> the data and infrastructure, and which <b>jurisdiction</b> applies.</li>
+      <li>Met with <b>operational</b> controls (who runs it), <b>technical</b> controls (keys you hold, for example an external key store from earlier today) and <b>legal</b> structure.</li>
+      <li>Example: "Only EU residents may operate the platform."</li>
+    </ul></div>
+  </div>
+  <p>A Region in Frankfurt meets "data in Germany"; it does not by itself answer "operated only by EU residents".</p>
+
+  <h3>Keeping data in chosen Regions</h3>
+  <p>Pick Regions first (legal location, then service availability, latency and cost). Then make it impossible to work anywhere else:</p>
+  <ul>
+    <li><b>Region-deny SCP</b> (Day 1, Service control policies end to end): deny when <code>aws:RequestedRegion</code> is not an approved Region. It must use <code>NotAction</code> to exempt <b>global services</b> such as IAM, Organizations, Route 53 and CloudFront, whose control planes run in <b>us-east-1</b>; otherwise they break.</li>
+    <li><b>Control Tower Region deny</b>: <code>AWS-GR_REGION_DENY</code> applies to the whole landing zone (all OUs with the <code>AWSControlTowerBaseline</code>); <code>CT.MULTISERVICE.PV.1</code> applies only to OUs you choose. You <b>cannot deny your home Region</b>, and the managed SCP already lists the exempt global actions.</li>
+    <li><b>Control Tower data residency controls</b> (elective, per OU). Preventive: no internet access for customer VPCs, no VPN connections, no <b>cross-Region networking</b> (VPC and transit gateway peering, CloudFront distributions, Global Accelerator). Detective (Config rules): public IPs, public EBS snapshots, account-level Block Public Access off, and more.</li>
+  </ul>
+<div data-opt="Example: a Region-deny SCP">
+<pre><code>{
+  "Sid": "DenyOutsideEU",
+  "Effect": "Deny",
+  "NotAction": ["iam:*", "organizations:*", "route53:*", "cloudfront:*",
+                "sts:*", "support:*", "waf:*", "wafv2:*", "shield:*"],
+  "Resource": "*",
+  "Condition": {
+    "StringNotEquals": { "aws:RequestedRegion": ["eu-central-1", "eu-west-1"] },
+    "ArnNotLike": { "aws:PrincipalArn": "arn:aws:iam::*:role/PlatformBreakGlass" }
+  }
+}</code></pre>
+  <p>The list is shortened for reading. The Control Tower version exempts many more actions (billing, KMS, ACM, Config, Trusted Advisor and others), so read it before you assume a service is blocked.</p>
+  </div>
+
+  <h3>Paths that copy data across Regions</h3>
+  <div class="arch"><svg viewBox="0 0 900 360" role="img" aria-label="Five ways data leaves an approved Region">
+    <rect x="20" y="30" width="250" height="318" rx="10" style="fill:none;stroke:var(--muted);stroke-width:1.5"/>
+    <text x="34" y="52" class="m">Approved Region eu-central-1</text>
+    <rect x="40" y="70" width="210" height="44" rx="6" fill="#7AA116"/><text x="145" y="97" text-anchor="middle" class="w">S3 bucket</text>
+    <line x1="250" y1="92" x2="556" y2="92" style="stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#va)"/><text x="403" y="85" text-anchor="middle" style="fill:var(--bad)">1 S3 replication</text>
+    <rect x="40" y="125" width="210" height="44" rx="6" fill="#ED7100"/><text x="145" y="152" text-anchor="middle" class="w">EBS snapshot and AMI</text>
+    <line x1="250" y1="147" x2="556" y2="147" style="stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#va)"/><text x="403" y="140" text-anchor="middle" style="fill:var(--bad)">2 snapshot or AMI copy</text>
+    <rect x="40" y="180" width="210" height="44" rx="6" fill="#01A88D"/><text x="145" y="207" text-anchor="middle" class="w">Bedrock application</text>
+    <line x1="250" y1="202" x2="556" y2="202" style="stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#va)"/><text x="403" y="195" text-anchor="middle" style="fill:var(--bad)">3 global cross-Region inference</text>
+    <rect x="40" y="235" width="210" height="44" rx="6" fill="#ED7100"/><text x="145" y="262" text-anchor="middle" class="w">Web origin behind CloudFront</text>
+    <line x1="250" y1="257" x2="556" y2="257" style="stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#va)"/><text x="403" y="250" text-anchor="middle" style="fill:var(--bad)">4 CloudFront edge caching</text>
+    <rect x="40" y="290" width="210" height="44" rx="6" fill="#DD344C"/><text x="145" y="317" text-anchor="middle" class="w">IAM roles, DNS records, tags</text>
+    <line x1="250" y1="312" x2="556" y2="312" style="stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#va)"/><text x="403" y="305" text-anchor="middle" style="fill:var(--bad)">5 metadata of global services</text>
+    <rect class="bx" x="560" y="70" width="320" height="99" rx="8"/><text x="720" y="114" text-anchor="middle">Other Regions or accounts</text><text x="720" y="132" text-anchor="middle" class="m">us-east-1, ap-southeast-2, ...</text>
+    <rect class="bx" x="560" y="180" width="320" height="44" rx="8"/><text x="720" y="198" text-anchor="middle">Any supported commercial Region</text><text x="720" y="215" text-anchor="middle" class="m">global inference profile</text>
+    <rect class="bx" x="560" y="235" width="320" height="44" rx="8"/><text x="720" y="253" text-anchor="middle">Edge locations worldwide</text><text x="720" y="270" text-anchor="middle" class="m">cached responses</text>
+    <rect class="bx" x="560" y="290" width="320" height="44" rx="8"/><text x="720" y="308" text-anchor="middle">Global service control planes</text><text x="720" y="325" text-anchor="middle" class="m">us-east-1</text>
+  </svg><div class="cap2">1 a replication rule writes copies to another Region or account. 2 a script or backup plan copies snapshots and AMIs. 3 a global inference profile may process prompts in any supported commercial Region. 4 CloudFront stores cached responses at edge locations. 5 names, tags and records of global services live in control planes outside your Region.</div></div>
+  <div class="tw"><table class="t">
+    <tr><th>Path</th><th>How to control it</th></tr>
+    <tr><td><b>S3 replication</b> (cross-Region or cross-account)</td><td><b>Region deny alone does not catch it</b>: <code>aws:RequestedRegion</code> controls which endpoint is called, not the effect. A rule set in your Region writes to another one. Allow <code>s3:PutReplicationConfiguration</code> only for a platform role, restrict <code>s3:LocationConstraint</code> on bucket creation, and keep the resource perimeter SCP (Day 1).</td></tr>
+    <tr><td><b>Snapshot and AMI copies</b></td><td>An AMI copy <b>must be initiated in the destination Region</b>, so Region deny on that Region blocks it. Check backup plans and DR scripts.</td></tr>
+    <tr><td><b>Bedrock cross-Region inference</b></td><td>Use a <b>geographic</b> profile (<code>eu.</code>), which keeps processing inside that geography, never a <b>global</b> one. See the First look below.</td></tr>
+    <tr><td><b>CloudFront edge caching</b></td><td>Do not cache regulated responses (caching disabled for those paths), or block new distributions with the Control Tower cross-Region networking control. Geo restriction limits <b>viewers</b>, not where caches are.</td></tr>
+    <tr><td><b>Global services</b> (IAM, Organizations, Route 53, CloudFront)</td><td>Control planes in <b>us-east-1</b>. Keep personal data out of role names, tags, DNS records and descriptions; AWS advises never to put it in tags.</td></tr>
+  </table></div>
+  <div class="callout first"><b class="h">First look: Bedrock cross-Region inference</b>An <b>inference profile</b> lets Bedrock route a model call to other Regions for more throughput. A <b>geographic</b> profile (<code>eu.</code>, <code>us.</code>, <code>apac.</code>) stays inside that geography; a <b>global</b> profile can process in any supported commercial Region (about 10% cheaper). CloudTrail logs stay in the source Region even when processing moves. A Region-deny SCP must allow the profile's destination Regions or exempt <code>bedrock:InferenceProfileArn</code> calls. Covered in full on Day 4, GenAI across accounts.</div>
+
+  <h3>Stopping public exposure: S3 Block Public Access and Object Ownership</h3>
+  <ul>
+    <li><b>S3 Block Public Access</b> has four settings: <code>BlockPublicAcls</code>, <code>IgnorePublicAcls</code>, <code>BlockPublicPolicy</code>, <code>RestrictPublicBuckets</code>. They can be set on an access point, a bucket, an account and, since <b>26 Nov 2025</b> <span class="chip v">2025-11</span>, the <b>organization</b> through an Organizations <b>S3 policy</b>.</li>
+    <li>S3 applies the <b>most restrictive</b> combination. The organization policy enables all four settings together (no picking), overrides account settings, and new accounts in the OU inherit it. A bucket that turns its own setting off stays protected.</li>
+    <li>Account-level settings apply to <b>all Regions</b>. New buckets block public access by default; the risk is someone turning it off.</li>
+    <li><b>S3 Object Ownership</b> controls ACLs. <b>Bucket owner enforced</b> (the default for new buckets) disables ACLs: the bucket owner owns every object, and only policies grant access. The other two settings (<b>Bucket owner preferred</b>, <b>Object writer</b>) keep ACLs working.</li>
+  </ul>
+
+  <h3>When residency is not enough: sovereign and in-country options</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Requirement</th><th>Option</th><th>What you get</th></tr>
+    <tr><td>Data in an approved country that has a Region</td><td>Commercial Region plus Region deny, residency controls, customer managed keys</td><td>Location control; AWS operates it under its standard model.</td></tr>
+    <tr><td>Keys must stay outside AWS</td><td>KMS external key store (earlier today)</td><td>Technical sovereignty: you can cut off decryption.</td></tr>
+    <tr><td>In-country, exclusive infrastructure at a location you name, no suitable Region</td><td><b>Dedicated Local Zones</b> (today, hybrid compute)</td><td>AWS-managed infrastructure for <b>exclusive</b> use by one customer or community, with options to enforce <b>security clearance</b> or other criteria on local AWS operating staff.</td></tr>
+    <tr><td>Data must stay in your own data center</td><td><b>Outposts</b> (today, hybrid compute)</td><td>AWS hardware on your site, managed from a parent Region.</td></tr>
+    <tr><td>EU operational autonomy: EU-resident operations, EU legal entities, no critical dependency outside the EU</td><td><b>AWS European Sovereign Cloud</b> <span class="chip v">2026-01</span></td><td>A <b>separate partition</b>, generally available January 2026, first Region in Brandenburg, Germany (<code>eusc-de-east-1</code>).</td></tr>
+  </table></div>
+  <p>The <b>AWS European Sovereign Cloud</b> is physically and logically separate from other Regions. Customer content and customer-created metadata stay in the EU; European legal entities under German law manage it and EU residents operate it. As a different partition it needs <b>new accounts, identities and endpoints</b>; Control Tower is available there.</p>
+
+  <div class="anim" id="a-d2s12-residency"></div>
+
+  <div data-opt="Deep dive: Region deny and sovereignty edge cases">
+    <ul>
+      <li><b>Why the exemptions exist.</b> IAM has a single endpoint in US East (N. Virginia), so IAM calls are always made to us-east-1. A deny on "any Region except my EU list" without <code>NotAction</code> would make every IAM call fail.</li>
+      <li><b>Endpoint, not effect.</b> The IAM docs warn that <code>aws:RequestedRegion</code> controls which endpoint is invoked, not the impact of the operation. Their two examples are exactly the S3 cases above: replication configured in one Region and buckets created for another Region (control that one with <code>s3:LocationConstraint</code>).</li>
+      <li><b>The Control Tower list is longer than you expect.</b> Its NotAction list includes <code>kms:*</code>, <code>acm:*</code>, <code>config:*</code>, <code>route53:*</code> and many billing actions, plus a few S3 account-level actions such as <code>s3:PutAccountPublicAccessBlock</code>. Bedrock is not exempt, which is why cross-Region inference needs its own allowance.</li>
+      <li><b>Extend, do not edit.</b> Control Tower manages its SCP. For extra exemptions use the OU-level control's parameters or your own additional SCP, not edits to the managed policy.</li>
+      <li><b>Sovereign Cloud independence test.</b> On 24 Oct 2026 AWS ran the European Sovereign Cloud for several hours with its links to the global AWS network and the operational-data transfer system switched off; workloads kept running.</li>
+      <li><b>Break-glass role.</b> Keep one tightly controlled role exempt (the <code>ArnNotLike</code> condition) so the platform team can clean up resources found in a denied Region.</li>
+      <li><b>Database replicas.</b> Adding a Region to DynamoDB global tables or an Aurora Global Database is a deliberate copy; include it in the residency review (Day 3, databases).</li>
+      <li><b>Detect what already exists.</b> Region deny stops new work; use the Config aggregator (earlier today) to find resources that were created in other Regions before the control.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Write each regulatory sentence as "where", "who" or "how protected", then map it: "where" to Region deny plus a review of copy paths, "who" to perimeters, keys and sovereign options, "how protected" to the five layers. Put regulated workloads in their own OU so the strict controls do not break other teams.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"A Region-deny SCP keeps every byte in my Regions." It controls which Regional endpoint is called, not where the effect lands. S3 replication, global services, CloudFront caches and global inference profiles still need their own decisions.</li>
+    <li>"CloudFront geo restriction keeps cached data in the EU." It blocks viewers by country; caches can still be at other edge locations.</li>
+    <li>"Turning off ACLs breaks cross-account uploads." Uploads with no ACL or with <code>bucket-owner-full-control</code> still work.</li>
+    <li>"The European Sovereign Cloud is just another Region in my account." It is a separate partition with its own accounts and identities.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "must not be stored or processed outside" = residency (Region deny, residency controls, geographic inference profile). "Only EU residents operate", "independent of non-EU infrastructure" = European Sovereign Cloud. "Exclusive infrastructure at a location we specify", "security-cleared staff" = Dedicated Local Zones. "No bucket can ever be public in any account" = organization-level Block Public Access. "Disable ACLs" = Object Ownership bucket owner enforced.</li>
+    <li><b>Usual distractors:</b> a Region-deny SCP without global service exemptions; geo restriction for residency; a global inference profile because it is cheaper; Macie or Config rules where the stem says prevent; per-bucket Block Public Access set by each team.</li>
+    <li><b>Deciding detail:</b> where versus who. If the stem names people or law, a Region choice alone is never the full answer.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Does Region deny block every copy out of the Region?</dt><dd>It blocks calls made <b>to</b> denied Regions, so an AMI copy (started in the destination Region) fails. It does not block calls made in an approved Region that have effects elsewhere: S3 replication rules, buckets created with another location constraint, global inference profiles. Those need their own conditions.</dd>
+    <dt>Is Block Public Access enough to stop data sharing outside the company?</dt><dd>No. It stops <b>public</b> access. Sharing with a specific external account is not public; that needs the RCP identity perimeter from Day 1.</dd>
+    <dt>Can I move an existing account into the European Sovereign Cloud?</dt><dd>No. It is a separate partition, so you create new accounts, identities and endpoints there and migrate workloads and data into them.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="k31cQVuRyJk" data-title="Enable Data Residency Controls using AWS Control Tower Guardrails | Amazon Web Services" data-why="Short walkthrough of turning on the Control Tower data residency controls for an OU. It uses the older word guardrail for control and an older console layout." data-min="6" data-src="Amazon Web Services"></div>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain the difference between residency and sovereignty, and name three ways data can leave an approved Region even with a Region-deny SCP.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Residency is about where data is stored and processed; I meet it by choosing Regions and denying the rest with a Region-deny SCP or the Control Tower Region deny and data residency controls. Sovereignty is about who controls and can access the data and under which law, which needs operational, technical and legal controls such as an external key store, Dedicated Local Zones or the AWS European Sovereign Cloud. Even with Region deny, data can leave through a global Bedrock inference profile, CloudFront caching at edge locations, and the metadata of global services such as IAM and Route 53 whose control planes are in us-east-1. An S3 replication rule configured in an approved Region also writes elsewhere, because Region deny controls the endpoint called, not the effect; I restrict who can set replication and where buckets can be created.</div></div>
+  <div class="quiz" data-q="d2s12"></div>
+</section>

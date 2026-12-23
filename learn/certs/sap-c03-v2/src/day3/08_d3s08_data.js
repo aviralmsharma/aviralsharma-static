@@ -1,0 +1,81 @@
+Object.assign(QUIZ, {
+  d3s08: [
+    {q:'A team runs a document-processing workflow on Step Functions Express. A new requirement adds a step that starts an AWS Glue job and must continue only when the job has finished, which takes about 20 minutes. What must change?',
+     o:['Nothing: add a Task with the glue:startJobRun.sync resource to the Express workflow','Create a new Standard state machine, because Express supports only request-response integrations and runs at most 5 minutes','Convert the existing Express state machine to Standard with UpdateStateMachine','Keep Express and add a Wait state of 20 minutes after starting the job'],
+     a:1,
+     w:['Express workflows support only the request-response pattern, so .sync is not allowed, and the 20-minute job would also exceed the 5-minute maximum duration.',
+        'Right: two limits break at once, the 5-minute duration and the missing .sync pattern. Standard supports .sync for Glue and runs up to a year. Because the type is fixed, this means creating a new state machine.',
+        'The workflow type is chosen at creation and cannot be updated. You create a new Standard state machine and move callers to it.',
+        'A Wait of 20 minutes cannot fit into a 5-minute Express execution, and a fixed wait does not tell you whether the job succeeded.'],
+     k:['1.1.4']},
+    {q:'A Task state has a Retry for Payment.Timeout (MaxAttempts 3) and a Catch on States.ALL that leads to a compensation state. The first attempt fails with Payment.Timeout and the retry fails with PaymentDeclined. What happens next?',
+     o:['Step Functions retries again, because only 2 of the 3 attempts were used','The execution fails at once, because the error changed between attempts','The Catch matches PaymentDeclined and the execution moves to the compensation state','Step Functions waits for a SendTaskFailure call before deciding'],
+     a:2,
+     w:['Retriers match by error name. PaymentDeclined is not in this retrier, so its remaining attempts do not apply to it.',
+        'A changed error name does not fail the execution by itself; Step Functions scans the catchers after no retrier matches.',
+        'Right: no retrier lists PaymentDeclined, so Step Functions checks the catchers in order. States.ALL matches, and with ResultPath the error is added to the original input for the compensation state.',
+        'SendTaskFailure belongs to the callback pattern (.waitForTaskToken). This Task is an ordinary invocation whose error is already known.'],
+     k:['1.1.4']},
+    {q:'A Lambda durable function generates a payment idempotency key with uuid4() at the top of the handler, outside any step, and passes it to a charge step. What goes wrong?',
+     o:['Nothing: the handler runs only once per execution','After a wait or a crash the handler replays from the top and creates a new key, so a re-run charge step sends a different key and the provider may charge twice','The SDK rejects uuid4() calls at runtime with a determinism error','The key is lost when the function suspends, so the charge step fails'],
+     a:1,
+     w:['The handler runs again from the start on every resume; only completed durable operations are skipped.',
+        'Right: code outside a step runs on every replay. If the charge step had not checkpointed before an interruption, it runs again with a fresh UUID and the provider cannot detect the duplicate. Generate the key inside a step so its value is checkpointed.',
+        'The SDK does not block such calls at runtime. Its static analysis tool can flag non-deterministic calls outside steps, but the code still runs.',
+        'Nothing is lost on suspension; the problem is that the value is recomputed differently, not that it disappears.'],
+     k:['1.1.4']},
+    {q:'Which TWO statements about the Step Functions callback pattern (.waitForTaskToken) are correct? (Choose TWO.)',
+     o:['It is supported only in Standard workflows','The worker returns the result by calling SendTaskSuccess or SendTaskFailure with the task token','Without HeartbeatSeconds or TimeoutSeconds the task fails after 5 minutes','It is available only for Lambda tasks','The task token is placed automatically in the SQS message attributes, with no change to the message payload'],
+     a:[0, 1],
+     w:['Correct: Express workflows support only request-response integrations, so callbacks need Standard.',
+        'Correct: whoever finishes the work (a person, an on-premises job, another service) calls SendTaskSuccess or SendTaskFailure with the token, and can call SendTaskHeartbeat to show it is still alive.',
+        'Five minutes is the Express maximum duration. A Standard callback without timeouts can wait until the 1-year execution limit, which is why you set HeartbeatSeconds.',
+        'Callbacks work with many integrations: SQS, SNS, EventBridge, API Gateway, ECS, Lambda and AWS SDK integrations among them.',
+        'You must pass the token yourself, for example "$$.Task.Token" in the message body or in parameters you build; Step Functions does not inject it.'],
+     k:['1.1.4']},
+    {q:'A nightly job must validate 40 million rows stored as CSV files in S3. Each row takes under a second. A few malformed rows are acceptable, but the run must stop if more than 1% fail. Which design fits?',
+     o:['An Inline Map state over an array of all rows in the state input','A Distributed Map with ItemReader on the S3 data, ItemBatcher, Express child workflows and ToleratedFailurePercentage of 1','One Lambda function per file, started by S3 event notifications, with a counter in DynamoDB','A Standard workflow with a Parallel state containing 10,000 branches'],
+     a:1,
+     w:['Inline Map needs the items in the 256 KiB state input and writes every iteration into the 25,000-event parent history. Forty million rows cannot fit.',
+        'Right: Distributed Map reads the CSV directly from S3, runs child executions in parallel (up to 10,000), batches rows to cut per-iteration transition cost, uses cheap Express children for sub-second work, and fails the Map Run when the tolerated failure threshold is exceeded.',
+        'This can work but rebuilds orchestration, failure counting and stop logic by hand, and S3 events per file do not give a single run with a failure threshold.',
+        'A Parallel state has a fixed set of branches defined in the state machine; it is not a data-driven fan-out and would hit history and definition limits.'],
+     k:['1.1.4']}
+  ]
+});
+EXAM.push(
+  {s:'d3s08', k:['1.1.4'], q:'An insurance company is building a claims workflow. A claim is validated by a Lambda function, then an adjuster reviews it in an internal web tool, which can take from 10 minutes to 3 weeks. After approval, the workflow starts an Amazon ECS task that generates documents and must continue only when the task completes, and then pays the claim through a third-party API that is not idempotent. Auditors want a visual history of every claim for at least 60 days. The company wants the least operational overhead and must ensure a claim is never paid twice because of a duplicate start event. Which solution will meet these requirements?',
+   o:['A Step Functions Express workflow started asynchronously, with an SQS queue for the adjuster and CloudWatch Logs for history','A Step Functions Standard workflow started with the claim ID as the execution name, a .waitForTaskToken task for the adjuster with HeartbeatSeconds, an ecs:runTask.sync task, and the payment task with no Retry','A Lambda function that polls a DynamoDB table every hour until the adjuster approves, then runs the ECS task and calls the payment API','An Amazon SQS FIFO queue with a 15-minute delay that re-queues the claim until the adjuster approves, then a Lambda function that runs the remaining steps'],
+   a:1,
+   w:['Express runs at most 5 minutes, supports neither callbacks nor .sync, is at-least-once when started asynchronously (a risk for the non-idempotent payment) and keeps no service-side history.',
+      'Right: Standard runs up to a year and keeps a visual history for 90 days. The callback pattern pauses for the adjuster at no compute cost, .sync waits for the ECS task, and the claim ID as execution name makes a duplicate start return the running execution or fail with ExecutionAlreadyExists. Leaving Retry off the payment avoids a second call.',
+      'A polling function is custom orchestration with more overhead, pays for repeated invocations for up to 3 weeks, has no visual history, and nothing stops two pollers from paying the same claim.',
+      'SQS delay is at most 15 minutes, so the claim is re-queued over and over for 3 weeks, and there is still no audit history or job-completion handling.'],
+  },
+  {s:'d3s08', k:['1.1.4'], q:'A retailer processes order events with Lambda functions chained by SQS queues. When the shipping step fails, the team manually releases inventory and refunds the card, and duplicate events have caused double refunds. The team writes all business logic in Python, unit tests it locally and wants to keep the workflow in code rather than in a JSON or visual definition. Some orders wait up to 48 hours for a stock delivery before shipping, and the company does not want to pay for compute while waiting. Which combination of steps will meet these requirements? (Choose TWO.)',
+   o:['Rewrite the flow as one Lambda durable function in which reserve, charge, wait and ship are steps, and failures run compensating steps for refund and release inside an except block','Start each durable execution with a durable execution name derived from the order ID, and create any payment idempotency key inside a step','Rewrite the flow as a Step Functions Express workflow with a Wait state of 48 hours','Keep the SQS chain and set the SQS delivery delay to 48 hours for orders waiting for stock','Move the logic into one standard Lambda function with a 48-hour sleep and the maximum timeout'],
+   a:[0, 1],
+   w:['Correct: a durable function keeps the workflow in Python, checkpoints each step, suspends during waits with no compute charge (up to 1 year when invoked asynchronously) and expresses the saga compensations as ordinary code.',
+      'Correct: the same durable execution name returns the existing execution, so a duplicate event does not start a second saga, and a key created inside a step stays identical across replays, so a re-run charge or refund is deduplicated by the provider.',
+      'Express workflows stop after 5 minutes, so a 48-hour Wait is impossible, and the team wants code rather than a state machine definition.',
+      'SQS delivery delay is at most 15 minutes, and the chain would still have no compensation logic or duplicate protection.',
+      'A Lambda invocation is limited by its timeout (now 30 minutes), far below 48 hours, and a sleeping function is billed for the whole time.']
+  }
+);
+FLASH.push(
+  {f:'Step Functions Standard vs Express: duration, semantics, billing', b:'Standard: up to 1 year, exactly-once, per state transition (0.025 USD per 1,000, 4,000 free). Express: up to 5 minutes, at-least-once async / at-most-once sync, per request plus GB-second.'},
+  {f:'Which integration patterns does Express support?', b:'Only request-response. .sync (run a job), .waitForTaskToken (callback), Distributed Map and activities need Standard.'},
+  {f:'Step Functions Retry defaults', b:'IntervalSeconds 1, MaxAttempts 3, BackoffRate 2.0, no MaxDelaySeconds cap, JitterStrategy NONE. Retriers run before catchers; each retry is a billed transition.'},
+  {f:'Distributed Map: parallelism and failure control', b:'Child executions (Standard or Express) with their own history; up to 10,000 in parallel; ItemReader from S3, ItemBatcher, ResultWriter, ToleratedFailurePercentage or Count.'},
+  {f:'Lambda durable functions: how they resume and their limits', b:'Checkpoint and replay: the handler reruns from the top, completed steps return stored results. Up to 1 year (async), 30,000 operations per execution (was 3,000 before Oct 2026), no compute charge during waits.'}
+);
+SOURCES.push(
+  {s:'d3s08', t:'Choosing workflow type in Step Functions', u:'https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html'},
+  {s:'d3s08', t:'Discover service integration patterns in Step Functions', u:'https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html'},
+  {s:'d3s08', t:'Handling errors in Step Functions workflows', u:'https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html'},
+  {s:'d3s08', t:'Using Map state in Distributed mode', u:'https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html'},
+  {s:'d3s08', t:'AWS Step Functions pricing', u:'https://aws.amazon.com/step-functions/pricing/'},
+  {s:'d3s08', t:'Lambda durable functions - Lambda Developer Guide', u:'https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html'},
+  {s:'d3s08', t:'Durable functions or Step Functions', u:'https://docs.aws.amazon.com/lambda/latest/dg/durable-step-functions.html'},
+  {s:'d3s08', t:'Saga orchestration pattern - AWS Prescriptive Guidance', u:'https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-orchestration.html'}
+);

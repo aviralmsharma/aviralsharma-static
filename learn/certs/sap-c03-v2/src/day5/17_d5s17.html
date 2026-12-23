@@ -1,0 +1,108 @@
+<!-- ================= D5S17 OPERATIONAL AUTOMATION ================= -->
+<section class="sec" id="d5s17" data-title="Operational automation" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Operational automation: Systems Manager runbooks, event-driven responses and Service Quotas</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>EventBridge</b> is the trigger (an alarm changes state, AWS Health announces an event, a quota nears its limit), <b>Systems Manager Automation</b> is the hands (a versioned runbook with <b>approval steps</b>, <b>rate control</b> and <b>multi-account, multi-Region</b> execution), <b>OpsCenter</b> keeps the record, and <b>Service Quotas</b> keeps you from the outage that capacity planning should have prevented.</p>
+
+  <h3>Why it matters</h3>
+  <p>Most operational work repeats: a disk fills, an instance is scheduled for retirement, a patch must go to 2,000 servers, a new account hits a default quota on launch day. Skill 5.4.5 asks for runbooks that do this the same way every time, and 5.4.1 for health monitoring, capacity planning and responses. The exam rewards the managed, auditable path over scripts on a jump host.</p>
+
+  <h3>The Systems Manager toolbox</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Tool</th><th>What it does</th><th>Typical use</th></tr>
+    <tr><td><b>Automation</b></td><td>Runs a <b>runbook</b>: ordered steps that call AWS APIs, run commands on instances, run scripts, branch, wait or ask for <b>approval</b></td><td>Remediation, AMI builds, restart or resize, DR steps, anything multi-step</td></tr>
+    <tr><td><b>Run Command</b></td><td>Runs one <b>Command document</b> (for example <code>AWS-RunShellScript</code>, <code>AWS-RunPatchBaseline</code>) on many managed nodes <b>now</b></td><td>Ad hoc fleet commands, one step inside a runbook</td></tr>
+    <tr><td><b>State Manager</b></td><td>An <b>association</b> keeps nodes in a defined state on a schedule and re-applies it</td><td>"The CloudWatch agent is always installed and configured", baseline settings</td></tr>
+    <tr><td><b>Maintenance windows</b></td><td>A schedule, a duration and a cutoff, with targets and tasks (Run Command, Automation, Lambda, Step Functions)</td><td>Disruptive work only at agreed times, such as patching on Sunday night</td></tr>
+    <tr><td><b>OpsCenter</b></td><td><b>OpsItems</b>: one record per issue with related resources and runbooks to run from it</td><td>Operational inbox fed by alarms, EventBridge and Config</td></tr>
+  </table></div>
+  <p>Patch Manager and Quick Setup patch policies were covered in Day 2, Vulnerability scanning and patching. <span class="chip leg">Legacy</span> <b>Change Manager</b> closed to new customers on 7 Nov 2025; for change approval use an <code>aws:approve</code> step, pipeline approvals or a partner ITSM tool.</p>
+
+  <h3>Automation runbooks</h3>
+  <ul>
+    <li><b>AWS-provided runbooks</b> (prefixes <code>AWS-</code> and <code>AWSSupport-</code>) cover common tasks, for example <code>AWS-RestartEC2Instance</code>. <b>Custom runbooks</b> are YAML or JSON documents you version and share with other accounts.</li>
+    <li><b>Actions</b> you will meet: <code>aws:executeAwsApi</code> (any API call), <code>aws:runCommand</code>, <code>aws:executeScript</code> (Python or PowerShell), <code>aws:branch</code>, <code>aws:waitForAwsResourceProperty</code>, <code>aws:approve</code>.</li>
+    <li><b>aws:approve</b> pauses the run and notifies an SNS topic; named IAM users or roles must approve (a minimum count you set) before it continues. Rejection ends the run.</li>
+    <li><b>Rate control</b>: target resources by tag or resource group, then cap <b>concurrency</b> and set an <b>error threshold</b>, each as a number or a percentage. When the threshold is reached, Automation stops sending the run to more targets.</li>
+    <li><b>Alarm guard</b>: attach a CloudWatch alarm to a run; if it enters ALARM, the automation is cancelled and its <code>onCancel</code> steps run.</li>
+    <li>Each run uses an <b>assume role</b> limited to what its steps need; the execution history and CloudTrail record every step.</li>
+  </ul>
+<pre><code>schemaVersion: '0.3'
+assumeRole: '{{ AutomationAssumeRole }}'
+parameters:
+  InstanceId: { type: String }
+  VolumeId: { type: String }
+  AutomationAssumeRole: { type: String }
+mainSteps:
+  - name: cleanUp
+    action: aws:runCommand
+    inputs:
+      DocumentName: AWS-RunShellScript
+      InstanceIds: ['{{ InstanceId }}']
+      Parameters: { commands: ['journalctl --vacuum-size=500M'] }
+  - name: approveResize
+    action: aws:approve
+    inputs:
+      NotificationArn: arn:aws:sns:eu-west-1:111122223333:ops-approvals
+      Approvers: ['arn:aws:iam::111122223333:role/OnCallLead']
+      MinRequiredApprovals: 1
+  - name: growVolume
+    action: aws:executeAwsApi
+    inputs: { Service: ec2, Api: ModifyVolume, VolumeId: '{{ VolumeId }}', Size: 150 }</code></pre>
+
+  <h3>One runbook, many accounts and Regions</h3>
+  <p>From a <b>central account</b> (the organization's management account or, better, a Systems Manager <b>delegated administrator</b>) you can start one automation against <b>accounts or OUs</b> and a list of <b>Regions</b>.</p>
+  <ul>
+    <li>Roles: <code>AWS-SystemsManager-AutomationAdministrationRole</code> in the central account, and <code>AWS-SystemsManager-AutomationExecutionRole</code> in <b>every</b> target account (deploy it with CloudFormation StackSets).</li>
+    <li>A custom runbook must be <b>shared</b> with the target accounts.</li>
+    <li>Two levels of rate control: how many <b>account-Region pairs</b> run at once and how many errors stop the rollout, then concurrency and error threshold for the <b>resources inside</b> each pair.</li>
+  </ul>
+
+  <h3>Event-driven operations with EventBridge</h3>
+  <p>CloudWatch publishes every alarm state change to EventBridge. A rule matches it and starts a runbook, passing values from the event through an <b>input transformer</b>:</p>
+<pre><code>{ "source": ["aws.cloudwatch"],
+  "detail-type": ["CloudWatch Alarm State Change"],
+  "detail": { "alarmName": [ { "prefix": "disk-full-" } ],
+              "state": { "value": ["ALARM"] } } }</code></pre>
+  <ul>
+    <li><b>AWS Health</b> events (source <code>aws.health</code>) announce issues and scheduled changes for your resources, such as an instance retirement. With the <b>organizational view</b> and a delegated administrator, events from all accounts arrive in one EventBridge bus <span class="chip v">Oct 2023</span>, so one rule can start a "stop and start before retirement" runbook in the right account.</li>
+    <li>Targets for operations: <b>Systems Manager Automation</b>, Run Command, Lambda, Step Functions, SNS and OpsItem creation.</li>
+    <li>Configuration drift has its own path: Config rule remediation runs Automation runbooks (Day 2, Automated compliance).</li>
+  </ul>
+  <div class="anim" id="a-d5s17-disk"></div>
+
+  <h3>Service Quotas and capacity planning</h3>
+  <p>Quotas are per account and per Region, and new accounts start at defaults. Many outages are "LimitExceeded" on launch day, or in the DR Region that nobody raised quotas for.</p>
+  <ul>
+    <li><b>Visibility</b>: many quotas publish usage to the <code>AWS/Usage</code> namespace; alarm on percentage used with the <code>SERVICE_QUOTA()</code> metric math function.</li>
+    <li><b>Quota request templates</b> in AWS Organizations apply your list of increases to <b>every new account</b> when it is created.</li>
+    <li><b>Automatic Management</b> <span class="chip v">Oct 2025</span> watches usage and notifies at <b>80% and 95%</b> through the Health dashboard, email, Slack, the console mobile app and EventBridge. <b>Notify and Auto-Adjust</b> mode also files the increase for you; approval is not guaranteed, so a rejected auto request still needs a manual request.</li>
+    <li><b>Capacity planning</b>: forecast from usage metrics, raise quotas in every Region you might fail over to, reserve must-have capacity with <b>On-Demand Capacity Reservations</b> (Day 5, DR strategies), and scale ahead of known peaks (Day 5, Safe remediation and self-healing).</li>
+  </ul>
+
+  <div data-opt="Deep dive: State Manager, maintenance windows and Run Command compared">
+    <p>All three can run the same Command document, so the choice is about <b>time and intent</b>. <b>Run Command</b> is imperative and immediate: "run this now on these 300 nodes, 10% at a time, stop after 5 errors". <b>State Manager</b> is declarative: an association says "these nodes should have this configuration" and is applied when a node first matches its targets and again on its schedule, so new instances from an Auto Scaling group are configured without anyone remembering. <b>Maintenance windows</b> add a calendar: tasks run only inside the window, and the <b>cutoff</b> stops new tasks from starting near its end so work does not spill into business hours.</p>
+    <p>Automation sits above them: a runbook can call Run Command in one step, an API in the next and ask for approval in between, which is why remediation that changes infrastructure is written as Automation, not as a long shell script.</p>
+    <p>For a fleet-wide rollout, use rate control on every layer: maintenance window concurrency and error threshold, Run Command <code>MaxConcurrency</code> and <code>MaxErrors</code>, and for multi-account runs the account-Region pair limits.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Write the runbook before the alarm goes off in production. Make every step idempotent so a rerun is safe, put an <code>aws:approve</code> step in front of anything costly or irreversible (resizing, terminating, failing over), give the assume role only those API calls, and record the run in an OpsItem. Start runbooks from EventBridge rather than from a script polling metrics.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"A CloudWatch alarm action can run an Automation runbook directly." Alarm actions go to SNS, EC2, Auto Scaling, OpsItems and investigations; for a runbook, match the alarm state change in EventBridge.</li>
+    <li>"Run Command and Automation are the same." Run Command runs one document on nodes; Automation orchestrates many steps, including API calls and approvals, and works on resources that are not instances.</li>
+    <li>"Multi-account Automation needs a role only in the central account." Every target account needs the execution role that trusts the central account.</li>
+    <li>"Raising quotas once is enough." Quotas are per Region and per account; new accounts start at defaults unless request templates or Automatic Management cover them.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "automatically respond when the alarm fires" &rarr; EventBridge rule on alarm state change &rarr; Automation; "requires approval before" &rarr; aws:approve; "across all accounts and Regions from a central account" &rarr; multi-account Automation from the delegated administrator; "scheduled instance retirement", "AWS maintenance events" &rarr; AWS Health events in EventBridge; "only during the maintenance window" &rarr; maintenance windows; "keep configured", "drift on new instances" &rarr; State Manager; "new accounts hit limits" &rarr; quota request templates; "alert before limits are reached" &rarr; Service Quotas Automatic Management or SERVICE_QUOTA() alarms.</li>
+    <li><b>Usual distractors:</b> a cron job on an EC2 instance, Lambda that polls metrics every minute, Change Manager or Incident Manager for new designs, an SCP to "raise" a quota, Trusted Advisor as the trigger for automation.</li>
+    <li><b>Deciding detail:</b> the trigger (alarm, Health, schedule, drift) and the safety need (approval, rate control, maintenance window).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Lambda or Automation for remediation?</dt><dd>Automation when the work is a sequence of AWS actions and commands that operators should see, approve, rerun and audit; it also brings rate control and multi-account runs. Lambda for custom logic that no runbook action covers; a runbook can call it too.</dd>
+    <dt>How do I stop a runaway automation?</dt><dd>Use the error threshold so it stops after a set number of failures, attach a CloudWatch alarm so the run is cancelled when the alarm fires, and scope the assume role so it cannot touch more than intended.</dd>
+    <dt>Where should central runbooks live?</dt><dd>In a dedicated operations or delegated administrator account, shared to workload accounts, with the execution role deployed by StackSets to every account, including new ones.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, describe how a disk-full alarm on one of 400 instances in 30 accounts gets fixed without anyone logging in, and where the safety checks are.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The CloudWatch agent publishes disk used percent, and an alarm per instance goes to ALARM above 90% for three minutes. CloudWatch sends the state change to EventBridge, and in each account a rule deployed by StackSets matches alarms whose name starts with disk-full and that are in ALARM. The rule starts a shared Automation runbook, passing the instance ID through an input transformer, and the alarm action opens an OpsItem. The runbook first runs a cleanup command with Run Command, which is safe and idempotent. If usage is still high, an aws:approve step notifies the on-call lead through SNS, because growing a volume costs money and cannot be undone. After approval it calls ModifyVolume, waits for the modification to reach the optimizing state, extends the partition and file system with another command, and resolves the OpsItem. Safety checks: the narrow assume role, the approval step, rate control and an error threshold if many instances trigger at once, and the execution history plus CloudTrail as the audit trail.</div></div>
+  <div class="quiz" data-q="d5s17"></div>
+</section>

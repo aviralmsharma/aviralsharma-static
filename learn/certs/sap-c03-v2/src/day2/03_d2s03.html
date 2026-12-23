@@ -1,0 +1,129 @@
+<!-- ================= D2S03 HYBRID DNS ================= -->
+<section class="sec" id="d2s03" data-title="Hybrid DNS" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Hybrid DNS: Resolver endpoints, forwarding rules, Profiles and split-horizon</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the VPC Resolver answers DNS inside each VPC; an <b>inbound endpoint</b> lets on-premises DNS servers ask it about private hosted zones, an <b>outbound endpoint</b> plus <b>forwarding rules</b> lets VPCs ask on-premises DNS about corporate names, and <b>RAM-shared rules</b> or <b>Route 53 Profiles</b> spread that setup across hundreds of VPCs and accounts.</p>
+
+  <h3>Why it matters</h3>
+  <p>Network paths are useless if names do not resolve. Servers in the data center must find <code>app.aws.internal</code> in a private hosted zone, and EC2 instances must find <code>db.corp.local</code> on an Active Directory DNS server. The exam tests which endpoint serves which direction, where to associate zones and rules in a multi-account landing zone, and the split-horizon traps.</p>
+
+  <h3>The VPC Resolver</h3>
+  <p><span class="chip chg">Renamed Nov 2025</span> <b>Route 53 VPC Resolver</b> (formerly <b>Route 53 Resolver</b>, also called AmazonProvidedDNS) is the recursive DNS server built into every VPC and AZ.</p>
+  <ul>
+    <li>Reachable at the <b>VPC CIDR base + 2</b> (10.0.0.2 for 10.0.0.0/16), and at <code>169.254.169.253</code> and <code>fd00:ec2::253</code>. Security groups and network ACLs cannot filter it.</li>
+    <li>If a <b>Resolver forwarding rule</b> matches the name, it forwards the query (a rule beats a private hosted zone of the same name). Otherwise it answers from <b>private hosted zones</b> associated with the VPC, from VPC-internal names (for example <code>ip-10-0-1-5.ec2.internal</code>), or from public DNS by recursion.</li>
+    <li>It serves only the VPC itself. <b>Forwarding queries from on-premises to a VPC +2 address is not supported</b>; that is what inbound endpoints are for.</li>
+    <li>A <b>1,024 packets per second</b> limit (not adjustable) applies to traffic to the link-local services, shared by DNS queries, instance metadata and NTP. Very chatty apps should cache DNS locally.</li>
+  </ul>
+
+  <h3>Private hosted zones (PHZs)</h3>
+  <ul>
+    <li>A PHZ (for example <code>aws.internal</code>) answers only in the VPCs <b>associated</b> with it. The VPC needs <code>enableDnsSupport</code> and <code>enableDnsHostnames</code> set to true.</li>
+    <li><b>Another account's VPC</b>: the zone owner runs <code>create-vpc-association-authorization</code>, the VPC owner runs <code>associate-vpc-with-hosted-zone</code>, then the authorization is deleted. This is <b>CLI, SDK or API only</b>, not the console, and one authorization per VPC.</li>
+    <li>Up to <b>300 VPCs per PHZ</b>. Beyond that, AWS recommends Route 53 Profiles.</li>
+  </ul>
+
+  <h3>Inbound and outbound endpoints</h3>
+  <div class="cmp">
+    <div><h4>Inbound endpoint: on-premises asks AWS</h4><ul>
+      <li>ENIs with fixed private IPs in one VPC (at least <b>2 in different AZs</b>).</li>
+      <li>On-premises DNS servers get a <b>conditional forwarder</b>: "aws.internal goes to 10.0.1.10 and 10.0.2.10".</li>
+      <li>The VPC Resolver answers using the zones <b>associated with the endpoint's VPC</b>. Associate every PHZ that on-premises must resolve with that VPC.</li>
+      <li>Needs DX or VPN between the data center and that VPC.</li>
+    </ul></div>
+    <div><h4>Outbound endpoint: AWS asks on-premises</h4><ul>
+      <li>ENIs in one VPC that send queries <b>out</b> to your DNS servers; their security group must allow outbound TCP and UDP 53.</li>
+      <li>A <b>forwarding rule</b> names a domain (<code>corp.local</code>), the target DNS IPs and the outbound endpoint. You <b>associate the rule with VPCs</b>.</li>
+      <li>Any VPC associated with the rule uses it, even if that VPC has no endpoint and no network path to the endpoint's VPC.</li>
+      <li>Needs DX, VPN or NAT between the endpoint's VPC and your DNS servers; on-premises firewalls must allow the endpoint IPs.</li>
+    </ul></div>
+  </div>
+
+  <div class="anim" id="a-d2s03-dns"></div>
+
+  <h3>Resolver rules: conditional forwarding</h3>
+  <div class="kv">
+    <b>Forward</b><span>Send queries for this domain and <b>all its subdomains</b> to the listed IPs through an outbound endpoint.</span>
+    <b>System</b><span>Override a forward rule for a subdomain: a forward rule for <code>corp.local</code> plus a system rule for <code>aws.corp.local</code> keeps the subdomain answered by the VPC Resolver (from a PHZ).</span>
+    <b>Recursive</b><span>The built-in "Internet Resolver" rule for everything else.</span>
+    <b>Matching</b><span>The <b>most specific</b> rule wins. For the same domain name, a <b>Resolver rule beats a private hosted zone</b>.</span>
+    <b>"." rule</b><span>Forwards everything to on-premises, except AWS-internal names that VPC Resolver keeps answering so services keep working.</span>
+  </div>
+  <p><b>Sharing rules with AWS RAM</b> (Day 1, RAM): the network account creates the outbound endpoint and the rules once and shares the rules with the organization. Each account associates the shared rules with its VPCs. Sharing a rule also <b>shares its outbound endpoint</b>, so <b>one outbound endpoint per Region</b> serves VPCs in every account.</p>
+
+  <h3>Route 53 Profiles</h3>
+  <p><span class="chip v">Apr 2024</span> A <b>Profile</b> bundles DNS configuration and applies it to many VPCs: <b>PHZ associations, Resolver rules (forward and system), DNS Firewall rule groups</b>, interface endpoint DNS and query logging configurations. You share it through RAM and associate it with VPCs; when you edit the Profile, every associated VPC gets the change. It replaces thousands of per-VPC associations and the 300-VPC PHZ ceiling problem.</p>
+  <ul>
+    <li><b>Precedence</b>: local VPC settings and the Profile are compared by the most specific domain name; if equally specific, the <b>local VPC setting wins</b>.</li>
+    <li><span class="chip chg">Changed Nov 2026</span> A VPC used to take <b>one</b> Profile. Since 9 Nov 2026 it can take <b>multiple Profiles</b> (the current doc says up to two), each with a priority from 100 to 9900 where <b>lower wins</b>, so the security team can own a DNS Firewall Profile and the network team a zones-and-rules Profile.</li>
+  </ul>
+
+  <h3>The centralized DNS pattern</h3>
+  <div class="arch"><svg viewBox="0 0 900 300" aria-hidden="true">
+    <rect x="10" y="30" width="190" height="230" rx="10" style="fill:none;stroke:var(--muted);stroke-dasharray:6 4"/><text x="20" y="50">Data center</text>
+    <rect x="30" y="120" width="150" height="56" rx="6" style="fill:var(--soft2);stroke:var(--line2)"/><text x="105" y="143" text-anchor="middle">Corporate DNS</text><text x="105" y="161" text-anchor="middle" class="m">hosts corp.local</text>
+    <rect x="230" y="20" width="330" height="250" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/><text x="242" y="40">Network account: DNS hub VPC</text>
+    <rect x="260" y="60" width="130" height="50" rx="6" style="fill:#8C4FFF"/><text x="325" y="82" class="w" text-anchor="middle">Inbound</text><text x="325" y="98" class="w" text-anchor="middle">endpoint</text>
+    <rect x="260" y="180" width="130" height="50" rx="6" style="fill:#8C4FFF"/><text x="325" y="202" class="w" text-anchor="middle">Outbound</text><text x="325" y="218" class="w" text-anchor="middle">endpoint</text>
+    <rect x="410" y="60" width="130" height="50" rx="6" style="fill:var(--card);stroke:#8C4FFF;stroke-width:2"/><text x="475" y="82" text-anchor="middle">PHZs associated</text><text x="475" y="98" text-anchor="middle" class="m">aws.internal, ...</text>
+    <rect x="410" y="180" width="130" height="50" rx="6" style="fill:var(--card);stroke:#E7157B;stroke-width:2"/><text x="475" y="202" text-anchor="middle">Rule corp.local</text><text x="475" y="218" text-anchor="middle" class="m">shared via RAM</text>
+    <line class="ln" x1="180" y1="140" x2="258" y2="88" marker-end="url(#va)"/><text x="210" y="100" class="m" text-anchor="middle">1</text>
+    <line class="ln" x1="258" y1="205" x2="182" y2="160" marker-end="url(#va)"/><text x="210" y="200" class="m" text-anchor="middle">2</text>
+    <rect x="610" y="20" width="280" height="250" rx="10" style="fill:none;stroke:#CD2264;stroke-width:1.5;stroke-dasharray:5 3"/><text x="622" y="40">Workload accounts: spoke VPCs</text>
+    <rect x="630" y="60" width="110" height="40" rx="6" style="fill:var(--card);stroke:#8C4FFF;stroke-width:2"/><text x="685" y="85" text-anchor="middle">Spoke VPC 1</text>
+    <rect x="760" y="60" width="110" height="40" rx="6" style="fill:var(--card);stroke:#8C4FFF;stroke-width:2"/><text x="815" y="85" text-anchor="middle">Spoke VPC 2</text>
+    <rect x="630" y="140" width="240" height="50" rx="6" style="fill:#E7157B"/><text x="750" y="162" class="w" text-anchor="middle">Route 53 Profile</text><text x="750" y="178" class="w" text-anchor="middle" style="font-size:11px">PHZs + rules + DNS Firewall, shared via RAM</text>
+    <line class="ln" x1="685" y1="100" x2="685" y2="138"/><line class="ln" x1="815" y1="100" x2="815" y2="138"/>
+    <text x="750" y="222" text-anchor="middle" class="m">Spokes keep AmazonProvidedDNS (+2).</text>
+    <text x="750" y="240" text-anchor="middle" class="m">No endpoints in spokes.</text>
+    <line class="ln" x1="630" y1="165" x2="542" y2="205" marker-end="url(#va)"/><text x="590" y="172" class="m" text-anchor="middle">3</text>
+  </svg><div class="cap2">(1) On-premises forwards aws.internal to the hub inbound endpoint; the hub VPC is associated with every PHZ. (2) The hub outbound endpoint forwards corp.local to corporate DNS. (3) Spoke VPCs get the zones and rules through a shared Profile (or shared rules plus PHZ associations) and resolve through their own +2.</div></div>
+  <p>One pair of endpoints per Region, in the network account, is the usual answer. Avoid the older pattern of DNS servers on EC2 in every VPC: you manage the servers, and spokes must point their DHCP options at them.</p>
+
+  <h3>Split-horizon DNS</h3>
+  <ul>
+    <li>Create a <b>public</b> and a <b>private</b> hosted zone with the <b>same name</b> (<code>example.com</code>). The internet gets public answers; associated VPCs get private ones (for example the internal IP of <code>api.example.com</code>).</li>
+    <li>The trap: once a PHZ matches, the VPC Resolver does <b>not fall back</b> to public DNS. A name that exists only in the public zone returns <b>NXDOMAIN</b> inside the VPC. Copy every needed record into the PHZ.</li>
+    <li><span class="chip v">Nov 2026</span> <b>Public DNS fallback</b> (on the Advanced hosted zone tier) retries missing names against public DNS instead of NXDOMAIN. Exam-era answers still assume no fallback.</li>
+    <li>On-premises clients see whichever view their DNS servers forward to: forward <code>example.com</code> to the inbound endpoint and they get the private view.</li>
+  </ul>
+
+  <h3>Firewall, logging and limits</h3>
+  <p><b>Route 53 Resolver DNS Firewall</b> (Day 1, Inspection architectures) filters lookups leaving VPCs with allow and block domain lists, managed threat lists and DNS Firewall Advanced (tunneling and DGA detection); put its rule groups in a Profile. <b>Resolver query logging</b> records queries from VPCs, queries arriving through inbound endpoints, queries sent out through outbound endpoints and DNS Firewall actions, to CloudWatch Logs, S3 or Firehose; only uncached queries are logged.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Limit</th><th>Value</th></tr>
+    <tr><td>IP addresses (ENIs) per endpoint</td><td>At least 2 in different AZs; up to 6 (adjustable)</td></tr>
+    <tr><td>Queries per endpoint IP</td><td>Up to 10,000 UDP QPS; as low as about 1,500 for inbound with connection tracking or behind an NLB. Add IPs when any ENI passes 50%.</td></tr>
+    <tr><td>Endpoints per Region per account</td><td>4 (adjustable)</td></tr>
+    <tr><td>Rules / rule-VPC associations per Region</td><td>1,000 / 2,000 (adjustable)</td></tr>
+    <tr><td>VPCs per private hosted zone</td><td>300 (use Profiles beyond)</td></tr>
+  </table></div>
+
+  <div data-opt="Deep dive: delegation, DoH, Global Resolver and outbound query volume">
+    <p><b>Delegation</b>: besides forward and system rules, VPC Resolver now supports <b>delegation rules</b> and <b>delegation inbound endpoints</b>, so a subdomain can be delegated with NS records between on-premises DNS and a PHZ instead of forwarded.</p>
+    <p><b>Encrypted DNS</b>: endpoints speak Do53 (plain port 53) by default and can use <b>DNS over HTTPS</b> (DoH); inbound endpoints also offer DoH-FIPS. AWS notes that VPC traffic does not need DNS encryption, but DoH helps when the path to your DNS servers needs it.</p>
+    <p><b>Outbound volume</b>: for availability VPC Resolver sends <b>redundant</b> outbound queries, so the QPS on outbound ENIs is higher than the queries clients sent. Watch the per-IP CloudWatch metrics.</p>
+    <p><b>Route 53 Global Resolver</b> <span class="chip v">Mar 2026</span>: an internet-reachable anycast resolver for on-premises, branch and remote clients with split public and private resolution and DNS filtering. It is new and not yet an exam-era answer; inbound endpoints remain the standard way for on-premises to resolve PHZs.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Put both endpoints in a DNS hub VPC in the network account, 2 or more IPs each in different AZs. Associate every PHZ with the hub VPC (for on-premises lookups). Deliver zones, forwarding rules and DNS Firewall to spokes through a Profile shared with the organization. On-premises: conditional forwarders for your AWS zones pointing at all inbound IPs, and firewall rules that allow port 53 from the outbound IPs.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"On-premises DNS can forward to 10.0.0.2." Not supported; use an inbound endpoint.</li>
+    <li>"The inbound endpoint resolves every PHZ in the account." Only zones associated with the endpoint's VPC (directly or through a Profile).</li>
+    <li>"Every VPC needs its own outbound endpoint." One endpoint per Region serves every VPC the rule is associated with, across accounts.</li>
+    <li>"A PHZ and a forwarding rule for the same domain merge." The rule wins and the PHZ is ignored for that name.</li>
+    <li>"Split-horizon falls back to the public zone for missing names." It returns NXDOMAIN (unless the Nov 2026 public DNS fallback is turned on).</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "on-premises servers must resolve private hosted zone records" means <b>inbound endpoint</b>; "EC2 instances must resolve names on the corporate DNS servers" means <b>outbound endpoint and forwarding rule</b>; "many accounts", "centrally manage", "least operational overhead" means <b>share rules with RAM</b> or a <b>Route 53 Profile</b>; "same domain, internal and external answers" means <b>split-horizon</b>.</li>
+    <li><b>Usual distractors:</b> forwarding to VPC +2, custom DNS servers on EC2 in every VPC, an outbound endpoint in every spoke, associating the PHZ only with spoke VPCs (inbound queries then fail), changing DHCP options to on-premises DNS (breaks PHZ resolution).</li>
+    <li><b>Deciding detail:</b> the direction of the query. Who asks, and who knows the answer.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Shared rules or a Profile?</dt><dd>Shared rules plus PHZ authorizations work and are cheaper for a few VPCs. A Profile is one object to share and associate, carries PHZs, rules and DNS Firewall together, and avoids the 300-VPC limit per PHZ; it is billed per Profile-VPC association.</dd>
+    <dt>Do spoke VPCs need a network path to the hub VPC for outbound forwarding?</dt><dd>No. The rule carries the outbound endpoint, and the VPC Resolver forwards through it. Only the hub VPC needs a path to the on-premises DNS servers.</dd>
+    <dt>How do I handle an AWS subdomain inside a forwarded corporate domain?</dt><dd>Forward <code>corp.local</code> to on-premises, create a PHZ <code>aws.corp.local</code>, and add a system rule for <code>aws.corp.local</code> so VPC Resolver answers it locally.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how a query for db.corp.local from an EC2 instance in a spoke account reaches the corporate DNS server, and what has to be set up for it.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The instance asks the VPC Resolver at its VPC +2 address, as always. The spoke VPC is associated with a forwarding rule for corp.local, which the network account created and shared with the organization through RAM, or which arrives in a Route 53 Profile. The rule names the corporate DNS server IPs and an outbound endpoint in the network account's DNS hub VPC. VPC Resolver sends the query out through the outbound endpoint ENIs, so the source IP is one of those endpoint IPs, across Direct Connect or VPN to the corporate DNS server. That server answers, the answer comes back the same way and VPC Resolver caches it for the TTL. To make it work: the outbound endpoint security group allows port 53 out, on-premises firewalls allow port 53 from the endpoint IPs, the hub VPC has a route to the data center, and no PHZ or system rule for corp.local overrides the forward rule.</div></div>
+  <div class="quiz" data-q="d2s03"></div>
+</section>

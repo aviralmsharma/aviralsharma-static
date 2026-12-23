@@ -1,0 +1,107 @@
+<!-- ================= D3S02 CONTAINER PLATFORMS AND SCALING ================= -->
+<section class="sec" id="d3s02" data-title="Container platforms and scaling" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Container platforms and scaling: ECS, EKS, Application Auto Scaling and Lambda concurrency</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> container scaling always has <b>two layers</b>, the <b>workload</b> (tasks or pods, scaled by ECS service auto scaling or the Kubernetes HPA) and the <b>capacity</b> under it (instances or nodes, scaled by capacity providers, Cluster Autoscaler, Karpenter or EKS Auto Mode, or removed entirely by Fargate), while Lambda scales by <b>concurrency</b> that you can <b>reserve</b> (cap and guarantee) or <b>provision</b> (keep warm).</p>
+
+  <h3>Why it matters</h3>
+  <p>Skill 1.1.9 asks you to design auto scaling for containers and serverless. The classic exam trap is a stem where the workload layer scaled correctly but nothing scaled the capacity: pods stay <b>Pending</b>, ECS tasks wait unplaced, and the "fix" options mix up pod and node scalers. Know which component scales which layer, and on which signal.</p>
+
+  <h3>Amazon ECS in five words</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="10" width="130" height="76" rx="8" style="fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 3"/><rect x="22" y="28" width="30" height="40" rx="4" style="fill:#ED7100"/><rect x="60" y="28" width="30" height="40" rx="4" style="fill:#ED7100"/><rect x="98" y="28" width="30" height="40" rx="4" style="fill:#ED7100"/><text x="75" y="82" class="m" text-anchor="middle">cluster</text></svg></div><div><h4>Cluster and task definition</h4><p>A <b>cluster</b> is the logical home for tasks and capacity. A <b>task definition</b> is the versioned blueprint: images, CPU and memory, ports, IAM task role, logging.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="14" y="30" width="34" height="34" rx="4" style="fill:#ED7100"/><rect x="58" y="30" width="34" height="34" rx="4" style="fill:#ED7100"/><rect x="102" y="30" width="34" height="34" rx="4" style="fill:var(--line2)"/><text x="119" y="51" text-anchor="middle" class="m">+1</text><text x="75" y="84" class="m" text-anchor="middle">desired count 3</text></svg></div><div><h4>Task and service</h4><p>A <b>task</b> is one running copy. A <b>service</b> keeps a <b>desired count</b> of tasks running, replaces failed ones, registers them with a load balancer and is what auto scaling changes.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="16" width="40" height="24" rx="4" style="fill:#ED7100"/><text x="30" y="32" class="w" text-anchor="middle" style="font-size:9px">FARGATE</text><rect x="56" y="16" width="40" height="24" rx="4" style="fill:#ED7100;opacity:.7"/><text x="76" y="32" class="w" text-anchor="middle" style="font-size:9px">SPOT</text><rect x="102" y="16" width="40" height="24" rx="4" style="fill:var(--muted)"/><text x="122" y="32" class="w" text-anchor="middle" style="font-size:9px">EC2 / MI</text><text x="75" y="64" class="m" text-anchor="middle">base 2, weights 1 : 3</text><text x="75" y="80" class="m" text-anchor="middle">strategy</text></svg></div><div><h4>Capacity provider</h4><p>Where tasks run: <b>FARGATE</b>, <b>FARGATE_SPOT</b>, an <b>Auto Scaling group</b> provider, or <b>ECS Managed Instances</b>. A <b>strategy</b> spreads a service over providers by <b>base</b> and <b>weight</b>.</p></div></div>
+  </div>
+  <ul>
+    <li><b>Strategy maths</b>: the <b>base</b> is placed first on its provider (only one provider may have a base), then remaining tasks follow the <b>weights</b>. Base 2 on FARGATE with weights FARGATE 1 : FARGATE_SPOT 3 and 10 tasks gives 2 + 2 = 4 on Fargate and 6 on Spot. Up to 20 providers per strategy, but a strategy holds <b>either Fargate or Auto Scaling group providers, not both</b>.</li>
+    <li><b>Fargate Spot</b>: up to 70% off, a <b>two-minute warning</b> as an EventBridge task state change event plus SIGTERM, <code>stopTimeout</code> up to 120 s. ECS does <b>not</b> fall back to On-Demand Fargate when Spot capacity is short; the base on FARGATE is your guaranteed floor.</li>
+    <li><b>Auto Scaling group provider with managed scaling</b>: ECS publishes <code>CapacityProviderReservation</code> (instances needed / instances running x 100) and target-tracks it to your <code>targetCapacity</code>. At the default 100% there is no spare room, so new tasks wait (the docs show them as PENDING) until instances register; below 100% keeps headroom.</li>
+    <li><b>ECS Managed Instances</b> <span class="chip v">Sep 2025</span>: AWS provisions, patches and scales the EC2 instances while you choose the types (GPU, network-optimized). Spot support arrived in Dec 2025.</li>
+  </ul>
+
+  <h3>Amazon EKS: a managed control plane and four ways to run nodes</h3>
+  <p>EKS runs the <b>Kubernetes control plane</b> (API server, etcd, scheduler) for you across multiple AZs, for $0.10 per cluster-hour in standard support. The <b>data plane</b>, where pods run, is your choice:</p>
+  <div class="tw"><table class="t">
+    <tr><th>Data plane</th><th>What AWS does</th><th>What you still do</th><th>Watch out</th></tr>
+    <tr><td><b>Self-managed nodes</b></td><td>Nothing beyond EC2</td><td>AMIs, joining, upgrades, draining, scaling</td><td>Most work; only for special AMIs or bootstrap needs</td></tr>
+    <tr><td><b>Managed node groups</b></td><td>Creates an <b>Auto Scaling group</b> per node group in your account, drains nodes on updates, tags it for Cluster Autoscaler; no extra charge</td><td>Pick instance types per group, roll out patched AMIs, run a node autoscaler</td><td>One group is On-Demand <b>or</b> Spot; for Spot use several similar-sized types</td></tr>
+    <tr><td><b>Fargate profiles</b></td><td>Runs each matching pod in its <b>own VM-isolated</b> environment; patches it</td><td>Write profile selectors (namespace, labels)</td><td>Pods that match no profile stay <b>Pending</b>. No DaemonSets, GPUs, EBS volumes, public subnets or Fargate Spot on EKS</td></tr>
+    <tr><td><b>EKS Auto Mode</b> <span class="chip v">Dec 2024</span></td><td>Runs node autoscaling (built on Karpenter), pod networking, load balancing, DNS, block storage and GPU support; patches nodes</td><td>Define <b>NodePools</b> (allowed types, Spot or On-Demand, architectures)</td><td>Immutable AMIs, <b>21-day</b> maximum node lifetime; a per-instance management fee on top of EC2</td></tr>
+  </table></div>
+
+  <h3>Two layers of scaling</h3>
+  <div class="arch"><svg viewBox="0 0 900 250" role="img" aria-label="Workload layer and capacity layer scalers for ECS and EKS">
+    <rect x="10" y="20" width="880" height="96" rx="8" style="fill:var(--tint-p);stroke:var(--line2)"/>
+    <text x="24" y="42" style="font-weight:700">1 Workload layer: how many copies?</text>
+    <rect x="40" y="56" width="380" height="46" rx="6" style="fill:#ED7100"/><text x="230" y="76" class="w" text-anchor="middle">ECS service auto scaling</text><text x="230" y="92" class="w" text-anchor="middle" style="font-size:11px">Application Auto Scaling changes desired count</text>
+    <rect x="480" y="56" width="380" height="46" rx="6" style="fill:#ED7100"/><text x="670" y="76" class="w" text-anchor="middle">Kubernetes HPA (KEDA for event signals)</text><text x="670" y="92" class="w" text-anchor="middle" style="font-size:11px">changes Deployment replicas from metrics</text>
+    <path class="ln" d="M230,104 L230,140" marker-end="url(#va)"/><path class="ln" d="M670,104 L670,140" marker-end="url(#va)"/>
+    <text x="240" y="128" class="m">new tasks need room</text><text x="680" y="128" class="m">new pods need a node</text>
+    <rect x="10" y="144" width="880" height="96" rx="8" style="fill:var(--tint-y);stroke:var(--line2)"/>
+    <text x="24" y="166" style="font-weight:700">2 Capacity layer: is there room to run them?</text>
+    <rect x="40" y="180" width="180" height="46" rx="6" style="fill:#ED7100"/><text x="130" y="200" class="w" text-anchor="middle">Fargate</text><text x="130" y="216" class="w" text-anchor="middle" style="font-size:11px">no layer to scale</text>
+    <rect x="240" y="180" width="180" height="46" rx="6" style="fill:#ED7100"/><text x="330" y="200" class="w" text-anchor="middle">Capacity provider</text><text x="330" y="216" class="w" text-anchor="middle" style="font-size:11px">managed scaling, ECS MI</text>
+    <rect x="480" y="180" width="120" height="46" rx="6" style="fill:#ED7100"/><text x="540" y="200" class="w" text-anchor="middle">Cluster</text><text x="540" y="216" class="w" text-anchor="middle" style="font-size:11px">Autoscaler (ASG)</text>
+    <rect x="610" y="180" width="120" height="46" rx="6" style="fill:#ED7100"/><text x="670" y="200" class="w" text-anchor="middle">Karpenter</text><text x="670" y="216" class="w" text-anchor="middle" style="font-size:11px">right-sized nodes</text>
+    <rect x="740" y="180" width="120" height="46" rx="6" style="fill:#ED7100"/><text x="800" y="200" class="w" text-anchor="middle">Auto Mode</text><text x="800" y="216" class="w" text-anchor="middle" style="font-size:11px">AWS runs it</text>
+  </svg><div class="cap2">The workload scaler never adds servers. If the capacity layer is missing or too slow, new copies wait: Pending pods in EKS, unplaced tasks in ECS on EC2.</div></div>
+  <ul>
+    <li><b>HPA</b> (Horizontal Pod Autoscaler) is built into Kubernetes and needs a metrics source such as the <b>Kubernetes Metrics Server</b>. It raises or lowers replicas so that average CPU, memory or a custom metric moves back toward the target.</li>
+    <li><b>KEDA</b> (a CNCF project) scales pods on <b>event signals</b> such as SQS queue depth by creating a standard HPA for you.</li>
+    <li><b>Cluster Autoscaler</b> resizes the <b>Auto Scaling groups</b> behind node groups when pods cannot be scheduled. Each group has a fixed shape, so you need a group per instance shape and the right group must exist.</li>
+    <li><b>Karpenter</b> is open source and customer-managed (no AWS SLA). It watches unschedulable pods and launches <b>right-sized instances in under a minute</b> from a NodePool's allowed types, rather than resizing a fixed group. EKS Auto Mode is the same idea with AWS running it.</li>
+  </ul>
+  <div class="anim" id="a-d3s02-spike"></div>
+
+  <h3>Application Auto Scaling: one engine, many targets</h3>
+  <p>ECS services do not use EC2 Auto Scaling. They use <b>Application Auto Scaling</b>, the same service that scales other non-EC2 resources by changing one "scalable dimension".</p>
+  <ul>
+    <li><b>Policy types</b>: <b>target tracking</b> (keep a metric near a value, the default choice), <b>step</b> (alarm thresholds with sized steps), <b>scheduled</b> (set min and max at a time) and <b>predictive</b> (forecast from history and scale ahead). Predictive is supported <b>only for ECS services</b> <span class="chip v">Nov 2024</span>; EC2 Auto Scaling has its own predictive scaling.</li>
+    <li><b>Supported targets</b> include ECS services, DynamoDB tables and GSIs, Aurora replicas, Lambda <b>provisioned concurrency</b>, ElastiCache, EMR, Keyspaces, MSK broker storage, Neptune, SageMaker AI endpoints, Spot Fleet, WorkSpaces Applications fleets and pools, Comprehend endpoints and custom resources.</li>
+    <li>ECS gained high-resolution metrics for faster scaling in Jun 2026.</li>
+  </ul>
+
+  <h3>Lambda concurrency: the serverless scaling dial</h3>
+  <p><b>Concurrency</b> is the number of requests a function is handling at once: roughly requests per second x average duration. 200 requests per second at 0.5 s needs about 100.</p>
+  <ul>
+    <li><b>Account default</b>: 1,000 concurrent executions per Region, shared by all functions (a quota you can raise). Each function can add <b>1,000 execution environments every 10 seconds</b>.</li>
+    <li><b>Reserved concurrency</b> sets both a <b>guarantee and a cap</b>, at no charge. You can reserve at most the unreserved account concurrency <b>minus 100</b>, which stays for all other functions. Reserved 0 throttles a function on purpose. Use it to protect a critical function and to stop a function from overwhelming a database.</li>
+    <li><b>Provisioned concurrency</b> keeps environments <b>initialized</b> before requests arrive, for an extra charge, which removes cold starts for that many requests. Scale it with Application Auto Scaling (target tracking or scheduled).</li>
+    <li>Event source mappings (SQS, Kinesis) add their own polling and scaling rules: Day 3, Messaging semantics.</li>
+  </ul>
+
+  <h3>ECS or EKS?</h3>
+  <div class="cmp">
+    <div><h4>Choose Amazon ECS when</h4><ul><li>The team wants the <b>fewest moving parts</b>: AWS-native API, no control plane fee, no add-ons to upgrade.</li><li>Deep AWS integration matters more than portability (IAM task roles, ALB, Service Connect, native blue/green).</li><li>Fargate and Fargate Spot fit most services.</li></ul></div>
+    <div><h4>Choose Amazon EKS when</h4><ul><li>The stem says <b>Kubernetes</b>: existing manifests, Helm charts, operators, CRDs or Kubernetes skills.</li><li>The same platform must run <b>elsewhere</b> (on premises with EKS Hybrid Nodes, other clouds).</li><li>You want Karpenter-style flexible node scaling; Auto Mode keeps the node work low.</li></ul></div>
+  </div>
+
+  <div data-opt="Deep dive: Cluster Autoscaler versus Karpenter mechanics">
+    <p><b>Cluster Autoscaler</b> simulates scheduling against the <b>node groups it knows</b>. When a pod is unschedulable it picks a group whose node template would fit it and raises that group's desired capacity; the ASG then launches the configured type. That design explains its limits: it assumes nodes in a group are alike (hence AWS's advice to use instance types with the same vCPU and memory in one group), it cannot invent a new shape, and stateful pods with EBS volumes need one node group per AZ with balancing turned on.</p>
+    <p><b>Karpenter</b> looks at the pending pods themselves: their CPU, memory, architecture, zone, GPU and capacity-type requirements. It chooses an instance type from everything the NodePool allows and launches it directly. Because it is not tied to a group shape it bin-packs better, mixes Spot and On-Demand, and removes or replaces underused nodes (consolidation) within your disruption limits.</p>
+    <p>The trade-off is ownership. Karpenter is software you install, upgrade and keep available; AWS supports it but gives no SLA. EKS Auto Mode moves that component, and node patching, to AWS for a per-instance fee.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Design both layers together. Set the workload scaler on the signal users feel (requests per target, queue depth, latency), and give the capacity layer headroom or speed: a FARGATE base, a <code>targetCapacity</code> below 100%, or Karpenter or Auto Mode instead of fixed node groups. For a known daily peak add predictive (ECS) or scheduled scaling so capacity is there before the traffic.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"HPA adds nodes when pods do not fit." HPA only changes the replica count. A node scaler (Cluster Autoscaler, Karpenter, Auto Mode) or Fargate must provide room.</li>
+    <li>"Reserved concurrency keeps functions warm." It only guarantees and caps concurrency. Provisioned concurrency pre-initializes environments.</li>
+    <li>"Fargate Spot falls back to regular Fargate." It does not; tasks wait for Spot capacity. Keep a base on FARGATE for the minimum you must run.</li>
+    <li>"Predictive scaling works for any Application Auto Scaling target." It is supported only for ECS services; EC2 Auto Scaling groups have their own predictive policy.</li>
+    <li>"EKS on Fargate supports Fargate Spot and DaemonSets." Neither is supported; agents run as sidecars.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "pods Pending", "Insufficient cpu" point to the <b>capacity layer</b> (Karpenter, Cluster Autoscaler, Auto Mode); "queue depth", "events" to <b>KEDA</b> or target tracking on a custom metric; "recurring daily pattern" for ECS to <b>predictive</b>; "known event at 09:00" to <b>scheduled</b>; "cold starts" to <b>provisioned concurrency</b>; "protect the database from Lambda" to <b>reserved concurrency</b>.</li>
+    <li><b>Usual distractors:</b> EC2 Auto Scaling policies on a Fargate service, HPA to fix node shortage, reserved concurrency to fix cold starts, Fargate Spot on EKS, predictive scaling on DynamoDB or Lambda.</li>
+    <li><b>Deciding detail:</b> which layer is short (copies or room), and whether the requirement is react, forecast or schedule.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Should one ECS service mix Fargate and EC2 capacity?</dt><dd>Not in one strategy: a strategy holds either Fargate providers or Auto Scaling group providers. A cluster can contain both, so split work into services by capacity type, or use FARGATE plus FARGATE_SPOT in one strategy.</dd>
+    <dt>Why do new ECS tasks wait even though cluster auto scaling is on?</dt><dd>With <code>targetCapacity</code> at 100% there is no spare room, so ECS first raises the ASG desired capacity, waits for instances to boot and register, then places the tasks. Lower the target (for example 80-90%) to keep warm headroom at extra cost.</dd>
+    <dt>Karpenter or EKS Auto Mode?</dt><dd>Auto Mode when you want AWS to own the autoscaler, core add-ons and node patching. Self-managed Karpenter when you need settings or versions Auto Mode does not expose and you accept running it yourself.</dd>
+    <dt>How do I keep a Lambda function from exhausting database connections?</dt><dd>Set reserved concurrency to the number of connections the database can take for that function (or MaximumConcurrency on an SQS event source), and put RDS Proxy in front for connection pooling.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds what happens, layer by layer, when traffic to an EKS service triples, and what changes if the pods run on Fargate.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>CPU per pod rises above the HPA target, which reads it from the Metrics Server. HPA raises the Deployment's replica count roughly in proportion. The scheduler places the new pods wherever nodes have room; the rest stay Pending because HPA never adds nodes. A node scaler reacts to the Pending pods: Cluster Autoscaler raises the desired size of a matching node group's Auto Scaling group, while Karpenter, or EKS Auto Mode which is built on it, picks a right-sized instance type from the NodePool and launches it within about a minute. When the node is Ready the pods are scheduled and CPU per pod falls back to target. Later, when traffic drops, HPA removes replicas and Karpenter or Auto Mode consolidates and deletes underused nodes. On Fargate there is no node layer: each new pod that matches a Fargate profile gets its own right-sized, isolated compute, so only the pod scaler matters, but GPUs, DaemonSets and Fargate Spot are not available.</div></div>
+  <div class="quiz" data-q="d3s02"></div>
+</section>

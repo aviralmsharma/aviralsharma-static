@@ -1,0 +1,115 @@
+<!-- ================= D5S16 ALERTING, USER EXPERIENCE AND SLOS ================= -->
+<section class="sec" id="d5s16" data-title="Alerting, user experience and SLOs" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Alerting, user experience and SLOs: alarms that matter, canaries and real users, error budgets and burn rates</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> alert on <b>what users feel</b>: measure it from outside with <b>Synthetics canaries</b> and from real sessions with <b>CloudWatch RUM</b>, express it as an <b>SLO</b> with an <b>error budget</b>, page on the <b>burn rate</b> of that budget through a <b>composite alarm</b>, and route alarms to <b>SNS</b>, chat, <b>OpsCenter</b> and automation.</p>
+
+  <h3>Why it matters</h3>
+  <p>Teams with hundreds of CPU and memory alarms still learn about outages from customers, because no alarm watches the user's view, and the on-call engineer has learned to ignore the noise. Skills 5.3.4, 5.3.6 and 5.3.7 ask you to pick the right alarm type, cut noise, test user journeys and define <b>measurable</b> objectives with alerts on them.</p>
+
+  <h3>Anatomy of a CloudWatch alarm</h3>
+  <p>An alarm watches <b>one metric or one metric math expression</b>. Every <b>period</b> it gets a data point; it changes state when <b>M of the last N</b> data points breach ("datapoints to alarm" out of "evaluation periods"). States: <b>OK</b>, <b>ALARM</b>, <b>INSUFFICIENT_DATA</b>. Actions run on a <b>state change</b>, not while the state stays the same (Auto Scaling actions are the exception: they repeat every minute in the new state).</p>
+  <div class="tw"><table class="t">
+    <tr><th>Alarm kind</th><th>How it decides</th><th>Use it for</th></tr>
+    <tr><td><b>Static threshold</b></td><td>Value above or below a fixed number</td><td>Hard limits: disk 90%, queue age 10 minutes, any 5xx on a payment API</td></tr>
+    <tr><td><b>Anomaly detection</b></td><td>Value outside a <b>band</b> the model learns from the metric's history (width set in standard deviations); follows daily and weekly patterns</td><td>Metrics with a rhythm where no single threshold fits day and night (orders per minute, latency)</td></tr>
+    <tr><td><b>Metric math</b></td><td>Alarm on an expression, for example <code>100 * errors / requests</code></td><td>Rates and ratios instead of raw counts, so the alarm does not fire just because traffic grew</td></tr>
+    <tr><td><b>Composite</b></td><td>A rule over <b>other alarms' states</b> with AND, OR, NOT</td><td>Cutting noise: page only when "5xx high AND latency high", or one page for many symptoms</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Missing data</b> has four treatments: <code>missing</code> (the default: if all points are missing, go to INSUFFICIENT_DATA), <code>notBreaching</code>, <code>breaching</code> and <code>ignore</code> (keep the current state). An error-count metric that only reports when errors happen needs <b>notBreaching</b>; a heartbeat metric whose silence means "dead" needs <b>breaching</b>. Alarms on <code>AWS/DynamoDB</code> metrics default to ignore.</li>
+    <li><b>Composite action suppression</b>: name a <b>suppressor alarm</b> (for example "deployment in progress" or "upstream dependency down"). While it is in ALARM the composite takes no actions; <code>WaitPeriod</code> and <code>ExtensionPeriod</code> (AWS suggests 60 s each) absorb timing gaps. <b>Alarm mute rules</b> mute actions on a cron or one-time schedule, for example a weekly maintenance window, while evaluation continues.</li>
+  </ul>
+
+  <h3>Where alarms go</h3>
+  <div class="arch"><svg viewBox="0 0 900 250" role="img" aria-label="Alarm routing: metric alarms feed a composite alarm, which notifies SNS, OpsCenter and EventBridge">
+    <rect x="20" y="30" width="150" height="40" rx="6" style="fill:#E7157B"/><text x="95" y="55" class="w" text-anchor="middle">5xx rate alarm</text>
+    <rect x="20" y="90" width="150" height="40" rx="6" style="fill:#E7157B"/><text x="95" y="115" class="w" text-anchor="middle">p99 latency alarm</text>
+    <rect x="20" y="150" width="150" height="40" rx="6" style="fill:#E7157B"/><text x="95" y="175" class="w" text-anchor="middle">SLO burn rate alarms</text>
+    <rect x="250" y="80" width="170" height="60" rx="8" style="fill:#E7157B"/><text x="335" y="106" class="w" text-anchor="middle">Composite alarm</text><text x="335" y="124" class="w" text-anchor="middle" style="font-size:11px">rule + suppressor</text>
+    <path class="ln" d="M170,50 L250,100" marker-end="url(#va)"/><path class="ln" d="M170,110 L250,110" marker-end="url(#va)"/><path class="ln" d="M170,170 L250,122" marker-end="url(#va)"/>
+    <rect x="510" y="20" width="160" height="44" rx="6" style="fill:#E7157B"/><text x="590" y="47" class="w" text-anchor="middle">SNS topic</text>
+    <rect x="510" y="88" width="160" height="44" rx="6" style="fill:#E7157B"/><text x="590" y="108" class="w" text-anchor="middle">OpsCenter OpsItem</text><text x="590" y="123" class="w" text-anchor="middle" style="font-size:10px">or investigation</text>
+    <rect x="510" y="156" width="160" height="44" rx="6" style="fill:#E7157B"/><text x="590" y="176" class="w" text-anchor="middle">EventBridge</text><text x="590" y="191" class="w" text-anchor="middle" style="font-size:10px">alarm state change</text>
+    <path class="ln" d="M420,100 L510,44" marker-end="url(#va)"/><path class="ln" d="M420,110 L510,110" marker-end="url(#va)"/><path class="ln" d="M420,120 L510,176" marker-end="url(#va)"/>
+    <rect x="730" y="10" width="150" height="30" rx="6" style="fill:var(--soft2);stroke:var(--line2)"/><text x="805" y="30" text-anchor="middle" style="font-size:12px">Q Developer in chat</text>
+    <rect x="730" y="46" width="150" height="30" rx="6" style="fill:var(--soft2);stroke:var(--line2)"/><text x="805" y="66" text-anchor="middle" style="font-size:12px">email, pager tool</text>
+    <rect x="730" y="164" width="150" height="30" rx="6" style="fill:var(--soft2);stroke:var(--line2)"/><text x="805" y="184" text-anchor="middle" style="font-size:12px">SSM Automation</text>
+    <path class="ln" d="M670,36 L730,25" marker-end="url(#va)"/><path class="ln" d="M670,50 L730,61" marker-end="url(#va)"/><path class="ln" d="M670,178 L730,179" marker-end="url(#va)"/>
+    <text x="20" y="232" class="m">Metric alarms can also run EC2 actions (stop, terminate, reboot, recover) and EC2 Auto Scaling policies; composite alarms cannot.</text>
+  </svg><div class="cap2">Symptom alarms feed one composite alarm that pages; the same state change can open an OpsItem and start automation through EventBridge (Day 5, Operational automation).</div></div>
+  <ul>
+    <li><b>Amazon Q Developer in chat applications (formerly AWS Chatbot)</b> <span class="chip v">Feb 2025</span> subscribes to SNS topics and posts alarms to Slack or Microsoft Teams channels, where responders can act on them.</li>
+    <li><b>OpsCenter</b> (Systems Manager) holds <b>OpsItems</b>: one work item per issue with related resources, alarms and runbooks to run. <b>CloudWatch investigations</b> <span class="chip v">Jun 2025</span> can start from an alarm and suggest a root cause.</li>
+    <li><span class="chip leg">Legacy</span> <b>Systems Manager Incident Manager</b> closed to new customers on 7 Nov 2025. For new designs use OpsCenter plus a partner tool (PagerDuty, ServiceNow, Jira Service Management).</li>
+  </ul>
+
+  <h3>User experience: canaries and real users</h3>
+  <div class="cmp">
+    <div><h4>CloudWatch Synthetics (canaries)</h4><ul>
+      <li><b>Scripts on a schedule</b> that call your endpoints like a user: load a page, click through checkout, call an API.</li>
+      <li>Runtimes: Node.js with <b>Puppeteer</b> or <b>Playwright</b> <span class="chip v">Nov 2024</span>, Python with Selenium, and Java.</li>
+      <li><b>Blueprints</b> such as heartbeat, API canary and broken link checker get you started without writing a script.</li>
+      <li>Finds failures <b>when no user is active</b> (at night, before launch, in a new Region), and can run inside a VPC for internal endpoints.</li>
+    </ul></div>
+    <div><h4>CloudWatch RUM (real user monitoring)</h4><ul>
+      <li>A client in the <b>real user's</b> browser or app reports what that user experienced.</li>
+      <li><b>Web</b>: page load times, client-side errors, user behavior, with breakdowns by browser, device and location.</li>
+      <li><b>Mobile</b> <span class="chip v">Nov 2025</span>: iOS and Android through the ADOT SDKs: screen load, app launch, crashes, Android ANR and iOS app hangs.</li>
+      <li>You choose the <b>percentage of sessions</b> sampled. Data is kept 30 days unless you also send it to CloudWatch Logs.</li>
+    </ul></div>
+  </div>
+  <p>They answer different questions: a canary tells you <b>whether</b> a known journey works right now from a fixed place; RUM tells you <b>how</b> real users on real networks experience it, including pages no canary visits.</p>
+  <div data-opt="More on canaries and RUM">
+    <p><b>Blueprints</b>: heartbeat monitoring (loads one or several URLs and stores a screenshot and a HAR file with per-request timings), API canary (multi-step HTTP calls, integrated with API Gateway; not supported on Playwright runtimes), broken link checker, visual monitoring (compares screenshots with a baseline), canary recorder, GUI workflow builder and multi checks.</p>
+    <p><b>Where canaries run</b>: each canary is a Lambda function in your account, in the Region where you create it, optionally attached to your VPC to reach internal endpoints. Create canaries in several Regions for an outside-in view from different places.</p>
+    <p><b>RUM data</b>: you create an <b>app monitor</b> and add the generated snippet (web) or the ADOT SDK (iOS, Android). Turn on X-Ray tracing in the app monitor to see client requests connected to backend services on the Application Signals map. Copy telemetry to CloudWatch Logs if you need it longer than 30 days.</p>
+  </div>
+
+  <h3>SLOs: SLI, goal, error budget, burn rate</h3>
+  <div class="kv">
+    <b>SLI</b><span>The indicator: a good-or-bad measure, such as availability (successful / total requests) or latency under 200 ms.</span>
+    <b>SLO</b><span>SLI + threshold + <b>attainment goal</b> over an <b>interval</b> (calendar, for example per month, or rolling, for example the last 30 days).</span>
+    <b>Error budget</b><span>What you may fail and still meet the goal. 99% of 1-minute periods over 30 days = 43,200 periods, so 432 bad minutes.</span>
+    <b>Burn rate</b><span><code>error rate in a look-back window / (100% - goal)</code>. 1 = the budget runs out exactly at the end of the interval; 10 = ten times too fast.</span>
+  </div>
+  <ul>
+    <li><b>Period-based</b> SLOs count good and bad periods; <b>request-based</b> SLOs <span class="chip v">Sep 2024</span> count good and bad requests, so a quiet night weighs less than a busy afternoon.</li>
+    <li><b>Burn rate alarm threshold</b> (AWS method): to page when X% of the budget is spent in the look-back window, threshold = <code>X% * interval length / window</code>. 2% of a 30-day (720-hour) budget in 1 hour gives <b>14.4</b>.</li>
+    <li><b>Two windows</b>: a composite alarm on a long window AND a short one (about 1/12 of the long) pages only for burns that are still happening, and clears soon after the fix.</li>
+  </ul>
+  <div class="anim" id="a-d5s16-burn"></div>
+
+  <h3>CloudWatch Application Signals <span class="chip new">C03 new</span></h3>
+  <p><b>Application Signals</b> auto-instruments services with OpenTelemetry (ADOT) on EKS, Kubernetes, ECS, EC2 and Lambda for Java, Python, .NET and Node.js. It collects <b>Latency</b>, <b>Availability</b>, fault and error metrics per service and operation, without you designing metrics, and draws an <b>application map</b> of services, dependencies, canaries and RUM clients.</p>
+  <ul>
+    <li><b>SLOs</b> on those metrics, or on any CloudWatch metric or expression, with burn rates and burn rate alarms <span class="chip v">Nov 2024</span> and SLOs on <b>dependencies</b> <span class="chip v">Apr 2025</span>.</li>
+    <li><b>SLO recommendations</b> <span class="chip v">Mar 2026</span> suggest goals from 30 days of a service's own data, so you start from what it really achieves.</li>
+  </ul>
+
+  <div data-opt="Deep dive: choosing burn-rate windows and thresholds">
+    <p>The AWS docs describe two ways to pick a threshold. <b>Method 1</b>: "page me when X% of the budget is spent within the look-back window": threshold = X% x interval / window. For a 28-day rolling interval (40,320 minutes), 2% in 60 minutes gives 13.44. <b>Method 2</b>: "page me when, at the current rate, the full budget would be gone within X hours": threshold = interval / X.</p>
+    <p>A single short window is noisy: a two-minute blip at burn rate 50 trips it, yet costs almost nothing. A single long window is slow and stays in ALARM for an hour after the fix. Pairs fix both. The pattern the docs cite from the Google SRE workbook uses three composites: 1 hour with 5 minutes, 6 hours with 30 minutes, and 3 days with 6 hours. The first catches sharp outages within minutes, the last catches slow leaks that would quietly empty the budget over days.</p>
+    <p>The look-back window must be a multiple of the SLO period and shorter than the interval. Burn rate alarms are ordinary CloudWatch alarms; deleting the SLO does not delete them.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Page on symptoms, not causes. Give each user journey one SLO (request-based availability and a latency SLO), page through a two-window burn-rate composite, and send cause alarms (CPU, disk, queue depth) to tickets or automation instead of a pager. Add a canary for every journey that matters at night, and RUM for the experience you cannot script.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"More alarms means better coverage." Noise trains people to ignore pages. Composite alarms and SLO burn rates reduce pages while catching more real impact.</li>
+    <li>"A 99.9% SLO means alert when availability drops below 99.9%." That fires on every small blip in a short window, or too late in a long one. Alert on how fast the budget burns.</li>
+    <li>"Canaries and RUM measure the same thing." Canaries test scripted journeys with synthetic traffic, even with no users; RUM measures real sessions and sees nothing when nobody visits.</li>
+    <li>"Treat missing data as breaching to be safe." For metrics that only report errors, that turns silence into a page; use notBreaching there.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "too many alerts", "alert only when both" &rarr; composite alarm; "suppress during deployments or maintenance" &rarr; suppressor alarm or mute rule; "traffic varies by hour" &rarr; anomaly detection; "error rate, not count" &rarr; metric math; "detect before users, test login every 5 minutes" &rarr; Synthetics canary; "actual users, browsers, mobile crashes" &rarr; RUM; "error budget", "burn rate", "SLO" &rarr; Application Signals SLOs.</li>
+    <li><b>Usual distractors:</b> Incident Manager for a new design, a static threshold on raw error counts, RUM to test a journey nobody uses yet, X-Ray traces to measure user experience, a Lambda that polls metrics to build a custom SLO.</li>
+    <li><b>Deciding detail:</b> real users or synthetic traffic, and whether the stem asks to measure an objective over time (SLO) or to react to a value now (alarm).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Period-based or request-based SLO?</dt><dd>Request-based for user-facing APIs with uneven traffic, because each bad request costs the same budget. Period-based when traffic is too low to give stable ratios, or for latency targets judged per minute.</dd>
+    <dt>How do I stop a deployment from paging everyone?</dt><dd>Make a "deployment in progress" alarm the composite's suppressor, or add a mute rule for the window. Better still, let the deployment watch the same alarms and roll back (Day 5, DevSecOps and deployment strategies).</dd>
+    <dt>Can one team see SLOs for services in many accounts?</dt><dd>Yes, within one Region: Application Signals works with CloudWatch cross-account observability, so a monitoring account sees services and SLOs from linked source accounts when services, SLOs, metrics, logs and traces are shared (Day 5, Multi-account observability).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how you would alert on a 99.9% monthly availability SLO without paging on every blip.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The SLI is availability: good requests divided by all requests, which Application Signals collects for each service and operation. The SLO is request-based, 99.9% over a 30-day interval, so the error budget is 0.1% of the month's requests. Instead of alarming on the raw error rate, I alarm on the burn rate: the error rate in a look-back window divided by 0.1%. A burn rate of 1 uses the budget exactly over 30 days. To page when 2% of the budget burns in one hour, the threshold is 2% times 720 hours divided by 1 hour, which is 14.4. I create burn rates for a 1-hour and a 5-minute window and a composite alarm that needs both in ALARM, so a short blip does not page and the page clears soon after the fix. A second pair, 6 hours with 30 minutes at a lower threshold, catches slower leaks. The composite notifies SNS, which posts to the team channel through Amazon Q Developer in chat applications and opens an OpsItem. A Synthetics canary on the same journey covers quiet hours, and RUM shows what real users saw.</div></div>
+  <div class="quiz" data-q="d5s16"></div>
+</section>

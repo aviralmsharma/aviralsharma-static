@@ -1,0 +1,126 @@
+<!-- ================= D2S05 EDGE COMPUTE ================= -->
+<section class="sec" id="d2s05" data-title="Edge compute: CloudFront Functions and Lambda@Edge" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Edge compute: CloudFront Functions and Lambda@Edge</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>CloudFront Functions</b> run tiny JavaScript on the <b>viewer</b> events at every edge location in under a millisecond, for header, URL, redirect and token work; <b>Lambda@Edge</b> runs full Node.js or Python on <b>all four</b> events with network, body and file access, at higher latency and cost.</p>
+
+  <h3>Why it matters</h3>
+  <p>Logic at the edge saves an origin round trip for redirects, auth checks, A/B assignment and cache-key cleanup. Done well, it raises the cache hit ratio and cuts latency; done wrong, it adds latency to every request. The exam asks for the option and the event that fit a requirement.</p>
+
+  <h3>The CloudFront request flow and its four events</h3>
+  <div class="arch"><svg viewBox="0 0 900 250" aria-hidden="true">
+    <defs><marker id="va5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+    <rect x="20" y="80" width="110" height="80" rx="8" style="fill:var(--card);stroke:var(--line2)"/><text x="75" y="125" text-anchor="middle">Viewer</text>
+    <rect x="300" y="60" width="200" height="120" rx="10" style="fill:none;stroke:#8C4FFF;stroke-width:2"/><text x="400" y="80" text-anchor="middle" class="m" style="font-size:11px">CloudFront edge</text>
+    <rect x="345" y="98" width="110" height="44" rx="6" style="fill:#8C4FFF"/><text x="400" y="125" class="w" text-anchor="middle">Cache</text>
+    <rect x="770" y="80" width="110" height="80" rx="8" style="fill:#ED7100"/><text x="825" y="125" class="w" text-anchor="middle">Origin</text>
+    <path d="M130,100 H341" style="stroke:var(--accent);stroke-width:2" marker-end="url(#va5)"/>
+    <path d="M341,140 H134" style="stroke:var(--accent);stroke-width:2" marker-end="url(#va5)"/>
+    <path d="M455,100 H766" style="stroke:var(--muted);stroke-width:2" marker-end="url(#va5)"/>
+    <path d="M766,140 H459" style="stroke:var(--muted);stroke-width:2" marker-end="url(#va5)"/>
+    <rect x="160" y="30" width="120" height="26" rx="5" style="fill:var(--tint-p)"/><text x="220" y="47" text-anchor="middle" style="font-size:11px">1 Viewer request</text>
+    <rect x="160" y="184" width="120" height="26" rx="5" style="fill:var(--tint-p)"/><text x="220" y="201" text-anchor="middle" style="font-size:11px">4 Viewer response</text>
+    <rect x="550" y="30" width="130" height="26" rx="5" style="fill:var(--tint-o)"/><text x="615" y="47" text-anchor="middle" style="font-size:11px">2 Origin request</text>
+    <rect x="550" y="184" width="130" height="26" rx="5" style="fill:var(--tint-o)"/><text x="615" y="201" text-anchor="middle" style="font-size:11px">3 Origin response</text>
+    <line x1="220" y1="56" x2="220" y2="98" style="stroke:var(--line2);stroke-dasharray:3 3"/><line x1="220" y1="184" x2="220" y2="142" style="stroke:var(--line2);stroke-dasharray:3 3"/>
+    <line x1="615" y1="56" x2="615" y2="98" style="stroke:var(--line2);stroke-dasharray:3 3"/><line x1="615" y1="184" x2="615" y2="142" style="stroke:var(--line2);stroke-dasharray:3 3"/>
+    <text x="220" y="236" text-anchor="middle" class="m" style="font-size:11px">every request (hit or miss)</text>
+    <text x="615" y="236" text-anchor="middle" class="m" style="font-size:11px">cache misses only</text>
+  </svg><div class="cap2">Viewer events (purple) run on every request; origin events (orange) run only when CloudFront goes to the origin. A Connection Function (viewer mTLS) runs even earlier, during the TLS handshake.</div></div>
+  <div class="kv">
+    <b>1 Viewer request</b><span>After CloudFront receives the request, <b>before</b> the cache lookup. Change the URL, headers or cookies here and you change the <b>cache key</b>. Return a response here and the cache and origin are never touched (redirects, 403s).</span>
+    <b>2 Origin request</b><span>Only on a <b>cache miss</b>, before CloudFront forwards to the origin. Good for choosing an origin or adding origin-only headers.</span>
+    <b>3 Origin response</b><span>After the origin answers and <b>before the object is cached</b>, even for errors. A change here is cached, so it runs once per miss, not once per viewer.</span>
+    <b>4 Viewer response</b><span>Before CloudFront returns the object, on hits and misses. Good for headers that must be on every response.</span>
+  </div>
+  <p>The function must finish before CloudFront continues, so <b>every function adds latency</b> to the requests it runs on.</p>
+
+  <h3>The two options</h3>
+  <div class="cmp">
+    <div><h4>CloudFront Functions</h4><ul>
+      <li><b>JavaScript</b> (ECMAScript 5.1 compliant, runtime 2.0 adds more features).</li>
+      <li><b>Viewer request and viewer response only.</b></li>
+      <li>Runs in the <b>edge locations</b>; <b>sub-millisecond</b>; up to <b>millions of requests per second</b>.</li>
+      <li>2 MB memory, 10 KB code. No file system, no request body.</li>
+      <li>Network: <b>no general access</b>. Current docs allow one call per invocation to an origin configured on the same distribution.</li>
+      <li>Reads <b>KeyValueStore</b>; sees geolocation and device headers.</li>
+      <li>Build and test entirely inside CloudFront.</li>
+    </ul></div>
+    <div><h4>Lambda@Edge</h4><ul>
+      <li><b>Node.js and Python</b>, third-party libraries and the AWS SDK.</li>
+      <li><b>All four events.</b></li>
+      <li>Created in <b>us-east-1</b> as a numbered version, then replicated by AWS to locations worldwide; up to <b>10,000 requests per second per Region</b>.</li>
+      <li>Memory 128 MB on viewer events, up to 10,240 MB on origin events.</li>
+      <li><b>Network access to any destination</b>, file system, and the request body.</li>
+      <li>Duration and package size: see the note below.</li>
+    </ul></div>
+  </div>
+  <p><span class="chip chg">Changed, date not announced</span> Older material gives Lambda@Edge viewer events a <b>5 s</b> timeout and <b>1 MB</b> package (origin events 30 s and 50 MB). The current quotas page lists <b>30 s and 50 MB for all four events</b>. Do not build an answer on the exact number.</p>
+
+  <h3>KeyValueStore and origin selection</h3>
+  <ul>
+    <li><b>CloudFront KeyValueStore</b> is a global, low-latency key-value store that CloudFront Functions <b>read</b> at the edge (runtime 2.0). You update data without redeploying code: redirect maps, feature flags and A/B percentages, allow lists. A store holds up to 5 MB, with values up to 1 KB.</li>
+    <li><b>Dynamic origin selection</b> is possible in both. CloudFront Functions change the origin at <b>viewer request</b>, so the logic runs on every request. Lambda@Edge changes it at <b>origin request</b>, so it runs only on misses and can look up DynamoDB or S3. For cacheable content, Lambda@Edge can be cheaper; for uncacheable requests, CloudFront Functions are faster and cheaper.</li>
+  </ul>
+
+  <h3>Viewer mTLS and Connection Functions <span class="chip v">Nov 2025</span></h3>
+  <ul>
+    <li><b>Viewer mutual TLS</b>: CloudFront asks the client for an X.509 certificate and validates it against a <b>trust store</b> (your CA or AWS Private CA) at the edge, before any request reaches your origin. No extra charge. Uses: B2B APIs, IoT devices fetching firmware.</li>
+    <li>A <b>Connection Function</b> is JavaScript that runs <b>once per connection during the TLS handshake</b>, after the certificate passes standard validation. It sees the parsed certificate and client IP and can only <b>allow or deny</b>. It can read a KeyValueStore, for example a list of revoked serial numbers. One per distribution.</li>
+  </ul>
+  <p>The origin cannot do this itself: viewer TLS ends at CloudFront, so an ALB behind it never sees the client certificate.</p>
+
+  <h3>Typical uses</h3>
+  <p>Pick a requirement in the chooser to see the option and the event. The same cases are listed in the table below.</p>
+  <div class="anim" id="a-d2s05-edge"></div>
+  <div data-opt="All typical uses in one table">
+  <div class="tw"><table class="t">
+    <tr><th>Requirement</th><th>Option</th><th>Event</th></tr>
+    <tr><td>Add security headers (HSTS, CSP) to every response</td><td>CloudFront Functions</td><td>Viewer response</td></tr>
+    <tr><td>Normalize URLs, lowercase paths, drop tracking query strings to raise the cache hit ratio</td><td>CloudFront Functions</td><td>Viewer request</td></tr>
+    <tr><td>Validate a hashed token (for example an HMAC-signed JWT) on each request</td><td>CloudFront Functions</td><td>Viewer request</td></tr>
+    <tr><td>Redirect by viewer country, or A/B split with flags in KeyValueStore</td><td>CloudFront Functions</td><td>Viewer request</td></tr>
+    <tr><td>Look up the tenant's origin in DynamoDB for cacheable content</td><td>Lambda@Edge</td><td>Origin request</td></tr>
+    <tr><td>Inspect a POST body, or call an external auth service</td><td>Lambda@Edge</td><td>Viewer request</td></tr>
+    <tr><td>Rewrite the origin's response once and cache the result</td><td>Lambda@Edge</td><td>Origin response</td></tr>
+    <tr><td>Reject client certificates by custom attributes or revocation list</td><td>Connection Function</td><td>TLS handshake</td></tr>
+  </table></div>
+  </div>
+
+  <h3>Cost and latency trade-off</h3>
+  <ul>
+    <li>CloudFront Functions are billed <b>per invocation</b> only. Lambda@Edge is billed <b>per request plus duration</b>, at a higher price per request.</li>
+    <li>A viewer event multiplies by <b>total requests</b>; an origin event multiplies by <b>cache misses</b>. With a 95 percent hit ratio, an origin-event function runs on 1 request in 20.</li>
+    <li>Latency follows the same logic: a sub-millisecond viewer function is invisible; a Lambda@Edge viewer function that calls an API adds that call to every request.</li>
+  </ul>
+
+  <div data-opt="Deep dive: operating Lambda@Edge">
+    <ul>
+      <li><b>Versions only.</b> A trigger references a numbered version, never $LATEST. To change code, edit in us-east-1, publish a new version and update the trigger; replication to all locations takes some minutes.</li>
+      <li><b>Logs are regional.</b> Each replica writes to CloudWatch Logs in the Region where it ran, so a global problem means checking log groups in several Regions.</li>
+      <li><b>Origin groups.</b> With an origin request trigger on an origin group, the function can run twice for one viewer request: once for the primary, once for the secondary after failover.</li>
+      <li><b>Execution role.</b> The role must trust both <code>lambda.amazonaws.com</code> and <code>edgelambda.amazonaws.com</code>.</li>
+      <li><b>CloudFront Functions</b> have a test API and console that run the function against a sample event, so you can unit-test without deploying.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Default to CloudFront Functions at the viewer events; use Lambda@Edge only for the body, a network call, a library, more memory or an origin event. Put cacheable work at the origin events, where it runs once per miss.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"CloudFront Functions can run on origin events." They run on viewer request and viewer response only.</li>
+    <li>"Normalizing the URL at origin request raises the hit ratio." The cache key is computed before the origin request; normalize at viewer request.</li>
+    <li>"Lambda@Edge can be created in any Region." It is created in us-east-1 and replicated.</li>
+    <li>"My ALB behind CloudFront can enforce client certificates." CloudFront ends the viewer TLS session; use CloudFront viewer mTLS.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "lightweight", "header", "redirect", "URL rewrite", "cache key", "sub-millisecond", "millions of requests per second" point to <b>CloudFront Functions</b>; "request body", "third-party library", "call DynamoDB or an external API", "origin response", "more memory" point to <b>Lambda@Edge</b>; "client certificates at the edge" points to <b>viewer mTLS</b>, plus a <b>Connection Function</b> for custom checks.</li>
+    <li><b>Usual distractors:</b> Lambda@Edge for simple header work (slower, dearer); a CloudFront Function calling DynamoDB; normalizing at the origin request; doing the work in the origin when the stem says "reduce origin load".</li>
+    <li><b>Deciding detail:</b> which event the requirement needs, and whether it runs on every request or only on misses.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can one cache behaviour use both?</dt><dd>Yes, but not on the same event: for example a CloudFront Function on viewer request and a Lambda@Edge function on origin request.</dd>
+    <dt>How do I update an A/B split without redeploying?</dt><dd>Store the percentages in a KeyValueStore associated with the function and update the key; the function code stays the same.</dd>
+    <dt>Where do I verify a JWT signed with a public key fetched from an identity provider?</dt><dd>If the function needs to fetch the keys over the network, use Lambda@Edge at viewer request. If the verification data can live in the function or a KeyValueStore, a CloudFront Function can validate hashed tokens.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how you choose between CloudFront Functions and Lambda@Edge, and why the event matters for cost.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>CloudFront Functions are small JavaScript functions that run in every edge location on the viewer request and viewer response only, in under a millisecond and at very high scale, with no body access and no general network access. They fit header changes, redirects, URL and cache-key normalization, token checks and A/B splits driven by KeyValueStore. Lambda@Edge runs Node.js or Python on all four events, with network, file system and body access and much more memory, so it fits lookups in DynamoDB, external auth calls, body inspection and response rewriting. The event matters because viewer events run on every request while origin events run only on cache misses, and an origin response change is cached. So I put cacheable work at the origin events, and keep viewer-event code as light as possible.</div></div>
+  <div class="quiz" data-q="d2s05"></div>
+</section>

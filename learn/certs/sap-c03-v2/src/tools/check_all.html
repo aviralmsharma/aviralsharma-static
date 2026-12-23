@@ -1,0 +1,102 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>
+<!-- v2 test harness (run by check_all.ps1 in a throwaway Edge profile): loads every episode page in an iframe,
+     exercises it, then tests the picker, finish / play next, resume and home. Prints PASS/FAIL lines into pre#out. -->
+<pre id="out">running</pre>
+<script>
+var ROOTP = '../../', out = [], fails = 0, BOOK = null, TEST = null, i = 0, f = null;
+function ok(name, cond, extra){ out.push((cond ? 'PASS ' : 'FAIL ') + name + (extra ? ' - ' + extra : '')); if (!cond) fails++; }
+function done(){ document.getElementById('out').textContent = out.join('\n') + '\n' + (fails ? fails + ' FAILED' : 'ALL PASS') + '\nEND'; }
+function load(url, cb, w){
+  if (f) f.remove();
+  f = document.createElement('iframe'); f.width = w || 1400; f.height = 900; f.style.border = 0;
+  f.onload = function(){ var win = f.contentWindow; win.__errs = []; win.addEventListener('error', function(e){ win.__errs.push(e.message); }); win.confirm = function(){ return true; }; win.alert = function(){}; setTimeout(function(){ try { cb(win, win.document); } catch(e){ ok(url + ' harness', false, e.stack); next(); } }, 150); };
+  f.src = url; document.body.appendChild(f);
+}
+function isVisible(el){ return !!el && el.getBoundingClientRect().width > 0; }
+function episode(win, d){
+  var c = TEST[i], $$ = function(s){ return Array.prototype.slice.call(d.querySelectorAll(s)); }, probs = [];
+  if (!d.getElementById('chfin')) probs.push('script did not finish (no Up next)');
+  if (win.PAGE && win.PAGE.id !== c.key) probs.push('PAGE.id ' + (win.PAGE && win.PAGE.id));
+  if (isVisible(d.getElementById('side')) || isVisible(d.getElementById('hamb'))) probs.push('side menu visible');
+  var mr = d.querySelector('main').getBoundingClientRect(); if (mr.left < 100) probs.push('main not centred ' + JSON.stringify(mr) + ' vw ' + d.documentElement.clientWidth);
+  if (!c.exam && !d.getElementById(c.sec)) probs.push('section ' + c.sec + ' missing');
+  var qn = 0, ans = 0;
+  $$('.quiz').forEach(function(b){
+    var cards = b.querySelectorAll('.qcard'); if (!cards.length) probs.push('empty quiz ' + b.getAttribute('data-q'));
+    cards.forEach(function(card){ qn++; var m = card.querySelector('.qmulti'), btns = card.querySelectorAll('.opt'), n = m ? ({TWO:2, THREE:3, FOUR:4})[m.textContent.replace('Choose ', '')] : 1; for (var k = 0; k < n; k++) btns[k].click(); if (card.querySelector('.qexp') && card.querySelectorAll('.owhy').length === btns.length) ans++; });
+  });
+  if (ans !== qn) probs.push('quiz reveal ' + ans + '/' + qn);
+  if (!c.exam && !qn) probs.push('no quiz');
+  $$('.anim').forEach(function(a){
+    var step = a.querySelector('[data-a=step]'); if (!step) return;
+    for (var k = 0; k < 40; k++) { var pr = a.querySelector('.pred:not([hidden]) button'); if (pr) pr.click(); else if (!step.disabled) step.click(); else break; }
+    var m = (a.querySelector('.ctr').textContent || '').match(/step (\d+) \/ (\d+)/); if (!m || m[1] !== m[2]) probs.push('anim ' + a.id + ' stuck');
+  });
+  if (c.exam) {
+    var go = d.getElementById('exgo'); if (!go) probs.push('no exam start'); else { go.click(); $$('#exq .qcard').forEach(function(card){ var m = card.querySelector('.qmulti'), b = card.querySelectorAll('.opt'), n = m ? ({TWO:2, THREE:3})[m.textContent.replace('Choose ', '')] : 1; for (var k = 0; k < n; k++) b[k].click(); }); d.getElementById('exsub').click(); if (!d.querySelector('#examwrap .qres')) probs.push('exam did not score'); }
+  }
+  if (d.getElementById('fcwrap') && !d.getElementById('fc')) probs.push('flashcards not drawn');
+  if (d.getElementById('srclist') && d.querySelectorAll('#srclist li').length !== win.SOURCES.filter(function(s){ return s.s === c.sec; }).length) probs.push('sources ' + d.querySelectorAll('#srclist li').length);
+  if (d.documentElement.scrollWidth > d.documentElement.clientWidth + 1) probs.push('overflow ' + d.documentElement.scrollWidth);
+  /* picker */
+  d.getElementById('epbtn').click();
+  var bk = d.getElementById('epbk'), rows = bk ? bk.querySelectorAll('.ep').length : 0, season = BOOK.filter(function(x){ return x.sn === c.sn; }).length;
+  if (!bk || bk.hidden) probs.push('picker did not open');
+  if (rows !== season) probs.push('picker rows ' + rows + ' vs ' + season);
+  if (!bk.querySelector('.ep.cur[href="../' + c.file + '"]')) probs.push('current episode not marked in picker');
+  var other = bk.querySelector('.season[data-sn="' + (c.sn % 5 + 1) + '"]'); if (other) { other.click(); if (bk.querySelectorAll('.ep').length !== BOOK.filter(function(x){ return x.sn === c.sn % 5 + 1; }).length) probs.push('picker season switch'); }
+  d.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'})); if (!bk.hidden) probs.push('picker did not close on Esc');
+  var links = $$('#chfoot a, #topbar a, #epbk a').map(function(a){ return a.getAttribute('href'); });
+  links.forEach(function(h){ var p = h.replace(/^\.\.\//, '').replace(/#.*$/, ''); if (p !== 'index.html' && !BOOK.some(function(x){ return x.file === p; })) probs.push('bad link ' + h); });
+  if (!localStorage.getItem('sapc03-guide-v2:' + c.key)) probs.push('no store key');
+  if (win.__errs.length) probs.push('errors: ' + win.__errs.join(' | '));
+  if (c.sec === 'd1s00' && d.querySelectorAll('#plan a').length !== season) probs.push('plan links ' + d.querySelectorAll('#plan a').length);
+  ok(c.file, !probs.length, probs.length ? probs.join('; ') : qn + ' quiz questions');
+  next();
+}
+function next(){ i++; if (i < TEST.length) load(ROOTP + TEST[i].file, episode); else flow(); }
+/* finish -> play next, resume and home */
+function flow(){
+  for (var k = localStorage.length - 1; k >= 0; k--) { var key = localStorage.key(k); if (key.indexOf('sapc03-guide-v2') === 0) localStorage.removeItem(key); }
+  load(ROOTP + BOOK[2].file, function(win, d){
+    win.scrollTo({top:1500, behavior:'instant'}); win.dispatchEvent(new win.Event('scroll'));
+    setTimeout(function(){
+      var b = JSON.parse(localStorage.getItem('sapc03-guide-v2:book') || '{}'), p = b.pos && b.pos[BOOK[2].key];
+      ok('position saved while reading', b.last === BOOK[2].key && p && p.y > 300 && p.p > 0, JSON.stringify(b) + ' sy ' + win.scrollY + ' sh ' + d.documentElement.scrollHeight);
+      load(ROOTP + 'index.html', function(w0, d0){
+        ok('home: continue watching with progress', /Continue watching/.test(d0.getElementById('hero').textContent) && !!d0.querySelector('#hero .hbar i') && d0.querySelector('#hero a.btn').getAttribute('href') === BOOK[2].file, d0.getElementById('hero').textContent.slice(0, 140));
+        ok('home: episode row shows partial progress', !!d0.querySelector('.ep.up .ebar i:not([style="width:0%"])'));
+        load(ROOTP + BOOK[2].file, function(w1, d1){
+          f.onload = function(){ setTimeout(function(){
+            var w2 = f.contentWindow, s = JSON.parse(localStorage.getItem('sapc03-guide-v2:' + BOOK[2].key) || '{}');
+            ok('finish and play next', s.read && s.read[BOOK[2].sec] && w2.PAGE.id === BOOK[3].key, w2.PAGE && w2.PAGE.id);
+            load(ROOTP + 'index.html', function(w3, d3){
+              var up = d3.querySelector('.ep.up');
+              ok('home: one finished, up next highlighted', d3.querySelectorAll('#season .ep.done').length === 1 && up && up.getAttribute('href') === BOOK[3].file, (up && up.getAttribute('href')) + ' / ' + d3.querySelectorAll('.ep.done').length + ' done');
+              ok('home: resume button', d3.querySelector('#hero a.btn').getAttribute('href') === BOOK[3].file, d3.getElementById('hero').textContent.slice(0, 140));
+              ok('home: five season pills with length', d3.querySelectorAll('.season').length === 5 && /\dh \d\dm/.test(d3.querySelector('.season span').textContent), d3.querySelector('.season').textContent);
+              var s3 = d3.querySelector('.season[data-sn="3"]'); s3.click();
+              ok('home: switch season', d3.querySelectorAll('#season .ep').length === BOOK.filter(function(x){ return x.sn === 3; }).length && /Season 3:/.test(d3.querySelector('.shead h2').textContent));
+              ok('home: season choice remembered', JSON.parse(localStorage.getItem('sapc03-guide-v2:book')).season === 3);
+              localStorage.setItem('sapc03-guide-v1:day1', JSON.stringify({read:{d1s05:true}, q:{d1s05:{c:4, t:5}, exam:{c:10, t:12}}, tm:{sec:{d1s05:600000}}}));
+              d3.querySelector('.season[data-sn="1"]').click();
+              d3.getElementById('v1').click();
+              var s5 = JSON.parse(localStorage.getItem('sapc03-guide-v2:d1s05') || '{}'), ex = JSON.parse(localStorage.getItem('sapc03-guide-v2:day1-exam') || '{}');
+              ok('copy progress from the 5-day version', s5.read && s5.read.d1s05 && s5.q.d1s05.c === 4 && s5.tm.acc === 600000 && ex.q && ex.q.exam.c === 10 && ex.read.exam, JSON.stringify(s5));
+              ok('home shows imported progress', d3.querySelectorAll('#season .ep.done').length === 3, d3.querySelectorAll('#season .ep.done').length + ' done');
+              ok('no errors on home', !w3.__errs.length, w3.__errs.join(' | '));
+              load(ROOTP + 'index.html', function(w4, d4){
+                ok('home at 390px: no overflow', d4.documentElement.scrollWidth <= d4.documentElement.clientWidth + 1, d4.documentElement.scrollWidth + '');
+                load(ROOTP + BOOK[5].file, function(w5, d5){ ok('episode at 390px: no overflow', d5.documentElement.scrollWidth <= d5.documentElement.clientWidth + 1, d5.documentElement.scrollWidth + ''); done(); }, 390);
+              }, 390);
+            });
+          }, 300); };
+          d1.getElementById('chfin').click();
+        });
+      });
+    }, 1200);
+  });
+}
+var only = new URLSearchParams(location.search).get('only');
+load(ROOTP + 'index.html', function(win){ BOOK = win.BOOK; TEST = only ? BOOK.filter(function(c, k){ return k < +only || c.exam && k < 40; }) : BOOK; i = 0; load(ROOTP + TEST[0].file, episode); });
+</script></body></html>

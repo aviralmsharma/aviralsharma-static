@@ -1,0 +1,106 @@
+<!-- ================= D1S05 RAM AND VPC SHARING ================= -->
+<section class="sec" id="d1s05" data-title="Sharing across accounts: RAM and VPC sharing" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Sharing across accounts: AWS RAM and VPC sharing</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>AWS Resource Access Manager (RAM)</b> lets one account own a resource and share it with accounts, OUs or the whole organization under a <b>managed permission</b>; <b>VPC sharing</b> is its most important use: a network team owns the VPC and subnets, and application accounts launch their own resources into them.</p>
+
+  <h3>Why it matters</h3>
+  <p>A multi-account design splits ownership, but some things should exist only once: the transit gateway, the DNS forwarding rules, the IP pools, the VPC itself. Copying them per account wastes money and IP space, and peering every VPC to every other does not scale. Stems that say <b>"centrally managed network"</b>, <b>"share with all accounts in the organization"</b>, <b>"reduce the number of VPCs"</b> or <b>"without invitations"</b> point here.</p>
+
+  <h3>How RAM works</h3>
+  <p>The <b>owner</b> account creates a <b>resource share</b> with three parts:</p>
+  <ol>
+    <li><b>Resources</b> it owns (you cannot re-share a resource someone shared with you).</li>
+    <li>A <b>managed permission</b> for each resource type: what consumers may do.</li>
+    <li><b>Principals</b>: AWS accounts, an OU, the whole organization, and for some types IAM roles, IAM users or service principals.</li>
+  </ol>
+  <p>From the managed permission, RAM <b>writes a resource-based policy</b> and attaches it to each shared resource. RAM is <b>Regional</b>: consumers use a resource in the Region where it was created.</p>
+  <div class="cmp">
+    <div><h4>Inside the organization</h4><ul>
+      <li>Enable <b>sharing with AWS Organizations</b> once, from the management account, in the RAM console or with <code>aws ram enable-sharing-with-aws-organization</code>. The organization must have all features.</li>
+      <li><b>No invitations</b>: principals get access as soon as the share is created.</li>
+      <li>Share with an <b>OU</b> and membership is dynamic: an account added to the OU gets access; an account that leaves loses it.</li>
+    </ul></div>
+    <div><h4>Outside the organization</h4><ul>
+      <li>Only for types that allow it (transit gateways, prefix lists, Resolver rules, KMS keys and more; <b>not subnets or security groups</b>).</li>
+      <li>The consumer receives an <b>invitation</b> and must accept it: 12 hours for most types, 7 days for some (for example transit gateways, prefix lists, Resolver forwarding rules).</li>
+      <li>Turn on <b>"allow sharing only within your organization"</b> to block external sharing.</li>
+    </ul></div>
+  </div>
+  <div class="callout aws"><b class="h">A trap worth its own box</b>Turning on <b>trusted access for RAM</b> in the Organizations console is not the same as enabling sharing. Only the RAM console or the RAM CLI command creates the <code>AWSServiceRoleForResourceAccessManager</code> service-linked role. Without it you cannot share within the organization.</div>
+
+  <h3>Managed permissions: least privilege on shared resources</h3>
+  <ul>
+    <li><b>AWS managed permission</b>: every shareable type has a <b>default</b> one, named <code>AWSRAMDefaultPermission&lt;Type&gt;</code>. For subnets it allows <code>ec2:RunInstances</code>, <code>ec2:CreateNetworkInterface</code> and <code>ec2:DescribeSubnets</code>. Some types offer extra AWS managed permissions, for example read-only versus read-write.</li>
+    <li><b>Customer managed permission</b>: you write the allowed actions and conditions yourself, for supported types. Example from the RAM docs: developers may allocate CIDRs from a shared IPAM pool but not see what other accounts allocated.</li>
+  </ul>
+  <div class="callout first"><b class="h">First look: two policies must agree</b>A RAM share writes a <b>resource-based policy</b> on the owner's resource. Principals in the consumer account still need an <b>identity-based policy</b> from their own administrator that allows the action on that resource ARN, and it cannot exceed the managed permission. How AWS combines identity and resource policies, inside and across accounts, is the next part of today: "IAM policy evaluation" and "Cross-account access".</div>
+
+  <h3>Resources you will meet in scenarios</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Resource</th><th>Why share it</th><th>Outside the org?</th></tr>
+    <tr><td class="nw">Transit gateway</td><td>One hub for many VPCs and on-premises links (Day 1 Part C)</td><td>Yes</td></tr>
+    <tr><td class="nw">Subnets, security groups</td><td>VPC sharing (below)</td><td><b>No</b>, org only</td></tr>
+    <tr><td class="nw">Managed prefix lists</td><td>One list of CIDRs referenced in many route tables and security groups</td><td>Yes</td></tr>
+    <tr><td class="nw">IPAM pools</td><td>Accounts allocate VPC CIDRs from a central plan</td><td>Yes, also IAM roles and users</td></tr>
+    <tr><td class="nw">Route 53 Resolver rules</td><td>Central DNS forwarding to on-premises (Day 2)</td><td>Yes</td></tr>
+    <tr><td class="nw">Network Firewall firewalls, policies, rule groups</td><td>Common inspection rules; shared firewalls let other accounts create endpoints</td><td>Yes</td></tr>
+    <tr><td class="nw">VPC Lattice service networks, resource configurations</td><td>Service-to-service connectivity across accounts (Day 3)</td><td>Yes</td></tr>
+    <tr><td class="nw">AWS Private CA</td><td>Other accounts issue private certificates from one CA</td><td>Yes</td></tr>
+    <tr><td class="nw">Glue Data Catalog</td><td>Cross-account data lake tables (Lake Formation, Day 3)</td><td>Yes</td></tr>
+    <tr><td class="nw">KMS customer managed keys <span class="chip chg">New Nov 2026</span></td><td>RAM writes a second key policy named <code>AWS_RAM</code>; KMS evaluates both</td><td>Yes</td></tr>
+  </table></div>
+  <p class="small">KMS sharing through RAM launched on 16 Nov 2026, the day before the exam went live, so practice questions here use the classic cross-account method (key policy plus IAM policy, Day 2).</p>
+
+  <h3>VPC sharing: owner and participants</h3>
+  <p>The VPC <b>owner</b> (usually a Network account) shares <b>subnets</b>, not the whole VPC, with accounts or OUs <b>in the same organization</b>. <b>Participants</b> launch their own EC2 instances, RDS databases, Lambda functions and Redshift clusters into those subnets. Default-VPC subnets cannot be shared.</p>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Owner</th><th>Participant</th></tr>
+    <tr><td class="nw">VPC, subnets, route tables, NACLs</td><td>Creates and changes them</td><td>Can only <b>describe</b> them</td></tr>
+    <tr><td class="nw">Internet, NAT, virtual private gateways, TGW attachments, endpoints</td><td>Creates and owns them</td><td>Cannot create, attach or delete</td></tr>
+    <tr><td class="nw">Network interfaces, instances, databases</td><td>Can describe participants' ENIs, cannot modify them</td><td>Owns its own; cannot touch others'</td></tr>
+    <tr><td class="nw">Security groups</td><td>Owns the default SG; can share SGs (org only)</td><td>Creates its own; can reference others as <code>account/sg-id</code>; cannot use the default SG</td></tr>
+    <tr><td class="nw">Flow logs</td><td>For the subnets and any ENI</td><td>Only for its own ENIs</td></tr>
+    <tr><td class="nw">Quotas</td><td>VPC-level quotas</td><td>Its resources count against <b>its own</b> account quotas</td></tr>
+    <tr><td class="nw">Bill</td><td>NAT gateway, VPN gateway, transit gateway, PrivateLink and endpoint charges; <b>public IPv4 addresses</b></td><td>Its own resources; inter-AZ, peering, internet gateway and Direct Connect gateway data transfer</td></tr>
+  </table></div>
+  <p>Traffic between resources in the same Availability Zone is free whoever owns them. Match AZs by <b>AZ ID</b> (for example <code>use1-az1</code>), because the name <code>us-east-1a</code> maps to different physical zones in different accounts. Tags on the VPC and subnets are <b>not</b> shared with participants.</p>
+  <div class="anim" id="a-d1s05-share"></div>
+
+  <h3>Why it helps, and when not to use it</h3>
+  <ul>
+    <li><b>Fewer VPCs</b> to build, route and attach: one shared VPC per environment instead of one per account.</li>
+    <li><b>Less IP space</b> wasted: instead of a /20 per account, each VPC runs fuller; fewer transit gateway attachments.</li>
+    <li><b>Implicit routing</b> inside the VPC: participants talk to each other without peering, at low latency, while billing and IAM stay per account.</li>
+    <li>Default quotas: <b>100 participant accounts per VPC</b> and <b>100 subnets shared with one account</b>, both adjustable.</li>
+  </ul>
+  <p>The catch: everything in a shared VPC is in <b>one network trust boundary</b>. Isolation between participants rests on security groups only. Workloads that need their own routing, their own NACLs or strict network separation belong in their own VPCs, connected through a transit gateway.</p>
+  <div class="callout first"><b class="h">First look: peering and Transit Gateway</b><b>VPC peering</b> connects two VPCs one-to-one and is not transitive. A <b>transit gateway</b> is a Regional hub that many VPCs attach to, with route tables that decide who can reach whom. Both connect <i>separate</i> VPCs; VPC sharing avoids needing separate VPCs. Full comparison later today in "Connecting VPCs".</div>
+
+  <div data-opt="Deep dive: what Principal &quot;*&quot; in a RAM policy means for the owner">
+    <p>When you share with the organization or an OU, RAM writes a resource-based policy with <code>"Principal": "*"</code> limited by the organization or OU. If the owner account itself sits inside that scope, <b>all principals in the owner account</b> also get the actions in the managed permission through that policy, even ones whose identity policies were never meant to reach the resource. Review this before sharing sensitive resource types to the whole organization.</p>
+    <p>Managed permissions have <b>versions</b>. A new share always gets the default version, and existing shares are <b>not updated automatically</b> when AWS publishes a new one; the RAM console shows when a newer default exists. Two more edge cases. First, if a consumer account leaves the organization, it loses access to org-scoped shares. For account-to-account shares inside the org you can set <code>RetainSharingOnAccountLeaveOrganization</code> when you create the share (it requires external principals to be allowed and turns the share into an invitation flow). Second, global resources are shared and viewed from <b>us-east-1</b>, the RAM home Region for global resources.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Share subnets to <b>OUs</b>, not account IDs: an account vended into Workloads/Prod gets the prod subnets automatically, with no change to the share. Create one shared VPC per environment and trust boundary (prod, non-prod), and keep route tables, NACLs and egress in the Network account where the network team owns them.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"VPC sharing shares the whole VPC with any account." It shares <b>subnets</b>, and only with accounts in the <b>same organization</b>.</li>
+    <li>"A participant can add a route to reach its on-premises network." Route tables belong to the owner; participants can only describe them.</li>
+    <li>"The VPC owner pays for everything in a shared VPC." Participants pay for their own instances, databases and most data transfer; the owner pays for gateways, endpoints and public IPv4 addresses.</li>
+    <li>"Sharing with the organization still needs each account to accept an invitation." Not once sharing with Organizations is enabled.</li>
+    <li>"A RAM share is enough for users in the consumer account." Their own identity policies must also allow the action.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "central network team manages the VPC, application teams deploy resources", "conserve IP addresses", "reduce number of VPCs and attachments" point to <b>VPC sharing</b>. "Share the transit gateway / Resolver rules / IPAM pool with all accounts" points to <b>RAM with organization sharing</b>.</li>
+    <li><b>Usual distractors:</b> peering every VPC (does not scale, non-transitive); creating identical resources in every account with StackSets (duplicates cost and state); sharing subnets with an account outside the organization (not possible).</li>
+    <li><b>Deciding detail:</b> who must control routing and NACLs. If the application team must own them, VPC sharing is wrong; if the network team must, it is right.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can a participant add its own subnet or change a subnet in the shared VPC?</dt><dd>No. Only the owner can create or modify subnets and VPC attributes. If an application team needs more address space, the Network account adds a subnet and shares it.</dd>
+    <dt>Can I share a transit gateway with a partner company?</dt><dd>Yes. Transit gateways can be shared with any AWS account; outside the organization the partner accepts an invitation. Subnets and security groups cannot leave the organization.</dd>
+    <dt>Does a new account in the OU need any action to use shared subnets?</dt><dd>No RAM action. Organization sharing is dynamic, so the account sees the subnets as soon as it joins the OU. It still needs IAM permissions for its own builders.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="SQoJOuIDLKM" data-title="AWS RAM Introduces Customer Managed Permissions" data-why="Short demo of writing a customer managed permission for least-privilege sharing (2023)." data-min="7" data-src="Amazon Web Services"></div>
+  <div class="teach"><p class="tq">Teach it back: explain who owns and pays for what in a shared VPC, and why a company would choose it.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>A Network account owns the VPC and shares its subnets through RAM with OUs in the same organization; sharing with Organizations is enabled once, so no invitations are needed. The owner keeps control of the VPC, subnets, route tables, NACLs, gateways and endpoints and pays for NAT, transit gateway and endpoint charges and public IPv4 addresses. Participant accounts launch their own instances and databases into the subnets, create their own security groups and pay for their resources and their data transfer; they can only describe the network pieces. Companies choose it to cut the number of VPCs and transit gateway attachments, use IP space efficiently and give workloads that trust each other simple, low-latency routing, while billing and IAM stay separate per account.</div></div>
+  <div class="quiz" data-q="d1s05"></div>
+</section>

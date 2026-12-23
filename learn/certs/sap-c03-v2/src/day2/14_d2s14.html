@@ -1,0 +1,145 @@
+<!-- ================= D2S14 VULNERABILITY SCANNING AND PATCHING ================= -->
+<section class="sec" id="d2s14" data-title="Vulnerability scanning and patching" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Vulnerability scanning and patching: Amazon Inspector finds, Patch Manager fixes</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>Amazon Inspector</b> continuously scans EC2 instances, ECR images, Lambda functions and code for known vulnerabilities (CVEs) and rescans when a new CVE is published, and <b>Systems Manager Patch Manager</b> applies the approved OS patches on a schedule and reports patch compliance, so the two together form a find-and-fix loop.</p>
+
+  <h3>Why it matters</h3>
+  <p>A new CVE is published almost every day. Auditors and security teams ask two questions: <b>"which of our 300 accounts run the vulnerable package?"</b> and <b>"prove it is patched"</b>. Stems that say <b>"continuously scan for software vulnerabilities"</b>, <b>"scan without installing agents"</b>, <b>"patch all accounts and Regions on a schedule"</b> or <b>"report patch compliance"</b> point here.</p>
+
+  <h3>The loop in one picture</h3>
+  <div class="arch"><svg viewBox="0 0 900 250" role="img" aria-label="Inspector finds a vulnerability, EventBridge routes the finding, Patch Manager installs the patch, compliance reports green">
+    <defs><marker id="va14" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+    <rect x="20" y="20" width="860" height="210" rx="10" fill="none" stroke="#CD2264" stroke-width="2" stroke-dasharray="6 4"/>
+    <text x="34" y="40" class="m">Workload accounts in the organization (one Region shown)</text>
+    <rect x="50" y="70" width="150" height="70" rx="8" fill="#DD344C"/><text x="125" y="100" text-anchor="middle" class="w">Amazon Inspector</text><text x="125" y="120" text-anchor="middle" class="w">finding: CVE, score</text>
+    <rect x="270" y="70" width="150" height="70" rx="8" fill="#E7157B"/><text x="345" y="100" text-anchor="middle" class="w">EventBridge</text><text x="345" y="120" text-anchor="middle" class="w">Inspector2 Finding</text>
+    <rect x="490" y="70" width="150" height="70" rx="8" fill="#E7157B"/><text x="565" y="100" text-anchor="middle" class="w">Patch Manager</text><text x="565" y="120" text-anchor="middle" class="w">baseline + policy</text>
+    <rect x="710" y="70" width="150" height="70" rx="8" fill="#ED7100"/><text x="785" y="100" text-anchor="middle" class="w">EC2 fleet</text><text x="785" y="120" text-anchor="middle" class="w">Install, reboot</text>
+    <line x1="200" y1="105" x2="266" y2="105" class="ln" marker-end="url(#va14)"/>
+    <line x1="420" y1="105" x2="486" y2="105" class="ln" marker-end="url(#va14)"/>
+    <line x1="640" y1="105" x2="706" y2="105" class="ln" marker-end="url(#va14)"/>
+    <path d="M785,140 L785,195 L125,195 L125,144" fill="none" class="ln" marker-end="url(#va14)"/>
+    <text x="233" y="95" text-anchor="middle" class="m">1</text><text x="453" y="95" text-anchor="middle" class="m">2</text><text x="673" y="95" text-anchor="middle" class="m">3</text>
+    <text x="455" y="213" text-anchor="middle" class="m">4 new inventory: compliance Compliant, Inspector closes the finding</text>
+  </svg><div class="cap2">1 Inspector raises a finding. 2 EventBridge routes it to people or automation. 3 Patch Manager installs approved patches on schedule. 4 New software inventory closes the loop.</div></div>
+
+  <h3>Amazon Inspector: what it scans</h3>
+  <p>Activating Inspector enrolls the account in <b>EC2</b>, <b>ECR</b> and <b>Lambda standard</b> scanning; <b>Lambda code</b>, <b>AMI</b> and <b>Code Security</b> scanning are turned on separately. There is no scan schedule: Inspector rescans when a resource changes or when a <b>new CVE</b> that affects it enters its database.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Resource</th><th>How Inspector looks</th><th>What it finds</th></tr>
+    <tr><td><b>EC2, agent-based</b></td><td>Through the <b>SSM Agent</b>: the instance must be a Systems Manager <b>managed instance</b> (for example with <code>AmazonSSMManagedInstanceCore</code>). Continuous.</td><td>OS packages; language packages with <b>deep inspection</b> (Linux); network reachability every 12 hours</td></tr>
+    <tr><td><b>EC2, agentless</b></td><td>Takes <b>EBS snapshots</b>, reads them with EBS direct APIs, deletes them. Used in <b>hybrid</b> scan mode for instances that SSM does not manage, every 24 hours.</td><td>OS and language packages</td></tr>
+    <tr><td><b>ECR images</b> (enhanced scanning)</td><td>On push, then <b>continuously</b> within the <b>rescan duration</b></td><td>OS and language packages</td></tr>
+    <tr><td><b>Lambda standard</b> / <b>Lambda code</b></td><td>On deploy, on update, on new CVEs; functions invoked or updated in the last 90 days</td><td>Standard: dependency CVEs. Code: flaws in your own code</td></tr>
+    <tr><td><b>Code Security</b> <span class="chip v">2025-06</span></td><td>Connects to GitHub or GitLab repositories with a scan configuration</td><td>SAST, SCA of dependencies and IaC flaws</td></tr>
+  </table></div>
+  <p><b>Hybrid</b> mode = agent-based where SSM manages the instance, agentless elsewhere: the answer to "we cannot install an agent".</p>
+
+  <h3>ECR: basic or enhanced scanning</h3>
+  <div class="cmp">
+    <div><h4>Basic scanning</h4><ul>
+      <li>An ECR feature, <b>OS packages only</b>, using AWS native technology.</li>
+      <li>Runs <b>on push</b> or <b>manually</b>; a result is a point-in-time list.</li>
+      <li>The older <b>Clair</b>-based engine was removed on 2 Feb 2026 <span class="chip leg">Legacy</span>.</li>
+    </ul></div>
+    <div><h4>Enhanced scanning (Inspector)</h4><ul>
+      <li>Set at <b>registry</b> level, filtered by repository inclusion rules; <b>OS and language packages</b>.</li>
+      <li><b>On push</b> or <b>continuous</b>: results update as new CVEs appear, and Inspector emits EventBridge events.</li>
+      <li>Activating Inspector ECR scanning converts the registry to enhanced scanning.</li>
+    </ul></div>
+  </div>
+  <p>The <b>rescan duration</b> sets how long an image stays monitored after its <b>last use</b> in ECS or EKS (default) or <b>last pull</b>, and after its <b>push</b>: 3, 7, 14, 30, 60, 90 or 180 days (push date also Lifetime). Default for new activations: <b>7 days</b> <span class="chip chg">Changed Oct 2026</span>, was 14 days (accounts activated 16 May 2024 to 14 Oct 2026 keep it) and 90 days before that. After the window the image goes inactive and its findings close.</p>
+
+  <h3>Findings and the Inspector score</h3>
+  <ul>
+    <li>A finding names the CVE, the resource, the fixed version and a severity, with fields such as <code>fixAvailable</code> and <code>exploitAvailable</code>.</li>
+    <li>The <b>Inspector score</b> adjusts the CVSS base score with your environment, for example <b>network reachability</b>: a CVE on an instance with no network path scores lower.</li>
+    <li>States: <b>Active</b>, <b>Suppressed</b> (by a suppression rule) and <b>Closed</b> (remediated). Findings go to EventBridge as <code>Inspector2 Finding</code> and to Security Hub (d2s10).</li>
+  </ul>
+  <div data-opt="Deep dive: vulnerability intelligence on a finding">
+    <ul>
+      <li>For EC2 package findings, the score uses the vendor's CVSS v3.1 base score (Amazon, Debian, RHEL) or the NVD score for other vendors; a CVSS 4.0 score is included in the metadata when available. Ubuntu findings get no Inspector score because Ubuntu uses its own severity ratings.</li>
+      <li>The finding detail shows which CVSS metrics Inspector changed and why.</li>
+      <li>Vulnerability intelligence adds the date CISA added the CVE to its Known Exploited Vulnerabilities catalog and the due date, MITRE ATT&amp;CK techniques, known exploit kits and the last public exploit date. An EPSS probability is also in the finding.</li>
+      <li>Findings for terminated or no-longer-eligible resources close and are deleted after 3 days; a remediated finding reopens if the issue comes back within 7 days.</li>
+    </ul>
+  </div>
+
+  <h3>Turning it on for the whole organization</h3>
+  <ul>
+    <li>The <b>management account</b> designates an Inspector <b>delegated administrator</b>, usually the Security Tooling account from d2s10.</li>
+    <li>The delegated administrator activates scan types for members, turns on <b>automatically activate for new member accounts</b>, and sets the <b>EC2 scan mode</b> and the <b>ECR rescan duration</b> for all members. This is per Region.</li>
+    <li><b>Inspector policies</b>, a declarative policy type in AWS Organizations, enable scan types across accounts and Regions. Neither the delegated administrator nor members can turn off a policy-managed scan type.</li>
+  </ul>
+
+  <h3>SBOMs and pipelines</h3>
+  <p>Inspector can <b>export an SBOM</b> (software bill of materials) for every monitored resource in <b>CycloneDX 1.4</b> or <b>SPDX 2.3</b> JSON to an S3 bucket, encrypted with a KMS key. The delegated administrator can export for the whole organization.</p>
+  <div class="callout first"><b class="h">First look: scanning before deployment</b>In a pipeline, the <b>Inspector SBOM Generator</b> (<code>sbomgen</code>) builds a CycloneDX SBOM of an image and the <b>Inspector Scan API</b> returns its CVEs, so a build can fail before the image is pushed. Plugins exist for Jenkins, TeamCity and GitHub Actions. Day 5 (DevSecOps) covers pipeline gates in full, and Day 3 (ECR supply chain) covers image signing and lifecycle.</div>
+
+  <h3>Systems Manager Patch Manager</h3>
+  <p>Patch Manager patches <b>managed nodes</b> (EC2 and on-premises servers with the SSM Agent) running Linux, macOS or Windows Server. It runs the SSM document <code>AWS-RunPatchBaseline</code> with one of two operations:</p>
+  <div class="kv">
+    <b>Scan</b><span>Reports which <b>approved</b> patches are missing. Installs nothing, never reboots.</span>
+    <b>Install</b><span>Installs approved missing patches, then reboots (<code>RebootOption</code> <code>RebootIfNeeded</code>, or <code>NoReboot</code>).</span>
+  </div>
+  <h4>Patch baselines: which patches count</h4>
+  <ul>
+    <li>A <b>patch baseline</b> holds <b>auto-approval rules</b> (OS, product, classification, severity, with a <b>delay in days</b> or a <b>cutoff date</b>), <b>approved</b> and <b>rejected</b> lists (rejected wins), and a <b>compliance severity</b>. A node uses one baseline.</li>
+    <li>AWS <b>predefined</b> baselines cannot be edited; most approve Critical and Important security patches <b>7 days</b> after release. For other rules, create a <b>custom</b> baseline.</li>
+  </ul>
+  <h4>Three ways to schedule patching</h4>
+  <div class="tw"><table class="t">
+    <tr><th>Method</th><th>Scope</th><th>Use it for</th></tr>
+    <tr><td><b>Patch policy</b> (Quick Setup), recommended</td><td>Entire organization, chosen OUs and Regions, or one account. Created from the <b>management account</b>.</td><td>Separate <b>scan</b> and <b>install</b> schedules (defaults: scan daily 01:00 UTC, install Sunday 02:00 UTC), a baseline per OS, rate control (concurrency, error threshold)</td></tr>
+    <tr><td><b>Maintenance window</b></td><td>One account and Region</td><td>A schedule with a maximum duration, targets and tasks (Run Command, Automation, Lambda, Step Functions), for example drain, patch, re-register</td></tr>
+    <tr><td><b>Patch now</b></td><td>One account and Region</td><td>An urgent, on-demand run</td></tr>
+  </table></div>
+  <p><b>Patch groups</b> (a <code>Patch Group</code> tag mapping nodes to a baseline) are the older method; patch policies do not need them.</p>
+  <h4>Patch compliance</h4>
+  <p>Each successful Scan or Install writes a <b>point-in-time report</b> per node: <b>Compliant</b> or <b>Non-Compliant</b>, with the missing patches. The <b>latest scan overwrites</b> earlier data. Reports are per account and Region; a <b>resource data sync</b> to S3 (for Athena or Quick) or the <b>Security Hub CSPM</b> integration gives the fleet view.</p>
+
+  <div class="anim" id="a-d2s14-loop"></div>
+
+  <div data-opt="Deep dive: Inspector EC2 details that decide designs">
+    <ul>
+      <li><b>Agentless eligibility</b>: supported OS, EBS-backed, file system ext3, ext4, xfs or ntfs, fewer than 8 volumes with a combined size of at most 1,200 GB, and a status of unmanaged, stale inventory or no inventory. New eligible instances are picked up every hour.</li>
+      <li><b>Agent-based triggers</b>: new instance, new software installed (Linux and Mac), or a new relevant CVE (Linux and Mac with standard scanning; all supported OS with Enhanced EC2 Scanning, which uses the Inspector VM Scanner installed through SSM associations).</li>
+      <li><b>Private subnets</b>: Enhanced EC2 Scanning on private instances needs VPC endpoints for <code>inspector2-telemetry</code>, <code>s3</code>, <code>ssm</code> and <code>ssmmessages</code>.</li>
+      <li><b>Exclusions</b>: tag an instance <code>InspectorEc2Exclusion</code>; excluded instances are not charged. For agentless scans you can also tag the KMS key of the volume.</li>
+      <li><b>Lambda</b>: functions encrypted with customer managed KMS keys are not scanned. Only <code>$LATEST</code> is scanned.</li>
+      <li><b>Multi-account limit</b>: the auto-activate setting turns itself off above 5,000 member accounts and comes back below that.</li>
+    </ul>
+  </div>
+  <div data-opt="Deep dive: baseline behaviors that surprise people">
+    <ul>
+      <li><b>Unapproved patches are invisible to compliance.</b> Scan lists only approved, applicable patches. With a 7-day delay, a node missing a 2-day-old fix shows Compliant while Inspector shows an Active finding. For Windows only, you can choose whether available but unapproved security updates count as Compliant or Non-Compliant.</li>
+      <li><b>Ubuntu and Debian</b> have no reliable release dates, so their predefined baselines approve security patches immediately and custom auto-approval delays are not supported on Ubuntu.</li>
+      <li><b>Windows superseded updates</b>: a long delay (generally over 30 days) can mean a monthly patch is replaced before it is ever approved.</li>
+      <li><b>Patch policies</b> pick up edits to a custom baseline within an hour. If the referenced baseline is deleted, later runs fail until you pick a new one.</li>
+      <li><b>Patch groups</b> are not available in the console for account-Region pairs that did not use them before patch policies launched on 22 Dec 2022.</li>
+      <li><b>Snapshot ID</b>: a maintenance window gives every node in one run the same baseline snapshot; outside a window, supply your own GUID so 50 nodes get the same approved list.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Enable Inspector (EC2 hybrid, ECR, Lambda) with an Inspector policy at the root and the Security Tooling account as delegated administrator; route critical <code>Inspector2 Finding</code> events with a fix to the owning team. Patch with a <b>patch policy</b> per environment (dev before prod) and <b>custom baselines</b> whose delays match your patch SLA. An Active finding on a Compliant node is a baseline gap, not a scanner error.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Inspector needs an agent on every instance." Hybrid mode scans unmanaged EBS-backed instances from snapshots.</li>
+    <li>"Inspector installs patches." It only finds and reports. Patch Manager, a new image or a code change fixes.</li>
+    <li>"ECR basic scanning keeps rescanning." Basic scans run on push or manually. Continuous rescans need enhanced scanning.</li>
+    <li>"Compliant in Patch Manager means not vulnerable." Compliant means no <b>approved</b> patch is missing; the baseline decides what is approved.</li>
+    <li>"A maintenance window can patch all accounts." Maintenance windows and Patch now are single account-Region; the organization answer is a patch policy.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "continuously scan images for OS and language CVEs" = ECR enhanced scanning. "Cannot install agents" = Inspector hybrid. "All accounts, including new ones" = delegated administrator with auto-activate or an Inspector policy. "Patch on a schedule across the organization" = patch policy. "Software inventory for auditors" = SBOM export.</li>
+    <li><b>Usual distractors:</b> GuardDuty for vulnerabilities (it detects threats); ECR basic scanning for language packages or continuous rescans; StackSets copying maintenance windows to every account (works, more overhead); patch groups for a new design; Inspector suppression rules to "fix" findings.</li>
+    <li><b>Deciding detail:</b> the baseline. If a stem says a critical patch must go out in 2 days, a predefined baseline with a 7-day delay fails it; a custom baseline or an explicit approved patch is needed.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Agent-based or agentless for EC2?</dt><dd>Keep hybrid. Agent-based reacts to software changes (SSM inventory is evaluated every 30 minutes by default) and supports deep inspection paths; agentless covers what SSM does not manage, once a day, at the cost of EBS snapshots.</dd>
+    <dt>Should we patch containers with Patch Manager?</dt><dd>No. Containers and Lambda are fixed by rebuilding the image or package and redeploying; Inspector tells you which images and functions need it. Patch Manager is for long-lived managed nodes.</dd>
+    <dt>How do we prove a CVE is gone across 300 accounts?</dt><dd>From the Inspector delegated administrator, filter findings on the CVE ID and check they are Closed, and show patch compliance from the resource data sync or Security Hub CSPM.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain what happens from the moment a critical OpenSSL CVE is published until the auditors can see that every EC2 instance in 200 accounts is fixed.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Inspector is enabled organization-wide from the Security Tooling delegated administrator in hybrid mode, so managed instances are scanned through the SSM Agent and unmanaged ones from EBS snapshots. When the CVE enters the Inspector database, affected instances are rescanned without waiting for a schedule and Active findings appear with a score and fixAvailable. An EventBridge rule on Inspector2 Finding routes critical findings with a fix to the owning team. A Quick Setup patch policy from the management account scans daily and installs weekly with a custom baseline; for an emergency I add the fixed package to the approved list or set a 0-day delay for critical security patches, and run the install early. AWS-RunPatchBaseline Install applies the patch and reboots under rate control. The next scan reports Compliant, Inspector sees the new package version and closes the findings, and the auditors see closed findings for that CVE in Inspector and Compliant nodes in the patch compliance data sync or Security Hub CSPM.</div></div>
+  <div class="quiz" data-q="d2s14"></div>
+</section>

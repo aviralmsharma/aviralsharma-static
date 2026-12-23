@@ -1,0 +1,101 @@
+"""Add acronyms to common/glossary.js (skips keys that already exist). Edit NEW and run."""
+import re
+from pathlib import Path
+
+p = Path(__file__).resolve().parent.parent / "common" / "glossary.js"
+t = p.read_text(encoding="utf-8")
+NEW = {
+  'ACME':'Automatic Certificate Management Environment - a protocol for requesting and renewing certificates automatically.',
+  'AES':'Advanced Encryption Standard - the symmetric cipher used by KMS symmetric keys (AES-256-GCM).',
+  'ARC':'Amazon Application Recovery Controller - routing control, readiness, zonal shift and Region switch for failover.',
+  'AS2':'Applicability Statement 2 - signed, encrypted business-to-business file exchange over HTTP (Transfer Family supports it).',
+  'ASFF':'AWS Security Finding Format - the JSON schema for findings in Security Hub CSPM.',
+  'ASN':'Autonomous System Number - the number that identifies a network in BGP.',
+  'BAA':'Business Associate Addendum - the HIPAA contract you accept with AWS (in AWS Artifact) before storing health data.',
+  'BFD':'Bidirectional Forwarding Detection - detects a failed link in well under a second so BGP can fail over quickly.',
+  'CIS':'Center for Internet Security - publishes security hardening benchmarks (a Security Hub CSPM standard).',
+  'CISA':'Cybersecurity and Infrastructure Security Agency - US agency that keeps the catalog of known exploited vulnerabilities.',
+  'CNAME':'Canonical name record - a DNS alias to another name; not allowed at the zone apex (use a Route 53 alias record).',
+  'CNG':'Cryptography API: Next Generation - the Windows cryptography interface (CloudHSM provides a provider for it).',
+  'CNSA':'Commercial National Security Algorithm Suite - the NSA set of approved algorithms (CNSA 2.0 adds post-quantum ones).',
+  'CRR':'Cross-Region Replication - S3 copies new objects asynchronously to a bucket in another Region.',
+  'CRT':'AWS Common Runtime - the high-performance transfer library used by newer AWS SDKs and the CLI for S3.',
+  'CSP':'Content Security Policy - a browser security header that limits where scripts and content may load from.',
+  'CVE':'Common Vulnerabilities and Exposures - the public identifier for a known software vulnerability (for example CVE-2024-1234).',
+  'CVSS':'Common Vulnerability Scoring System - a 0-10 severity score for vulnerabilities.',
+  'DFS':'Distributed File System - Windows namespaces that join many SMB shares into one tree (FSx for Windows supports it).',
+  'DGA':'Domain generation algorithm - malware that invents many domain names to reach its command server.',
+  'DoH':'DNS over HTTPS - DNS queries sent encrypted inside HTTPS.',
+  'DSSE':'Dual-layer server-side encryption - S3 applies two independent layers of encryption with KMS keys.',
+  'DTO':'Data transfer out - traffic leaving AWS or a Region, billed per GB.',
+  'ECC':'Elliptic curve cryptography - public-key cryptography with smaller keys than RSA.',
+  'ECDH':'Elliptic-curve Diffie-Hellman - the classical key agreement used in TLS today.',
+  'EDNS0':'Extension mechanisms for DNS - lets a resolver pass extra data such as the client subnet.',
+  'EPSS':'Exploit Prediction Scoring System - the probability that a vulnerability will be exploited soon.',
+  'FIPS':'Federal Information Processing Standards - US government standards; FIPS 140-3 validates cryptographic modules.',
+  'FSBP':'AWS Foundational Security Best Practices - the baseline standard in Security Hub CSPM.',
+  'FTPS':'FTP over TLS - file transfer protocol with TLS encryption.',
+  'GA':'General availability - a feature is released for production use (not preview).',
+  'GCM':'Galois/Counter Mode - an AES mode that encrypts and authenticates data.',
+  'GDPR':'General Data Protection Regulation - the EU law on personal data protection.',
+  'GUID':'Globally unique identifier.',
+  'HDD':'Hard disk drive - magnetic storage (EBS st1 and sc1 are HDD-backed).',
+  'HDFS':'Hadoop Distributed File System.',
+  'HIPAA':'Health Insurance Portability and Accountability Act - the US law protecting health information.',
+  'HMAC':'Hash-based message authentication code - a keyed hash that proves a message was not changed (KMS has HMAC keys).',
+  'HPC':'High-performance computing - large parallel compute jobs (FSx for Lustre is the usual file system).',
+  'HSTS':'HTTP Strict Transport Security - a header telling browsers to use HTTPS only.',
+  'IOPS':'Input/output operations per second - a storage performance measure.',
+  'ISO':'International Organization for Standardization - publishes standards such as ISO 27001.',
+  'JCE':'Java Cryptography Extension - the Java cryptography interface (CloudHSM provides a provider for it).',
+  'KEM':'Key encapsulation mechanism - wraps a shared secret with a public key (ML-KEM is the post-quantum one).',
+  'LACP':'Link Aggregation Control Protocol - the protocol that bundles links into a LAG.',
+  'LAG':'Link aggregation group - several Direct Connect ports bundled into one logical connection.',
+  'MACsec':'IEEE 802.1AE MAC Security - layer 2 encryption on a single link (available on dedicated Direct Connect ports at certain speeds).',
+  'MED':'Multi-Exit Discriminator - a BGP attribute that suggests which entry point to prefer.',
+  'ML':'Machine learning.',
+  'ML-DSA':'Module-Lattice-Based Digital Signature Algorithm (NIST FIPS 204) - a post-quantum signature algorithm.',
+  'ML-KEM':'Module-Lattice-Based Key-Encapsulation Mechanism (NIST FIPS 203) - post-quantum key establishment.',
+  'MTU':'Maximum transmission unit - the largest packet size a link carries.',
+  'mTLS':'Mutual TLS - both client and server present certificates and verify each other.',
+  'NFS':'Network File System - the Unix and Linux file-sharing protocol (EFS, FSx for ONTAP and OpenZFS).',
+  'NIST':'National Institute of Standards and Technology - US standards body (SP 800-53 controls, post-quantum standards).',
+  'NTFS':'NT File System - the Windows file system and its permission model.',
+  'NTP':'Network Time Protocol.',
+  'NVD':'National Vulnerability Database - NIST database of CVEs with severity data.',
+  'OTel':'OpenTelemetry - the open standard for metrics, logs and traces.',
+  'PHI':'Protected health information - health data covered by HIPAA.',
+  'PHZ':'Private hosted zone - a Route 53 DNS zone visible only in the VPCs associated with it.',
+  'PKCS':'Public-Key Cryptography Standards - PKCS #11 is the standard HSM programming interface.',
+  'POP':'Point of presence - a CloudFront edge location.',
+  'POSIX':'Portable Operating System Interface - standard Unix file and permission semantics.',
+  'PPS':'Packets per second.',
+  'QPS':'Queries per second.',
+  'RSA':'Rivest-Shamir-Adleman - a widely used public-key algorithm (not quantum-safe).',
+  'RTC':'S3 Replication Time Control - replicates most objects within seconds and 99.99% within 15 minutes, with metrics.',
+  'SAST':'Static application security testing - scanning source code for flaws.',
+  'SBOM':'Software bill of materials - the list of components and versions inside software.',
+  'SCA':'Software composition analysis - scanning third-party dependencies for known vulnerabilities.',
+  'SFTP':'SSH File Transfer Protocol.',
+  'SIEM':'Security information and event management - a central tool that collects and correlates security logs and alerts.',
+  'SLH-DSA':'Stateless Hash-Based Digital Signature Algorithm (NIST FIPS 205) - a hash-based post-quantum signature.',
+  'SMB':'Server Message Block - the Windows file-sharing protocol (FSx for Windows File Server).',
+  'SOC':'System and Organization Controls - independent audit reports (SOC 1, 2, 3) available in AWS Artifact.',
+  'SRA':'AWS Security Reference Architecture - AWS guidance for security accounts and services in a multi-account setup.',
+  'SRR':'Same-Region Replication - S3 copies new objects asynchronously to another bucket in the same Region.',
+  'SSD':'Solid state drive - flash storage (EBS gp3 and io2 are SSD-backed).',
+  'SSE':'Server-side encryption - the service encrypts data at rest (for example SSE-S3, SSE-KMS).',
+  'SSM':'AWS Systems Manager (its old name was Simple Systems Manager, hence SSM).',
+  'STRIDE':'Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege - threat modeling categories.',
+  'iSCSI':'Internet Small Computer Systems Interface - block storage over an IP network (FSx for ONTAP, Volume Gateway).'
+}
+import json, sys
+if len(sys.argv) > 1:
+    NEW = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+m = re.search(r"\n\};\nfunction annotateAbbr", t)
+existing = set(re.findall(r"^\s*'([^']+)':", t, re.M))
+add = [k for k in NEW if k not in existing]
+lines = "".join(",\n  '%s':'%s'" % (k, NEW[k].replace("'", "\\'")) for k in add)
+t = t[:m.start()] + lines + t[m.start():]
+p.write_text(t, encoding="utf-8", newline="\n")
+print("added", len(add), "skipped", len(NEW) - len(add))

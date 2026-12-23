@@ -1,0 +1,55 @@
+<!-- ================= D5S07 CONTAINERS ACROSS CLUSTERS AND REGIONS ================= -->
+<section class="sec" id="d5s07" data-title="Containers across clusters and Regions" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Containers across clusters and Regions: identical clusters, externalized state, replicated images</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an EKS cluster or ECS cluster lives in <b>one Region</b>, so multi-Region container DR means <b>one identical cluster per Region</b> built from Git or IaC, <b>stateless</b> workloads whose state sits in Aurora Global Database or DynamoDB global tables, <b>images replicated</b> with ECR replication, and Route 53 or Global Accelerator (plus an ARC Region switch plan) to move users between them.</p>
+
+  <h3>Why it matters</h3>
+  <p>Containers make compute easy to recreate, which tempts teams to think DR is solved. It is not: the cluster configuration, the images, the secrets and above all the <b>data</b> must already exist in the recovery Region. Exam stems test whether you know which of these replicate by themselves (none do) and which tool replicates each one.</p>
+
+  <h3>The pattern: same cluster twice, state outside</h3>
+  <div class="tw"><table class="t">
+    <tr><th>What must exist in the recovery Region</th><th>How it gets there</th></tr>
+    <tr><td><b>Cluster and workload configuration</b></td><td>EKS: <b>GitOps</b>. A controller such as <b>Argo CD</b> keeps every cluster in sync with the manifests in Git. <span class="chip v">Nov 2025</span> <b>EKS Capabilities</b> provide managed Argo CD (and ACK and kro) running in AWS-owned accounts. ECS: task definitions and services deployed <b>per Region</b> by CloudFormation or CDK (Day 5, CloudFormation and CDK).</td></tr>
+    <tr><td><b>Container images</b></td><td><b>ECR private replication</b> (Day 3, Container image supply chain) copies images to other Regions and accounts, filtered by repository prefix. Pulling from the primary Region's registry at failover would depend on the failed Region.</td></tr>
+    <tr><td><b>Application data</b></td><td>Kept <b>outside the cluster</b>: Aurora Global Database or DynamoDB global tables (Day 3, Relational HA and Aurora Global Database; NoSQL at global scale), S3 Replication. Pods stay stateless and replaceable.</td></tr>
+    <tr><td><b>Secrets</b></td><td>Secrets Manager replica secrets in the recovery Region (a replica can be promoted to standalone).</td></tr>
+    <tr><td><b>State that must live in the cluster</b></td><td><span class="chip v">Nov 2025</span> <b>AWS Backup for EKS</b>: one composite recovery point of cluster state plus persistent volumes, copied cross-Region and cross-account, restored to a new or existing cluster. The open-source alternative is <b>Velero</b> (resources to S3, volumes as EBS snapshots).</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Routing between clusters:</b> each Region exposes its own ALB or NLB (Day 3, Ingress patterns). Route 53 failover or latency records with health checks, or Global Accelerator endpoint groups, send users to the healthy Region (Day 2, Global traffic routing).</li>
+    <li><b>Active/passive or active/active:</b> both work. Passive clusters run a small replica count (warm standby); active/active needs each Region sized to absorb the other's load.</li>
+    <li><b>Orchestration:</b> ARC Region switch has <b>EKS resource scaling</b> and <b>ECS service scaling</b> execution blocks that grow the standby to a percentage of the source Region's recent peak (previous section).</li>
+    <li><b>AZ events stay inside the cluster:</b> spread pods across AZs and use ARC zonal shift, which supports EKS, instead of a Regional failover.</li>
+  </ul>
+  <div class="anim" id="a-d5s07-eks"></div>
+
+  <div data-opt="Deep dive: the details that break container failovers">
+    <ul>
+      <li><b>EBS-backed persistent volumes are AZ-scoped.</b> A pod that wrote to an EBS volume in us-east-1 has no data in us-west-2 unless something copied it. Prefer external data stores; otherwise accept the RPO of your AWS Backup schedule.</li>
+      <li><b>ECR replication timing.</b> Replication applies to images pushed after the rule exists. <span class="chip v">Oct 2026</span> Backfill can now copy existing images, and <span class="chip v">Nov 2026</span> delete replication can mirror deletions; both are too recent to be exam answers. Cross-account replication needs a registry permissions policy in the destination account.</li>
+      <li><b>Pull through cache is not DR.</b> An ECR-to-ECR pull through cache fetches from the upstream registry on first pull, which at failover may be the failed Region. Replication pre-positions the images.</li>
+      <li><b>Cluster add-ons and controllers</b> (Load Balancer Controller, Karpenter, external DNS) belong in Git with the workloads, or the standby cluster comes up without ingress or capacity.</li>
+      <li><b>Image tags:</b> deploy by immutable tag or digest in both Regions, so GitOps cannot run different code in each.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Treat the cluster as cattle: everything in it is declared in Git or IaC and reconciled into every Region, images are replicated on push, and all durable state lives in a multi-Region data service. Then failover is only "scale the standby, promote the data, move the traffic", which a Region switch plan can run.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Stretch one EKS cluster across two Regions." An EKS cluster is Regional; use one cluster per Region.</li>
+    <li>"ECR images are available in every Region automatically." Only if a replication rule copies them there.</li>
+    <li>"Velero or AWS Backup gives seconds of RPO." They take scheduled backups; seconds of RPO comes from replicated data stores.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "configuration drift between clusters", "many clusters" point to <b>GitOps</b> (managed Argo CD); "images unavailable in the DR Region" to <b>ECR replication</b>; "back up cluster state and persistent volumes" to <b>AWS Backup for EKS</b>; "RPO of seconds for application data" to <b>Aurora Global Database or DynamoDB global tables</b>; "scale standby tasks or pods during failover" to <b>Region switch</b> blocks.</li>
+    <li><b>Usual distractors:</b> one cluster across Regions; pulling images cross-Region from the primary; nightly backup restores for an RPO of seconds; manual kubectl applies to the standby.</li>
+    <li><b>Deciding detail:</b> does the recovery Region already hold configuration, images, secrets and data without calling the failed Region?</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Self-managed Argo CD or the EKS managed capability?</dt><dd>Both use the same GitOps model. The managed capability runs Argo CD in AWS-owned accounts, so you do not operate, patch or scale it; that matters most when one control point manages many clusters in several Regions.</dd>
+    <dt>When do I need AWS Backup for EKS if my pods are stateless?</dt><dd>For the pieces that are not in Git (for example cluster resources created by operators) and for any persistent volumes, and as a point-in-time copy against a bad change that GitOps would otherwise sync everywhere.</dd>
+    <dt>Route 53 or Global Accelerator in front of two clusters?</dt><dd>Route 53 for DNS-based failover and latency routing at low cost; Global Accelerator for static anycast IPs, non-HTTP traffic and failover not delayed by DNS caching.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds the four things that must already be in the recovery Region for an EKS application to fail over, and which AWS feature puts each there.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>An EKS cluster is Regional, so I run an identical cluster in the recovery Region. Its configuration comes from Git: Argo CD, ideally the managed EKS capability, reconciles the same manifests and add-ons into both clusters. The images must be local, so ECR replication copies each pushed image to the recovery Region. Secrets are replicated with Secrets Manager replica secrets. The data must already be there, so the pods are stateless and the state sits in Aurora Global Database or DynamoDB global tables; whatever must live in the cluster, such as persistent volumes, is protected with AWS Backup for EKS and copied cross-Region, at the RPO of its schedule. At failover a Region switch plan scales the standby pods, promotes the database and moves traffic with Route 53 or Global Accelerator.</div></div>
+  <div class="quiz" data-q="d5s07"></div>
+</section>

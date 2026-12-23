@@ -1,0 +1,80 @@
+<!-- ================= D3S14 CACHING ================= -->
+<section class="sec" id="d3s14" data-title="Caching" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Caching: patterns, invalidation, DAX vs ElastiCache, and caching at the edge</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a cache trades <b>freshness for speed</b>: <b>cache-aside</b> fills on a read miss, <b>write-through</b> updates on every write, a <b>TTL</b> bounds staleness, and the layer follows the source: <b>DAX</b> for DynamoDB, <b>ElastiCache</b> for anything else, <b>CloudFront or API Gateway</b> at the edge.</p>
+
+  <h3>Why it matters</h3>
+  <p>Skill 1.5.6 is caching strategy. Stems say "overloaded by repeated reads", "microsecond latency" or "users see old prices after an update". The answer depends on how stale data may be and whether reads must be strongly consistent.</p>
+
+  <h3>Four patterns</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Pattern</th><th>How it works</th><th>Good</th><th>Watch out</th></tr>
+    <tr><td><b>Cache-aside</b> (lazy loading)</td><td>App reads the cache; on a <b>miss</b> it reads the database and writes the result to the cache</td><td>Caches only what is read; a lost node means misses, not errors</td><td>Every miss costs three trips; data goes <b>stale</b> when the database changes</td></tr>
+    <tr><td><b>Write-through</b></td><td>Every database write also updates the cache</td><td>Cache stays current for writes that go through the app</td><td>Every write costs more; unread data fills the cache; a new node starts empty</td></tr>
+    <tr><td><b>Write-behind</b> (write-back)</td><td>App writes to the cache; the cache contents are flushed to the database <b>later</b></td><td>Fastest writes; absorbs write bursts</td><td>Writes not yet flushed are <b>lost</b> if the cache fails; needs a durable buffer</td></tr>
+    <tr><td><b>TTL</b> (expiry)</td><td>Each key expires after N seconds and is reloaded on the next miss</td><td>Bounds how stale data can get; catches missed invalidations</td><td>Too short: low hit rate; same TTL everywhere: keys expire together</td></tr>
+  </table></div>
+  <p>AWS's guidance: <b>cache-aside as the foundation</b>, <b>write-through</b> for data sure to be read (leaderboards), a <b>TTL on every key</b>, and on an update <b>delete the key</b> (invalidation) so the next read reloads it.</p>
+  <div class="anim" id="a-d3s14-patterns"></div>
+
+  <h3>Thundering herd: when the cache stops protecting the database</h3>
+  <p>When a hot key expires or a new, empty node joins, many requests miss <b>at the same moment</b> and all run the same expensive query. Fixes: <b>request coalescing</b> (only one request refills a key, the rest wait for it), <b>prewarming</b> new nodes before they take traffic, and <b>random jitter on TTLs</b> so keys do not expire together.</p>
+
+  <h3>DAX or ElastiCache</h3>
+  <div class="cmp"><div><h4>DynamoDB Accelerator (DAX)</h4><ul>
+    <li>In-memory cluster in your VPC, <b>API-compatible</b> with DynamoDB: swap the client, no cache code. Reads in <b>microseconds</b>.</li>
+    <li><b>Item cache</b> (GetItem, BatchGetItem) and a separate <b>query cache</b> (Query, Scan); item TTL default <b>5 minutes</b>.</li>
+    <li><b>Write-through</b>: writes go to DynamoDB first, then to the item cache.</li>
+    <li>Serves <b>eventually consistent reads only</b>. Strongly consistent reads and TransactGetItems <b>pass through</b> to DynamoDB and are not cached.</li>
+    <li>Use at least <b>3 nodes in several AZs</b>; replication between nodes is eventually consistent.</li>
+  </ul></div><div><h4>Amazon ElastiCache</h4><ul>
+    <li>A general cache in front of <b>any</b> source (RDS, Aurora, APIs, computed results). The app manages it (a <b>side cache</b>).</li>
+    <li>Engines: <b>Valkey</b> (AWS's lower-priced default: 33% lower on Serverless, 20% node-based), <b>Redis OSS</b>, <b>Memcached</b>.</li>
+    <li><b>Serverless</b>: one endpoint, no capacity planning, scales out on its own, Multi-AZ, 99.99% SLA, TLS only.</li>
+    <li>Node-based: Valkey/Redis OSS <b>cluster mode</b> shards data; <b>Memcached has no replication or failover</b>.</li>
+    <li><b>Global Datastore</b> (Valkey, Redis OSS): one primary cluster plus up to <b>2</b> secondary Regions for local reads and DR.</li>
+  </ul></div></div>
+  <p>DAX traps: writes that <b>bypass DAX</b> (another app, or replication into a <b>global table replica</b>) leave items stale until their TTL, and an item write <b>does not refresh the query cache</b>.</p>
+
+  <h3>Where to cache: the layers</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Layer</th><th>What fits</th></tr>
+    <tr><td>Browser and <b>CloudFront</b></td><td>Static and shared responses, controlled by cache policy and Cache-Control headers (Day 2, Global traffic routing)</td></tr>
+    <tr><td><b>API Gateway</b> REST API stage cache</td><td>GET responses per cache key; default TTL <b>300 s</b>, maximum <b>3,600 s</b>; responses up to 1 MB; billed per hour by cache size</td></tr>
+    <tr><td>In-process memory</td><td>Small, very hot, read-only data; each host has its own copy, so hosts can disagree</td></tr>
+    <tr><td>ElastiCache</td><td>Shared results, sessions, computed pages, rate limits</td></tr>
+    <tr><td>DAX</td><td>Hot DynamoDB items read with eventual consistency</td></tr>
+  </table></div>
+
+  <div data-opt="Deep dive: Builders' Library lessons and node-based ElastiCache">
+    <ul>
+      <li><b>Cache addiction:</b> after months with a high hit rate, teams shrink the database. Then a cold or failed cache sends full load to a database that can no longer take it. Test with the cache <b>disabled</b>, and cap or shed load to the database during a cache outage.</li>
+      <li><b>Negative caching:</b> cache "not found" and error results too, with their own short TTL, or a missing item hammers the database on every request. DAX does this for items that do not exist.</li>
+      <li><b>Soft and hard TTL:</b> refresh at the soft TTL, but if the source is down keep serving the old value until the hard TTL. The IAM client uses this.</li>
+      <li><b>Inline vs side cache:</b> inline caches (DAX, HTTP caches) need no app logic but become part of the availability path; side caches (ElastiCache) let the app fall back.</li>
+      <li><b>Node-based ElastiCache details:</b> Valkey and Redis OSS with cluster mode enabled split data over up to 500 shards, support online resharding and require automatic failover; with cluster mode disabled there is one shard with replicas. Memcached is multi-threaded and partitions data over nodes, but has no replication, failover or (for node-based clusters) backups.</li>
+      <li><b>Evictions:</b> ElastiCache for Valkey and Redis OSS default to <code>volatile-lru</code> (evict the least recently used keys that have a TTL). Regular evictions usually mean the cache needs more memory.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Cache only results that are <b>reused across requests</b>, and write down how stale each may be: that number is its TTL. Emit hit, miss and eviction metrics from day one.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"DAX speeds up strongly consistent reads." It passes them through to DynamoDB uncached.</li>
+    <li>"Write-through means the cache is never stale." Writes that bypass the cache (a batch job) still make it stale.</li>
+    <li>"With a cache, the database can be shrunk for good." It must survive a cold or failed cache.</li>
+    <li>"ElastiCache is a durable store." Treat it as a cache and keep a source of truth (MemoryDB is the durable in-memory option, Day 3, Choosing a database).</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "DynamoDB, microsecond reads, minimal code changes" &rarr; DAX. "RDS or Aurora overloaded by repeated queries", "session store", "leaderboard" &rarr; ElastiCache (Valkey). "Reads in other Regions with low latency, cache" &rarr; Global Datastore. "Same API response for many users" &rarr; API Gateway or CloudFront caching. "Database spikes when cache keys expire" &rarr; coalescing, jittered TTLs, prewarming.</li>
+    <li><b>Usual distractors:</b> DAX for strongly consistent reads; DAX in front of RDS; read replicas when the stem asks for microseconds; Memcached when the stem needs replication, failover or sorted sets.</li>
+    <li><b>Deciding detail:</b> the consistency the reads need and which database sits behind the cache.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Invalidation or write-through?</dt><dd>Invalidation is simpler and never caches unread data; write-through suits values that are expensive to compute and sure to be read. Many systems use both, with TTLs as the safety net.</dd>
+    <dt>DAX or ElastiCache in front of DynamoDB?</dt><dd>DAX for item-level caching with no cache code. ElastiCache for computed or aggregated results, several sources, or sorted sets.</dd>
+    <dt>What TTL should I start with?</dt><dd>The longest staleness the business accepts for that data, plus random jitter.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how cache-aside and write-through behave on reads and writes, and when DAX does not help.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>With cache-aside the app reads the cache first; on a miss it reads the database and stores the result, so only requested data is cached, but a database update leaves the cached copy stale until the key is deleted or its TTL expires. With write-through every write through the app also updates the cache, so those reads are fresh, at the cost of slower writes and caching data nobody reads; writes that bypass the cache still make it stale. Both need TTLs and protection against many misses at once. DAX is a write-through cache for DynamoDB that serves only eventually consistent reads, so strongly consistent reads, transactional reads, and writes that bypass it, such as global table replication, get no benefit or leave stale items.</div></div>
+  <div class="quiz" data-q="d3s14"></div>
+</section>

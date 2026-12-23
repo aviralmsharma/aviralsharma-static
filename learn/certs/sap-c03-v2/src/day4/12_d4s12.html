@@ -1,0 +1,101 @@
+<!-- ================= D4S12 COST-AWARE DESIGN AND RIGHTSIZING ================= -->
+<section class="sec" id="d4s12" data-title="Cost-aware design and rightsizing" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Cost-aware design and rightsizing: choose the cost shape, then remove the waste</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every compute option has a <b>cost shape</b> (what you pay when idle, and how cost grows with load), so pick the shape that matches the traffic, use <b>Graviton/arm64</b> where the code allows, choose <b>Step Functions Express</b> for short high-volume flows and <b>Standard</b> for long or waiting ones, then let <b>Compute Optimizer</b> and <b>Cost Optimization Hub</b> find over-sized and idle resources and let <b>scaling</b> follow demand down to zero where possible.</p>
+
+  <h3>Why it matters</h3>
+  <p>Purchase options (previous section) lower the price of each unit; design decides how many units you buy. Skills 3.1.2 and 3.1.3 test both: the stem describes a traffic pattern or a workflow and asks for the cheapest design, or shows utilization data and asks what to change. The usual trap is a correct but expensive design.</p>
+
+  <h3>Cost shapes: what you pay when nothing happens</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Option</th><th>You pay for</th><th>Idle cost</th><th>Cheapest when</th></tr>
+    <tr><td>Lambda (Event Functions)</td><td>Requests plus GB-seconds, in 1 ms steps</td><td><b>Zero</b></td><td>Low, bursty or unpredictable traffic</td></tr>
+    <tr><td>Lambda Managed Instances <span class="chip v">2025-11</span></td><td>EC2 instance price + management fee of <b>15% of On-Demand</b> (9.75% for G-series GPU) + requests; <b>no duration charge</b></td><td>The instances you keep running</td><td>Steady, high-volume functions; Compute and EC2 Instance Savings Plans and RIs apply to the instance part</td></tr>
+    <tr><td>Fargate</td><td>vCPU and GB per second while the task runs (1-minute minimum)</td><td>Running tasks, even if idle</td><td>Sustained throughput without managing hosts</td></tr>
+    <tr><td>EC2 (ECS, EKS or plain)</td><td>Instance-seconds, busy or idle</td><td>All provisioned headroom</td><td>High, steady utilization that you keep high with packing, Savings Plans and Spot</td></tr>
+  </table></div>
+  <p class="small">Lambda list price (us-east-1 list price, read Dec 2026): 0.20 USD per 1M requests and 0.0000166667 USD per GB-second (x86, first tier); free tier 1M requests and 400,000 GB-seconds per month. Compute Savings Plans cover EC2, Fargate and Lambda (previous section).</p>
+  <div class="arch"><svg viewBox="0 0 900 260" role="img" aria-label="Monthly cost against steady load for Lambda, Fargate and EC2">
+    <path class="ln" d="M80,220 L860,220"/><path class="ln" d="M80,220 L80,20"/>
+    <text class="m" x="470" y="248" text-anchor="middle">steady load (requests per second, sustained)</text>
+    <text class="m" x="30" y="120" transform="rotate(-90 30 120)" text-anchor="middle">monthly cost</text>
+    <path d="M80,220 L560,30" style="fill:none;stroke:#ED7100;stroke-width:3"/>
+    <text x="566" y="34" style="fill:#ED7100;font-weight:700">Lambda: starts at zero, grows with every request</text>
+    <path d="M80,190 L260,190 L260,165 L440,165 L440,140 L620,140 L620,115 L800,115 L800,90 L860,90" style="fill:none;stroke:#8C4FFF;stroke-width:3"/>
+    <text x="640" y="108" style="fill:#8C4FFF;font-weight:700">Fargate: steps per task</text>
+    <path d="M80,175 L380,175 L380,150 L680,150 L680,125 L860,125" style="fill:none;stroke:#527FFF;stroke-width:3;stroke-dasharray:8 5"/>
+    <text x="700" y="145" style="fill:#527FFF;font-weight:700">EC2 + Savings Plan: big steps, lowest slope</text>
+    <text class="m" x="200" y="214">crossover depends on your numbers</text>
+  </svg><div class="cap2">Shapes, not prices. Lambda wins while the line is below the floor of the always-on options; past the crossover, capacity you keep busy is cheaper per request. AWS's Fargate-or-Lambda guide says the same: Lambda for low or bursty volume, Fargate for sustained high throughput.</div></div>
+  <div data-opt="Deep dive: newer Lambda billing models">
+    <ul>
+      <li><span class="chip chg">New Oct 2026</span> <b>Web Functions</b> bill requests plus <b>active CPU time</b> and held memory, not time spent waiting on I/O, which suits API backends that mostly wait on downstream calls.</li>
+      <li><span class="chip chg">New Jun 2026</span> <b>MicroVMs</b> bill per instance-second for isolated sandboxes with full lifecycle control.</li>
+      <li><b>Durable functions</b> run workflows up to 1 year with no duration charge while waiting; you pay for durable operations, data and retention (Day 3, Durable workflows).</li>
+    </ul>
+    <p>These arrived after the exam's questions were written, so treat them as design knowledge, not exam answers.</p>
+  </div>
+
+  <h3>Graviton and arm64</h3>
+  <ul>
+    <li><b>Graviton</b> EC2 instances give up to <b>40% better price performance</b> than comparable x86 instances, up to 20% lower cost and up to 60% less energy for the same performance (AWS figures).</li>
+    <li><b>Lambda on arm64</b>: up to <b>34% better price performance</b> (AWS's 2021 launch claim). It is one setting per function once the code and layers build for arm64.</li>
+    <li>Fargate, RDS, Aurora and ElastiCache also offer Graviton options. Interpreted languages usually move with no code change.</li>
+  </ul>
+  <div data-opt="Deep dive: what a Graviton migration involves">
+    <ul>
+      <li>For managed databases and caches the change is an instance class. For your own code the work is in the build: multi-architecture container images, and native libraries and agents compiled for arm64.</li>
+      <li><span class="chip v">2026-06</span> Graviton5 (M9g) is GA with up to 25% better compute performance than Graviton4.</li>
+    </ul>
+  </div>
+
+  <h3>Step Functions: Standard or Express?</h3>
+  <p>Day 3, Durable workflows covered the semantics: Standard runs up to 1 year with exactly-once execution, Express up to 5 minutes with at-least-once (asynchronous) execution. The price models are different in kind (us-east-1 list price, read Dec 2026):</p>
+  <div class="cmp"><div><h4>Standard: pay per state transition</h4><ul>
+    <li><b>0.000025 USD per transition</b> (0.025 per 1,000), 4,000 free per month. Every retry is a transition.</li>
+    <li>Time spent waiting (Wait states, callbacks, long Task states) costs nothing extra.</li>
+  </ul></div><div><h4>Express: pay per request plus duration</h4><ul>
+    <li><b>1.00 USD per 1M requests</b> plus <b>0.00001667 USD per GB-second</b> (first tier), duration rounded up to 100 ms, memory in 64 MB chunks.</li>
+    <li>The number of states does not matter; <b>time</b> does, including waiting.</li>
+  </ul></div></div>
+  <p><b>Worked example:</b> 5 transitions, 1 second, 64 MB. Standard: 5 x 0.000025 = 0.000125 USD per execution. Express: 0.000001 + 1 x 0.0625 x 0.00001667 = about 0.000002 USD, roughly 60 times cheaper. Express stays cheaper until the execution lasts about 2 minutes at this size; then Standard wins. That is the mechanism behind AWS's rule of thumb: <b>short, many-step, high-volume flows without callbacks or job-run (.sync) patterns are cheaper as Express</b>; long waits, human approvals and non-idempotent steps belong in Standard. Distributed Map bills one transition per child iteration, so batch items.</p>
+  <div class="anim" id="a-d4s12-sfn"></div>
+
+  <h3>Rightsizing: Compute Optimizer and Cost Optimization Hub</h3>
+  <ul>
+    <li><b>AWS Compute Optimizer</b> (opt-in, per account or organization) uses CloudWatch utilization to recommend better sizes and types. Lookback is <b>14 days</b> by default, <b>93 days</b> with paid enhanced infrastructure metrics. Memory inside EC2 is visible only if you send memory metrics (CloudWatch agent, or Datadog and Dynatrace integrations).</li>
+    <li>Coverage today: EC2, Auto Scaling groups, EBS, Lambda, ECS on Fargate, commercial software licenses, Aurora and RDS, NAT gateways, DynamoDB, ElastiCache, MemoryDB, DocumentDB, WorkSpaces and SageMaker. Older study material lists only the first five.</li>
+    <li><b>Idle detection</b> flags resources doing nothing; in Jun 2026 it was added for DynamoDB provisioned tables, ElastiCache, MemoryDB, DocumentDB, WorkSpaces and SageMaker endpoints.</li>
+    <li><b>Cost Optimization Hub</b> is a free console feature that gathers 18+ recommendation types (rightsizing, Graviton migration, idle, RDS and Aurora, RIs, Savings Plans) across accounts and Regions, <b>removes double-counted savings</b>, reflects your negotiated discounts and can be exported with Data Exports.</li>
+  </ul>
+  <p><b>Order matters:</b> rightsize, migrate to Graviton and delete idle resources first, then size commitments to the smaller footprint. Cost Optimization Hub's deduplication exists for this reason: rightsizing an instance and covering it with a Savings Plan cannot both save the full amount.</p>
+
+  <h3>Scaling for cost</h3>
+  <ul>
+    <li><b>Scheduled scaling</b> for known patterns: set desired capacity at fixed times, for example dev and test to zero at night and on weekends. A stopped EC2 instance stops compute charges, but its EBS volumes are still billed.</li>
+    <li><b>Target tracking</b> holds a metric (such as CPU at 60%) with AWS-managed alarms, so capacity follows load instead of a fixed peak-sized fleet. <b>Predictive scaling</b> forecasts recurring patterns once it has at least 24 hours of history.</li>
+    <li><b>Fargate Spot</b>: up to <b>70%</b> off Fargate for ECS tasks that tolerate interruption. The task gets a 2-minute warning (EventBridge task state change and SIGTERM; <code>stopTimeout</code> up to 120 s). ECS does <b>not</b> fall back to On-Demand by itself, so mix providers in a <b>capacity provider strategy</b>: a <code>base</code> on FARGATE for the minimum and a <code>weight</code> split for the rest.</li>
+    <li><b>Scale to zero</b> where possible: Lambda, ECS services at zero tasks, Aurora Serverless v2 with a 0 ACU minimum <span class="chip v">2024-11</span>.</li>
+  </ul>
+
+  <div class="callout tip"><b class="h">Design tip</b>Make cost a design input: write down request rate, duration and idle hours, then pick the cost shape. After launch, review Cost Optimization Hub monthly; much of the saving is switching off what nobody uses.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Serverless is always cheaper." It is cheapest at low and bursty volume; at steady high volume, kept-busy capacity (Fargate, EC2, Lambda Managed Instances) usually costs less per request.</li>
+    <li>"Express is always cheaper than Standard." It bills duration, so long-running or waiting workflows can cost more, and anything over 5 minutes cannot run as Express.</li>
+    <li>"Fargate Spot falls back to On-Demand when capacity runs out." It does not; you design the fallback with a capacity provider strategy.</li>
+    <li>"Buy the Savings Plan first, rightsize later." The commitment is in dollars per hour, so shrinking the fleet afterwards leaves commitment idle.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "high volume, short, event processing, idempotent" &rarr; Step Functions Express. "Human approval, days, exactly once" &rarr; Standard. "Unpredictable, idle most of the day" &rarr; Lambda or scale to zero. "Interruptible ECS tasks" &rarr; Fargate Spot in a capacity provider strategy. "Predictable business-hours load" &rarr; scheduled or predictive scaling. "Over-provisioned, across accounts" &rarr; Compute Optimizer plus Cost Optimization Hub.</li>
+    <li><b>Usual distractors:</b> Express for workflows longer than 5 minutes or with callbacks; a fixed peak-sized fleet "for reliability"; Fargate Spot for a customer-facing API without an On-Demand base; buying commitments before rightsizing.</li>
+    <li><b>Deciding detail:</b> for Step Functions, duration and waiting versus number of transitions; for compute, how many hours a day the capacity would sit idle.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can I mix Standard and Express?</dt><dd>Yes, and it is often the cheapest design: a Standard parent handles long waits and approvals and calls Express children for the short, high-volume parts, or an Express flow starts a Standard execution only for the rare case that needs to wait.</dd>
+    <dt>When does Lambda Managed Instances beat normal Lambda?</dt><dd>When traffic is steady and high enough to keep instances busy: there is no duration charge, one environment serves many requests at once, and Savings Plans apply to the instances. For spiky or low traffic, normal Lambda's zero idle cost wins.</dd>
+    <dt>How much should I trust a rightsizing recommendation?</dt><dd>Check the lookback covers your peaks (monthly jobs need the 93-day option), that memory metrics are included, and the performance risk rating; then change one environment first and watch latency.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds when Step Functions Express is cheaper than Standard, and why.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Standard bills per state transition, 0.025 USD per 1,000 in us-east-1, and nothing for time, so a long wait is free but every state and every retry costs. Express bills 1 USD per million requests plus GB-seconds of duration, so the number of states does not matter but every second does, waiting included. A short flow of a few states that finishes in a second costs tens of times less as Express. As duration grows, Express's duration charge catches up; with a few transitions and small memory, the break-even is around two minutes. Express also stops at five minutes and is at-least-once, so long waits, callbacks, human approvals and non-idempotent steps go to Standard, and the two can be combined.</div></div>
+  <div class="quiz" data-q="d4s12"></div>
+</section>

@@ -1,0 +1,132 @@
+<!-- ================= D5S12 PIPELINES ACROSS ACCOUNTS AND REGIONS ================= -->
+<section class="sec" id="d5s12" data-title="Pipelines across accounts and Regions" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Pipelines across accounts and Regions: CodePipeline V2, CodeBuild, CodeDeploy and artifact promotion</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> run one <b>CodePipeline V2</b> pipeline in a <b>tooling account</b>, build the artifact <b>once</b>, encrypt the artifact bucket with a <b>KMS customer managed key</b> whose key policy trusts the target accounts, and let the pipeline <b>assume a deploy role</b> in each of dev, test and prod in turn, with a manual approval and alarm-based rollback before and after prod; for more Regions add an <b>artifact store per Region</b> or use <b>CDK Pipelines</b> waves.</p>
+
+  <h3>Why it matters</h3>
+  <p>A multi-account organization (Day 1, Accounts, Organizations and OUs) keeps prod apart from dev, so a release must cross account boundaries without anyone holding long-lived prod credentials. Skills 5.2.1 and 5.2.3 <span class="chip new">C03 new</span> ask how to build that path. Exam stems test the three pieces that make it work: <b>key policy, bucket policy, assumed role</b>.</p>
+
+  <h3>The four developer tools</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Service</th><th>Job</th><th>What to remember</th></tr>
+    <tr><td>AWS CodeCommit</td><td>Managed Git repositories</td><td>Closed to new customers on 25 Jul 2024, then <b>back in full GA on 24 Nov 2025</b> <span class="chip v">2025-11</span>: sign-ups reopened, pricing and SLA unchanged. It is on the C03 services list, so it is a valid answer again. Pipelines can also use GitHub, GitLab or Bitbucket through <b>CodeConnections</b>.</td></tr>
+    <tr><td>AWS CodePipeline</td><td>Orchestrates stages and actions</td><td>Use type <b>V2</b>: Git triggers with filters, variables, execution modes, stage conditions. Each stage holds actions; a stage processes one execution at a time.</td></tr>
+    <tr><td>AWS CodeBuild</td><td>Runs build and test commands from <code>buildspec.yml</code></td><td>Pick the compute type per job (table below).</td></tr>
+    <tr><td>AWS CodeDeploy</td><td>Deploys to EC2/on-premises, Lambda and ECS</td><td>In-place or blue/green, traffic shifting, automatic rollback on alarms. Strategies are compared in Day 5, DevSecOps and deployment strategies.</td></tr>
+  </table></div>
+
+  <h3>CodePipeline V2: what changed</h3>
+  <ul>
+    <li><b>Triggers with filters</b>: start on a <b>push</b> (filter on branches, file paths or Git tags) or on a <b>pull request</b> opened, updated or merged (filter on branches and file paths). A monorepo can run one pipeline per folder.</li>
+    <li><b>Variables</b>: pipeline-level variables set at start time, plus output variables that an action passes to later actions (for example an image digest from the build).</li>
+    <li><b>Execution modes</b> decide what happens when commits arrive faster than the pipeline finishes:</li>
+  </ul>
+  <div class="tw"><table class="t">
+    <tr><th>Mode</th><th>Behaviour</th><th>Use it when</th></tr>
+    <tr><td><b>SUPERSEDED</b> (default)</td><td>Stages are locked; a newer execution waiting between stages overtakes an older waiting one, which stops.</td><td>Only the latest change matters (most release pipelines).</td></tr>
+    <tr><td><b>QUEUED</b> (V2)</td><td>Executions wait in order at each locked stage; none is skipped.</td><td>Every change must be deployed and tested, in order.</td></tr>
+    <tr><td><b>PARALLEL</b> (V2)</td><td>Executions run independently, no locking or queues.</td><td>Feature branches deploying to their own environments. <b>No stage rollback</b> in this mode.</td></tr>
+  </table></div>
+  <p><b>Stage conditions</b> <span class="chip v">Aug 2024</span> turn a stage into a gate. Each condition is a set of <b>rules</b> (CloudWatch alarm, deployment window, Lambda invoke, variable check) and a <b>result</b>:</p>
+  <ul>
+    <li><b>Entry</b> condition: Fail or Skip the stage, for example "do not enter prod while the prod alarm is in ALARM or outside the change window".</li>
+    <li><b>On failure</b> condition: <b>Rollback</b>. <b>On success</b> condition: Rollback or Fail, for example "after deploying, watch the alarm; roll back if it fires".</li>
+    <li>A <b>rollback</b> starts a new execution of that stage with the <b>artifacts and variables of the last successful execution</b>. You cannot roll back a source stage, or to an execution from an older pipeline structure version.</li>
+  </ul>
+
+  <h3>Actions worth knowing</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Need</th><th>Action</th></tr>
+    <tr><td>Run a few shell commands (tests, scripts)</td><td><b>Commands</b> action <span class="chip v">Oct 2024</span>: runs on CodePipeline-managed CodeBuild compute without a build project; V2 only; can run cross-account.</td></tr>
+    <tr><td>Deploy infrastructure</td><td>CloudFormation (stack or change set), CloudFormation StackSets, or a CDK pipeline (below).</td></tr>
+    <tr><td>Deploy to ECS</td><td><b>Amazon ECS</b> action (updates the service; the service's own strategy applies), or <b>ECS (Blue/Green)</b> through CodeDeploy.</td></tr>
+    <tr><td>Deploy to EKS, EC2 or Lambda</td><td><b>EKS</b> action (Helm or manifests, works with private clusters) and <b>EC2</b> action <span class="chip v">Feb 2025</span>; <b>Lambda</b> deploy action with linear or canary traffic shifting and alarm rollback <span class="chip v">May 2025</span>. CodeDeploy remains the option for on-premises servers.</td></tr>
+    <tr><td>Human sign-off</td><td><b>Manual approval</b>: notifies an SNS topic; an approver with <code>codepipeline:PutApprovalResult</code> approves or rejects. The stage stays locked meanwhile.</td></tr>
+  </table></div>
+
+  <h3>CodeBuild compute: match the job</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Compute</th><th>Strength</th><th>Limits</th></tr>
+    <tr><td>On-demand <b>EC2</b></td><td>Everything: Docker builds (privileged mode), VPC access, caching, long builds</td><td>Start-up time per build</td></tr>
+    <tr><td>On-demand <b>Lambda</b></td><td>Fastest start, scales without queueing; good for lint, unit tests, SAM deploys</td><td>No Docker builds, no root, no VPC, no caching, at most 15 minutes, writes only to /tmp</td></tr>
+    <tr><td>Lambda <b>MicroVM</b></td><td>Own VM per build: Docker, root and longer builds with fast start</td><td>Sizes from 0.25 vCPU / 0.5 GB to 4 vCPU / 8 GB baseline</td></tr>
+    <tr><td><b>Reserved capacity fleet</b></td><td>Dedicated warm instances, no start-up wait, sized by attributes</td><td>You pay for the fleet while it runs</td></tr>
+  </table></div>
+
+  <h3>The cross-account pattern</h3>
+  <p>The pipeline, its <b>service role</b> and the <b>artifact bucket</b> live in a <b>tooling account</b>. Workload accounts hold no pipeline; each holds a <b>deploy role</b> the pipeline may assume.</p>
+  <div class="arch"><svg viewBox="0 0 900 360" aria-hidden="true">
+    <rect x="10" y="10" width="880" height="340" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/><text x="24" y="30">AWS Organization</text>
+    <rect x="30" y="44" width="380" height="290" rx="10" style="fill:none;stroke:var(--muted);stroke-width:1.5"/><text x="44" y="64">Tooling account</text>
+    <rect x="50" y="80" width="100" height="44" rx="6" style="fill:#E7157B"/><text x="100" y="100" class="w" text-anchor="middle">CodePipeline</text><text x="100" y="115" class="w" text-anchor="middle" style="font-size:11px">V2</text>
+    <rect x="175" y="80" width="100" height="44" rx="6" style="fill:#ED7100"/><text x="225" y="107" class="w" text-anchor="middle">CodeBuild</text>
+    <line class="ln" x1="150" y1="102" x2="173" y2="102" marker-end="url(#va)"/>
+    <rect x="50" y="160" width="140" height="48" rx="6" style="fill:#7AA116"/><text x="120" y="180" class="w" text-anchor="middle">Artifact bucket</text><text x="120" y="196" class="w" text-anchor="middle" style="font-size:11px">SSE-KMS, bucket policy</text>
+    <rect x="220" y="160" width="170" height="48" rx="6" style="fill:#DD344C"/><text x="305" y="180" class="w" text-anchor="middle">KMS customer managed key</text><text x="305" y="196" class="w" text-anchor="middle" style="font-size:11px">key policy trusts targets</text>
+    <rect x="50" y="240" width="340" height="40" rx="6" style="fill:var(--soft2);stroke:var(--line2)"/><text x="220" y="265" text-anchor="middle">Pipeline service role: may sts:AssumeRole into targets</text>
+    <line class="ln" x1="100" y1="124" x2="100" y2="158" marker-end="url(#va)"/><text x="108" y="146" class="m">1 store</text>
+    <rect x="470" y="44" width="400" height="86" rx="10" style="fill:none;stroke:var(--muted);stroke-width:1.5"/><text x="484" y="64">Dev account</text>
+    <rect x="490" y="74" width="160" height="42" rx="6" style="fill:#DD344C"/><text x="570" y="99" class="w" text-anchor="middle">Deploy role</text>
+    <rect x="690" y="74" width="160" height="42" rx="6" style="fill:#E7157B"/><text x="770" y="93" class="w" text-anchor="middle">CloudFormation</text><text x="770" y="108" class="w" text-anchor="middle" style="font-size:11px">execution role</text>
+    <rect x="470" y="144" width="400" height="86" rx="10" style="fill:none;stroke:var(--muted);stroke-width:1.5"/><text x="484" y="164">Test account</text>
+    <rect x="490" y="174" width="160" height="42" rx="6" style="fill:#DD344C"/><text x="570" y="199" class="w" text-anchor="middle">Deploy role</text>
+    <rect x="690" y="174" width="160" height="42" rx="6" style="fill:#E7157B"/><text x="770" y="199" class="w" text-anchor="middle">CloudFormation</text>
+    <rect x="470" y="244" width="400" height="90" rx="10" style="fill:none;stroke:var(--muted);stroke-width:1.5"/><text x="484" y="264">Prod account</text>
+    <rect x="490" y="276" width="160" height="42" rx="6" style="fill:#DD344C"/><text x="570" y="301" class="w" text-anchor="middle">Deploy role</text>
+    <rect x="690" y="276" width="160" height="42" rx="6" style="fill:#E7157B"/><text x="770" y="301" class="w" text-anchor="middle">CloudFormation</text>
+    <line class="ln" x1="390" y1="255" x2="488" y2="96" marker-end="url(#va)"/><line class="ln" x1="390" y1="260" x2="488" y2="196" marker-end="url(#va)"/><line class="ln" x1="390" y1="266" x2="488" y2="296" marker-end="url(#va)"/>
+    <text x="430" y="150" class="m" text-anchor="middle">2 assume</text>
+    <line class="ln" x1="650" y1="95" x2="688" y2="95" marker-end="url(#va)"/><line class="ln" x1="650" y1="195" x2="688" y2="195" marker-end="url(#va)"/><line class="ln" x1="650" y1="297" x2="688" y2="297" marker-end="url(#va)"/>
+    <text x="670" y="140" class="m" text-anchor="middle">3 pass role</text>
+  </svg><div class="cap2">1 The pipeline stores every artifact in the tooling bucket under the customer managed key. 2 For each target stage it assumes that account's deploy role, which reads the artifact (bucket policy plus key policy). 3 The deploy role passes a CloudFormation execution role that creates the resources.</div></div>
+  <p>Three things must line up, and each is a classic exam trap:</p>
+  <ol>
+    <li><b>KMS customer managed key</b> on the artifact store, in the pipeline Region. The default AWS managed key (<code>aws/s3</code>) has a key policy you cannot edit, so a role in another account can never decrypt the artifacts. Name the key by <b>key ARN or key ID</b>, not alias: aliases resolve only in the account that owns the key.</li>
+    <li><b>Bucket policy</b> on the artifact bucket allowing the target accounts to get (and, if an action writes output, put) objects.</li>
+    <li><b>Cross-account deploy role</b> in each target, trusted by the pipeline service role (scope the trust to that role, not the whole account), set as the action's <code>roleArn</code>, with permission to the bucket, the key (use the key ARN with the tooling account ID) and the deploy service. For CloudFormation actions it passes an <b>execution role</b> in its own account that holds the resource permissions.</li>
+  </ol>
+  <div class="anim" id="a-d5s12-promote"></div>
+  <div data-opt="Deep dive: which artifacts may cross which account">
+    <p>CodePipeline lets an action consume an artifact only if the action runs in the pipeline account, or the artifact was created in the pipeline account, or it came from an earlier action in the same account as this action. So you cannot pass an artifact straight from the dev account to the prod account: everything flows through the tooling account. This is what makes the tooling account the single point of promotion.</p>
+    <p>The console cannot create cross-account actions; you add the <code>roleArn</code> in the pipeline JSON, CloudFormation or CDK. Jenkins build actions cannot be cross-account.</p>
+  </div>
+
+  <h3>Artifact promotion: build once, deploy many</h3>
+  <ul>
+    <li>Build <b>one</b> artifact (a container image digest, a Lambda zip, a synthesized template) and promote <b>the same bits</b> through dev, test and prod. Rebuilding per environment means prod runs code nobody tested.</li>
+    <li>Environment differences go in <b>parameters</b> (template configuration files, pipeline variables, Parameter Store), not in the artifact.</li>
+    <li>Gates between environments: tests in test (Commands or CodeBuild action with the test account role), a <b>manual approval</b> before prod, an <b>entry condition</b> on the prod alarm and change window, and an <b>on-success condition</b> that rolls back if the alarm fires after the deploy.</li>
+  </ul>
+
+  <h3>More than one Region</h3>
+  <ul>
+    <li><b>Cross-Region actions</b>: add <code>region</code> to an action and replace <code>artifactStore</code> with an <code>artifactStores</code> map holding <b>one bucket and key per Region</b> with actions. Those buckets and keys belong to the <b>pipeline account</b>, in the action's Region; CodePipeline copies only that action's input artifacts there. Source actions cannot be cross-Region.</li>
+    <li><b>CDK Pipelines</b> (<code>aws-cdk-lib/pipelines</code>) generates all of this: bootstrap each target environment with <code>cdk bootstrap --trust &lt;tooling account&gt;</code>, add stages per account and Region, group them in a <b>wave</b> to deploy in parallel, and add a <code>ManualApprovalStep</code>. The pipeline is <b>self-mutating</b>: it updates its own definition when you change it in code.</li>
+    <li><b>StackSets</b> deploy one template to many accounts and Regions (Day 5, CloudFormation and CDK); CodePipeline has StackSet deploy actions, which suit org-wide baselines more than application releases.</li>
+  </ul>
+  <div data-opt="Pricing: V1 and V2">
+    <p>V1 charges $1 per active pipeline per month. V2 charges $0.002 per action execution minute, with 100 free minutes per month; manual approval time is not charged. Many small V2 pipelines that run rarely cost little; a busy pipeline with long actions costs more than V1 would. The Commands action and the Inspector scan action also incur CodeBuild charges.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>One tooling account per workload or platform team, a customer managed key and bucket per pipeline Region, a deploy role per target account that only the pipeline role can assume, a CloudFormation execution role scoped to what the app needs, and SCPs (Day 1) that stop humans from changing prod outside the pipeline.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Grant the target account access to the bucket and it works." Without a customer managed key whose policy trusts the target, decryption still fails.</li>
+    <li>"Put the regional artifact buckets in the target accounts." They belong to the pipeline account, one per Region with actions.</li>
+    <li>"Superseded mode skips deployments, so it is unsafe." It only drops executions still waiting between stages; use QUEUED when every change must run.</li>
+    <li>"CodeCommit is retired." It returned to full GA in Nov 2025.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "central tools account deploys to workload accounts" &rarr; customer managed key, bucket policy, cross-account roles. "AccessDenied on kms:Decrypt in the target account" &rarr; the key policy or the default key. "Same artifact to every environment" &rarr; build once, promote. "Block deploys during a freeze or while an alarm is active" &rarr; stage entry conditions. "Every commit must be tested in order" &rarr; QUEUED. "Several Regions" &rarr; artifactStores per Region or CDK Pipelines waves.</li>
+    <li><b>Usual distractors:</b> IAM users with access keys in each account; S3 replication of artifacts to target accounts; rebuilding in each account; a pipeline per account copying artifacts by script.</li>
+    <li><b>Deciding detail:</b> who owns what. Key, bucket and pipeline role in the tooling account; deploy and execution roles in the target.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>One tooling account for the whole company, or one per team?</dt><dd>One per team or platform keeps blast radius and permissions small: a compromised pipeline can only assume the roles its team's accounts trust. A shared account suits a central platform team that owns all deployments.</dd>
+    <dt>Where should the CloudFormation permissions live?</dt><dd>In the execution role inside the target account. The deploy role only needs to pass that role and read artifacts, so the tooling account never holds broad prod permissions.</dd>
+    <dt>Can a GitHub repository trigger this pipeline?</dt><dd>Yes, through a CodeConnections source action; push and pull request triggers with filters work the same way.</dd>
+    <dt>How does the pipeline roll back prod?</dt><dd>An on-failure or on-success stage condition rolls the stage back to the last successful execution's artifacts. Inside the stage, the deploy service (CodeDeploy, ECS, CloudFormation) has its own rollback; use both.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain what must be configured so a pipeline in a tooling account can deploy to a prod account, and why each piece is needed.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The pipeline, its service role and the artifact bucket stay in the tooling account. The bucket is encrypted with a KMS customer managed key, because the default AWS managed key's policy cannot be changed to trust another account. The key policy and the bucket policy both allow the prod account. In prod there is a deploy role whose trust policy names the pipeline service role; the pipeline assumes it for the prod actions, and it can read the artifacts, decrypt with the key and pass a CloudFormation execution role that holds the resource permissions. The same artifact built once is promoted from dev to test to prod, with tests, a manual approval and alarm-based stage conditions in front of and after prod. For other Regions, the pipeline account adds an artifact bucket and key per Region, or CDK Pipelines does it with waves.</div></div>
+  <div class="quiz" data-q="d5s12"></div>
+</section>

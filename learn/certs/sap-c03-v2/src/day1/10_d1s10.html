@@ -1,0 +1,167 @@
+<!-- ================= D1S10 APP AND WORKLOAD IDENTITY ================= -->
+<section class="sec" id="d1s10" data-title="App and workload identity: Cognito, Pod Identity, Roles Anywhere" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>App and workload identity: Cognito, Pod Identity, Roles Anywhere</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every caller that is not a workforce human - an app's customers, a mobile app, a pod, an on-premises server - should prove who it is with something it already has (a sign-in, a Kubernetes token, an X.509 certificate) and swap that proof for <b>short-lived tokens or temporary AWS credentials</b>, never a long-term access key.</p>
+
+  <h3>Why it matters</h3>
+  <p>The last section covered employees signing in to AWS accounts. This one covers everything else: <b>customers</b> of your application, and <b>workloads</b> that call AWS APIs. Leaked IAM user access keys in mobile apps, container images and server config files are a classic breach path. SAP-C03 tests whether you can pick the AWS-native broker for each caller <span class="chip new">C03 new</span> (Cognito, OAuth 2.0, EKS Pod Identity and IAM Roles Anywhere are new skills in C03).</p>
+
+  <h3>One pattern, five callers</h3>
+  <p>Each caller proves its identity to a <b>broker</b>. The broker returns either <b>JWT tokens</b> (for your own API) or <b>temporary AWS credentials</b> from STS (for AWS APIs).</p>
+  <div class="arch"><svg viewBox="0 0 900 330" role="img" aria-label="Five callers and their credential brokers">
+    <text x="95" y="18" text-anchor="middle" class="m">Caller</text><text x="430" y="18" text-anchor="middle" class="m">Broker</text><text x="700" y="18" text-anchor="middle" class="m">What it gets</text>
+    <rect class="bx" x="10" y="28" width="170" height="44" rx="6"/><text x="95" y="55" text-anchor="middle">Web app user</text>
+    <rect class="bx" x="10" y="88" width="170" height="44" rx="6"/><text x="95" y="115" text-anchor="middle">Mobile app (to S3)</text>
+    <rect class="bx" x="10" y="148" width="170" height="44" rx="6"/><text x="95" y="175" text-anchor="middle">Pod in Amazon EKS</text>
+    <rect class="bx" x="10" y="208" width="170" height="44" rx="6"/><text x="95" y="235" text-anchor="middle">On-prem / other-cloud server</text>
+    <rect class="bx" x="10" y="268" width="170" height="44" rx="6"/><text x="95" y="295" text-anchor="middle">CI job (GitHub, GitLab)</text>
+    <rect x="330" y="28" width="200" height="44" rx="6" fill="#DD344C"/><text x="430" y="55" text-anchor="middle" class="w">Cognito user pool</text>
+    <rect x="330" y="88" width="200" height="44" rx="6" fill="#DD344C"/><text x="430" y="115" text-anchor="middle" class="w">Cognito identity pool</text>
+    <rect x="330" y="148" width="200" height="44" rx="6" fill="#ED7100"/><text x="430" y="175" text-anchor="middle" class="w">EKS Pod Identity</text>
+    <rect x="330" y="208" width="200" height="44" rx="6" fill="#DD344C"/><text x="430" y="235" text-anchor="middle" class="w">IAM Roles Anywhere</text>
+    <rect x="330" y="268" width="200" height="44" rx="6" fill="#DD344C"/><text x="430" y="295" text-anchor="middle" class="w">IAM OIDC provider</text>
+    <line class="ln" x1="180" y1="50" x2="326" y2="50" marker-end="url(#va)"/><text x="253" y="44" text-anchor="middle" class="m">password, SAML, social</text>
+    <line class="ln" x1="180" y1="110" x2="326" y2="110" marker-end="url(#va)"/><text x="253" y="104" text-anchor="middle" class="m">ID token</text>
+    <line class="ln" x1="180" y1="170" x2="326" y2="170" marker-end="url(#va)"/><text x="253" y="164" text-anchor="middle" class="m">service account token</text>
+    <line class="ln" x1="180" y1="230" x2="326" y2="230" marker-end="url(#va)"/><text x="253" y="224" text-anchor="middle" class="m">X.509 certificate</text>
+    <line class="ln" x1="180" y1="290" x2="326" y2="290" marker-end="url(#va)"/><text x="253" y="284" text-anchor="middle" class="m">CI OIDC token</text>
+    <rect class="bx" x="600" y="28" width="290" height="44" rx="6"/><text x="745" y="49" text-anchor="middle">JWTs: ID, access, refresh</text><text x="745" y="64" text-anchor="middle" class="m">sent to your API (API Gateway, ALB)</text>
+    <rect x="600" y="88" width="290" height="224" rx="6" fill="#DD344C"/><text x="745" y="190" text-anchor="middle" class="w">AWS STS</text><text x="745" y="210" text-anchor="middle" class="w">temporary credentials for an IAM role</text>
+    <line class="ln" x1="530" y1="50" x2="596" y2="50" marker-end="url(#va)"/>
+    <line class="ln" x1="530" y1="110" x2="596" y2="110" marker-end="url(#va)"/>
+    <line class="ln" x1="530" y1="170" x2="596" y2="170" marker-end="url(#va)"/>
+    <line class="ln" x1="530" y1="230" x2="596" y2="230" marker-end="url(#va)"/>
+    <line class="ln" x1="530" y1="290" x2="596" y2="290" marker-end="url(#va)"/>
+  </svg><div class="cap2">Only the first row ends with tokens for your own API. Every other row ends with an STS session for an IAM role, so IAM policies, SCPs and session tags apply as taught earlier today.</div></div>
+
+  <h3>Cognito user pools: sign-in for your app's users</h3>
+  <p>A <b>user pool</b> is a user directory that acts as an <b>OpenID Connect identity provider</b> for your app. It handles sign-up, sign-in, MFA and password reset, and it can <b>federate</b>: users sign in with Google, Apple, Facebook or Amazon, or with any <b>SAML 2.0 or OIDC</b> IdP (a business customer's Entra ID, for example). Either way your app gets the same three tokens:</p>
+  <div class="kv">
+    <b>ID token</b><span>JWT about <b>who the user is</b> (sub, email, groups, custom attributes). For the app itself.</span>
+    <b>Access token</b><span>JWT about <b>what the caller may do</b>: OAuth scopes. Send it to your API.</span>
+    <b>Refresh token</b><span>Gets new ID and access tokens without a new sign-in. Keep it secret.</span>
+  </div>
+  <p>Which OAuth 2.0 grant to use:</p>
+  <div class="cmp">
+    <div><h4>Authorization code + PKCE</h4><ul>
+      <li>For <b>apps with a user</b>: web, single-page, mobile.</li>
+      <li>The recommended grant and, of the OAuth grants, the only one that returns a refresh token.</li>
+      <li><b>PKCE</b> stops a stolen authorization code from being redeemed by anyone but the app that started the sign-in.</li>
+    </ul></div>
+    <div><h4>Client credentials</h4><ul>
+      <li>For <b>machine-to-machine</b> calls with no user.</li>
+      <li>The app client authenticates with its client secret and gets an access token with <b>custom scopes</b> from a resource server.</li>
+      <li>An app client allowed client_credentials cannot also allow the code or implicit grant.</li>
+    </ul></div>
+  </div>
+  <p><b>Managed login</b> is Cognito's hosted sign-in page. <b>Feature plans</b> <span class="chip v">2024-11</span> decide what you get: <b>Lite</b> (basic features, classic hosted UI only), <b>Essentials</b> (default for new pools: managed login, passkeys and passwordless, access token customization) and <b>Plus</b> (threat protection such as adaptive authentication and compromised-credential checks). The plans replace the old "advanced security features".</p>
+  <p>The <b>pre token generation</b> Lambda trigger edits tokens before Cognito issues them, for example to add a <b>tenant ID claim</b> in a SaaS app. Version V1_0 edits only the ID token. V2_0 also edits access tokens for user sign-in. V3_0 also edits machine-to-machine (client credentials) tokens. V2_0 and V3_0 need Essentials or Plus.</p>
+
+  <h3>How your API checks the tokens</h3>
+  <ul>
+    <li><b>API Gateway REST API</b>: a <code>COGNITO_USER_POOLS</code> authorizer validates the token in the Authorization header. An ID token authorizes on identity claims; an access token authorizes on the <b>scopes</b> set on the method. HTTP APIs use a <b>JWT authorizer</b> that accepts any OIDC issuer. <span class="chip chg">Changed Nov 2026</span> REST APIs gained a native JWT authorizer on 17 Nov 2026; before that, non-Cognito OIDC tokens on REST needed a Lambda authorizer.</li>
+    <li><b>Application Load Balancer</b>: a listener rule with <code>authenticate-cognito</code> (or <code>authenticate-oidc</code>) runs the authorization code flow for the browser, keeps a session cookie, and forwards the user claims to targets in the signed <code>x-amzn-oidc-data</code> header. Targets must verify the signature and the <code>signer</code> field (the ALB ARN). No code change is needed in a legacy web app to put sign-in in front of it.</li>
+  </ul>
+  <p>Inside the app, <b>Amazon Verified Permissions</b> <span class="chip new">C03 new</span> answers "may this user do this action on this resource?". You write <b>Cedar</b> policies in a <b>policy store</b> (AWS recommends one per application, or one per tenant), set the Cognito user pool (or an OIDC IdP) as the <b>identity source</b>, and call <code>IsAuthorizedWithToken</code> with the user's token. Authorization rules then live outside the code and are auditable.</p>
+
+  <h3>Cognito identity pools: tokens to AWS credentials</h3>
+  <p>S3 and DynamoDB do not accept a JWT. When a mobile or browser app must call AWS APIs <b>directly</b>, an <b>identity pool</b> swaps a token from a user pool, a social IdP, or a SAML or OIDC IdP for <b>temporary AWS credentials</b> of an IAM role.</p>
+  <ul>
+    <li><b>Role selection</b>: a default authenticated role, <b>rules</b> that match claims in the token, or the <code>cognito:preferred_role</code> claim that user pool groups put in the ID token.</li>
+    <li><b>Guest access</b>: unauthenticated identities get a separate, tightly limited role.</li>
+    <li>The role trusts <code>cognito-identity.amazonaws.com</code> for <code>sts:AssumeRoleWithWebIdentity</code>, with conditions on <code>aud</code> (the identity pool ID) and <code>amr</code> (authenticated).</li>
+  </ul>
+  <p>A policy variable keeps each user in their own prefix:</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": "s3:PutObject",
+    "Resource": "arn:aws:s3:::amzn-s3-demo-bucket/users/${cognito-identity.amazonaws.com:sub}/*"
+  }]
+}</code></pre>
+
+  <div class="anim" id="a-d1s10-creds"></div>
+
+  <h3>Pods in EKS: Pod Identity and IRSA</h3>
+  <div class="callout first"><b class="h">First look: pods and service accounts</b>A <b>pod</b> is the smallest unit Kubernetes runs: one or more containers that share a network address. A <b>service account</b> is the Kubernetes identity a pod runs as; Kubernetes gives the pod a signed token for it. Amazon EKS itself is covered on Day 3, Container platforms.</div>
+  <p>The goal is that each pod gets the IAM role of <b>its</b> service account, not the node's role. There are two ways.</p>
+  <div class="cmp">
+    <div><h4>EKS Pod Identity <span class="chip new">C03 new</span></h4><ul>
+      <li>You create an <b>association</b> in the EKS API: cluster + namespace + service account to role.</li>
+      <li>The <b>Pod Identity Agent</b> on each node takes the pod's token to the EKS Auth API, and EKS assumes the role for the pod.</li>
+      <li>The role trusts the service principal <code>pods.eks.amazonaws.com</code> once. <b>No OIDC provider per cluster</b>, so one role serves many clusters with no trust policy edits.</li>
+      <li>Adds <b>session tags</b> (eks-cluster-name, kubernetes-namespace, kubernetes-service-account and more) for ABAC.</li>
+      <li>EKS only. AWS recommends it whenever possible.</li>
+    </ul></div>
+    <div><h4>IAM roles for service accounts (IRSA)</h4><ul>
+      <li>Each cluster's OIDC issuer is registered as an <b>IAM OIDC provider</b>.</li>
+      <li>The pod's SDK calls STS <code>AssumeRoleWithWebIdentity</code> itself with the projected token.</li>
+      <li>The role's trust policy names the provider and the <code>system:serviceaccount:namespace:name</code> subject, so <b>every new cluster means a trust policy edit</b>, and the 2,048-character default trust policy size fits only a few clusters.</li>
+      <li>No session tags: every pod gets all the role's permissions.</li>
+      <li>Also works on EKS Anywhere, ROSA and self-managed Kubernetes on EC2.</li>
+    </ul></div>
+  </div>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "Service": "pods.eks.amazonaws.com" },
+    "Action": ["sts:AssumeRole", "sts:TagSession"],
+    "Condition": {
+      "StringEquals": { "aws:RequestTag/kubernetes-namespace": ["payments"] }
+    }
+  }]
+}</code></pre>
+  <p><b>Cross-account</b> <span class="chip v">2025-06</span>: an association can name a <b>target role</b> in another account; EKS chains the two AssumeRole calls, so pods reach a data account without code changes. Session policies on associations (Mar 2026) narrow one role per association without creating more roles.</p>
+
+  <h3>IAM Roles Anywhere: servers outside AWS</h3>
+  <p>On-premises and other-cloud servers usually already have <b>X.509 certificates</b> from a company PKI. <b>IAM Roles Anywhere</b> <span class="chip new">C03 new</span> turns that certificate into temporary credentials, so the server stores no access key.</p>
+  <div class="kv">
+    <b>Trust anchor</b><span>The CA you trust: an <b>AWS Private CA</b> or your own CA certificate that you upload.</span>
+    <b>Profile</b><span>Which roles may be assumed, optional session policies, and session duration.</span>
+    <b>Role trust</b><span>The role trusts <code>rolesanywhere.amazonaws.com</code> for <code>sts:AssumeRole</code>, <code>sts:TagSession</code> and <code>sts:SetSourceIdentity</code>. Add conditions on certificate fields and the trust anchor ARN.</span>
+    <b>Credential helper</b><span><code>aws_signing_helper</code> runs as the SDK's <code>credential_process</code>. It signs <code>CreateSession</code> with the certificate's private key.</span>
+    <b>Session</b><span>900 to 43,200 seconds. Source identity = the certificate subject CN; session name = the certificate serial number; subject, issuer and SAN fields become principal tags.</span>
+    <b>Revocation</b><span>Import your CA's <b>CRL</b> with ImportCrl (re-import when it changes; OCSP is not supported). <span class="chip chg">Changed Nov 2026</span> A trust anchor can now also check CRL distribution points in certificates automatically.</span>
+  </div>
+<pre><code>{
+  "Effect": "Allow",
+  "Principal": { "Service": "rolesanywhere.amazonaws.com" },
+  "Action": ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"],
+  "Condition": {
+    "StringEquals": { "aws:PrincipalTag/x509Subject/CN": "billing-batch-01" },
+    "ArnEquals": { "aws:SourceArn": "arn:aws:rolesanywhere:eu-west-1:111122223333:trust-anchor/TA_ID" }
+  }
+}</code></pre>
+  <p><b>CI jobs</b> (GitHub Actions, GitLab) use the pattern from the last section: an <b>IAM OIDC provider</b> for the CI issuer and a role whose trust policy checks the repository and branch in the token's <code>sub</code> claim.</p>
+
+  <div data-opt="Deep dive: tenant context and the two Cognito flows">
+    <p><b>Where the tenant ID lives.</b> AWS documents several multi-tenant models: a user pool per tenant (strongest isolation, per-tenant IdP and MFA settings), an app client per tenant, a group per tenant, or a custom attribute such as <code>custom:tenantID</code>. Make the attribute <b>immutable</b> and read-only for app clients, or a user could change their own tenant. All tenants in one account share the account's Cognito quotas.</p>
+    <p><b>Why "pool per tenant" for strict SSO isolation.</b> The managed login session cookie lasts 1 hour, cannot be changed, and is shared by all app clients in a pool. If tenants must never share a sign-in session, give them separate pools.</p>
+    <p><b>Enhanced vs basic identity pool flow.</b> In the enhanced flow the app calls GetId and GetCredentialsForIdentity, and Cognito calls STS for it. In the basic flow the app gets an OpenID token from Cognito and calls <code>AssumeRoleWithWebIdentity</code> itself. Prefer enhanced: the identity pool's role rules decide the role.</p>
+    <p><b>Verified Permissions in SaaS.</b> Single authorization requests cost 5 USD per million since Jun 2025. Policy store aliases (Apr 2026) let a tenant ID name the store, so the app needs no tenant-to-store lookup table.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Draw the trust chain for each caller: what it proves, who checks it, and which IAM role it ends up in. If any link is a long-term secret copied to the workload (an access key, a shared client secret in a mobile app), replace that link with a broker from this section.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"The user pool gives the app AWS credentials." No. A user pool issues JWTs. Only an <b>identity pool</b> (or your own STS call) turns them into AWS credentials.</li>
+    <li>"Send the ID token to the API." Use the <b>access token</b> for API authorization by scopes; the ID token is for the client to know who signed in.</li>
+    <li>"Pod Identity needs an OIDC provider like IRSA." No. That is the main difference: the role trusts <code>pods.eks.amazonaws.com</code>.</li>
+    <li>"Roles Anywhere needs AWS Private CA." No. Any CA whose certificate you upload can be a trust anchor.</li>
+    <li>"Revoking the certificate in my CA stops Roles Anywhere." Only if Roles Anywhere sees the revocation: an imported CRL or the automatic CRL distribution point check.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "customers sign up", "social login", "B2B customers' own IdP" point to a Cognito user pool. "Mobile app uploads directly to S3" points to an identity pool. "Pods", "many clusters", "OIDC provider limit" point to Pod Identity. "On-premises servers", "another cloud", "remove access keys", "existing PKI" point to Roles Anywhere.</li>
+    <li><b>Usual distractors:</b> IAM users with keys in Secrets Manager (still long-term keys); IAM Identity Center for customers (it is for the workforce); the node instance role for pods (every pod shares it); the implicit grant.</li>
+    <li><b>Deciding detail:</b> does the caller need a token for <b>your</b> API (user pool) or credentials for <b>AWS</b> APIs (identity pool, Pod Identity, Roles Anywhere)?</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can a partner's backend call my API without a user?</dt><dd>Yes. Give it an app client that allows only the client credentials grant, define custom scopes on a resource server, and require those scopes on the API Gateway method.</dd>
+    <dt>Should I migrate IRSA to Pod Identity?</dt><dd>On EKS, AWS recommends Pod Identity whenever possible: no OIDC provider per cluster, reusable roles and ABAC session tags. Keep IRSA where you run Kubernetes outside EKS.</dd>
+    <dt>How do I stop a decommissioned on-premises server getting credentials?</dt><dd>Revoke its certificate and make sure Roles Anywhere sees it (re-import the CRL or use automatic CRL checking). You can also tighten the role trust policy on the certificate CN or disable the profile.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how a pod in EKS gets AWS credentials with Pod Identity and why it scales better than IRSA.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>An administrator creates a Pod Identity association that maps a cluster, namespace and service account to an IAM role. That role trusts the EKS service principal pods.eks.amazonaws.com for AssumeRole and TagSession. When the pod's SDK needs credentials, environment variables point it at the Pod Identity Agent on the node, which sends the pod's service account token to the EKS Auth API. EKS checks the association, assumes the role with session tags for cluster, namespace and service account, and returns temporary credentials. With IRSA every cluster needs its own IAM OIDC provider and an edit to each role's trust policy, and pods call STS themselves. Pod Identity needs neither, so one role works across many clusters, and the session tags allow ABAC.</div></div>
+  <div class="quiz" data-q="d1s10"></div>
+</section>

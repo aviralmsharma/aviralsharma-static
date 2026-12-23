@@ -1,0 +1,192 @@
+<!-- ================= D1S11 DATA PERIMETERS ================= -->
+<section class="sec" id="d1s11" data-title="Data perimeters and external access checks" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Data perimeters and external access checks</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a data perimeter is a set of always-on deny guardrails - SCPs on your identities, RCPs on your resources, endpoint policies on your networks - that together make sure <b>only trusted identities</b> reach <b>trusted resources</b> from <b>expected networks</b>, and IAM Access Analyzer and Verified Access check and extend that boundary.</p>
+
+  <h3>Why it matters</h3>
+  <p>Fine-grained IAM policies are written by hundreds of people, and one mistake (a bucket policy that grants an outside account, a role that can write anywhere, stolen credentials used from a laptop) leaks data. A perimeter is a <b>coarse-grained</b> second line that holds even when a fine-grained policy is wrong. SAP-C03 skill 2.1.4 tests which policy type stops which leak, and which condition key it uses.</p>
+
+  <h3>Three questions on every request</h3>
+  <p>AWS guidance splits the perimeter into three parts. Each part has two control objectives and is enforced by a different policy type:</p>
+  <div class="tw"><table class="t">
+    <tr><th>Perimeter</th><th>Control objective</th><th>Policy type</th><th>Applied on</th><th>Main condition keys</th></tr>
+    <tr><td rowspan="2"><b>Identity</b></td><td>Only trusted identities can access my resources</td><td>RCP</td><td>Resources</td><td rowspan="2"><code>aws:PrincipalOrgID</code>, <code>aws:PrincipalOrgPaths</code>, <code>aws:PrincipalAccount</code>, <code>aws:PrincipalIsAWSService</code>, <code>aws:SourceOrgID</code></td></tr>
+    <tr><td>Only trusted identities are allowed from my network</td><td>VPC endpoint policy</td><td>Network</td></tr>
+    <tr><td rowspan="2"><b>Resource</b></td><td>My identities can access only trusted resources</td><td>SCP</td><td>Identities</td><td rowspan="2"><code>aws:ResourceOrgID</code>, <code>aws:ResourceOrgPaths</code>, <code>aws:ResourceAccount</code></td></tr>
+    <tr><td>Only trusted resources can be accessed from my network</td><td>VPC endpoint policy</td><td>Network</td></tr>
+    <tr><td rowspan="2"><b>Network</b></td><td>My identities can access resources only from expected networks</td><td>SCP</td><td>Identities</td><td rowspan="2"><code>aws:SourceIp</code>, <code>aws:SourceVpc</code>, <code>aws:SourceVpce</code>, <code>aws:VpceOrgID</code>, <code>aws:VpceOrgPaths</code>, <code>aws:VpceAccount</code>, <code>aws:ViaAWSService</code>, <code>aws:PrincipalIsAWSService</code></td></tr>
+    <tr><td>My resources can be accessed only from expected networks</td><td>RCP</td><td>Resources</td></tr>
+  </table></div>
+  <p>The pattern is easy to remember: a key about the <b>other side</b> of the request goes on <b>your side</b>. To limit who touches your resources, check the <b>principal</b> in an RCP. To limit what your principals touch, check the <b>resource</b> in an SCP.</p>
+
+  <div class="callout first"><b class="h">First look: VPC endpoints</b>A <b>VPC endpoint</b> lets workloads in a VPC reach an AWS service without the internet. A <b>gateway endpoint</b> (S3 and DynamoDB) is a route-table target; an <b>interface endpoint</b> (PrivateLink) is a network interface with private IPs in your subnet. Each endpoint can have an <b>endpoint policy</b>, a resource-style policy that every request through it must also pass (the default allows everything). Covered in full later today in VPC building blocks.</div>
+
+  <h3>Where each control is enforced</h3>
+  <div class="arch"><svg viewBox="0 0 900 340" role="img" aria-label="Where SCPs, VPC endpoint policies and RCPs sit in a data perimeter">
+    <rect x="150" y="26" width="560" height="300" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/>
+    <text x="164" y="46" class="m">Your organization o-a1b2c3d4e5</text>
+    <rect x="180" y="62" width="160" height="50" rx="6" fill="#DD344C"/><text x="260" y="85" text-anchor="middle" class="w">Your IAM roles</text><text x="260" y="101" text-anchor="middle" class="w">SCP applies here</text>
+    <rect x="180" y="160" width="350" height="140" rx="8" style="fill:none;stroke:#8C4FFF;stroke-width:1.5"/><text x="192" y="178" class="m">Your VPC</text>
+    <rect x="200" y="200" width="120" height="50" rx="6" fill="#ED7100"/><text x="260" y="230" text-anchor="middle" class="w">EC2 / Lambda</text>
+    <rect x="380" y="200" width="130" height="50" rx="6" fill="#8C4FFF"/><text x="445" y="222" text-anchor="middle" class="w">VPC endpoint</text><text x="445" y="238" text-anchor="middle" class="w">endpoint policy</text>
+    <rect x="560" y="62" width="130" height="238" rx="6" fill="#7AA116"/><text x="625" y="160" text-anchor="middle" class="w">Your S3, KMS,</text><text x="625" y="176" text-anchor="middle" class="w">SQS, Secrets</text><text x="625" y="196" text-anchor="middle" class="w">RCP applies here</text>
+    <rect class="bx" x="10" y="62" width="125" height="50" rx="6"/><text x="72" y="84" text-anchor="middle">Laptop on</text><text x="72" y="100" text-anchor="middle">the internet</text>
+    <rect class="bx" x="740" y="62" width="150" height="50" rx="6"/><text x="815" y="84" text-anchor="middle">Partner account</text><text x="815" y="100" text-anchor="middle" class="m">outside the org</text>
+    <rect class="bx" x="740" y="230" width="150" height="50" rx="6"/><text x="815" y="252" text-anchor="middle">Attacker bucket</text><text x="815" y="268" text-anchor="middle" class="m">another org</text>
+    <line class="ln" x1="320" y1="225" x2="376" y2="225" marker-end="url(#va)"/>
+    <line class="ln" x1="510" y1="215" x2="556" y2="215" marker-end="url(#va)"/><text x="533" y="208" text-anchor="middle" class="m">1</text>
+    <polyline points="510,240 540,312 815,312 815,284" style="fill:none;stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#va)"/><text x="680" y="306" text-anchor="middle" style="fill:var(--bad)">2 SCP + endpoint policy deny</text>
+    <line x1="738" y1="87" x2="694" y2="87" style="stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#va)"/><text x="716" y="128" text-anchor="middle" style="fill:var(--bad)">3 RCP deny</text>
+    <polyline points="72,62 72,16 640,16 640,58" style="fill:none;stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#va)"/><text x="400" y="12" text-anchor="middle" style="fill:var(--bad)">4 RCP network deny (stolen credentials from outside)</text>
+  </svg><div class="cap2">1 your workload, your bucket, your endpoint: allowed. 2 your role writes to an outside bucket: the SCP and the endpoint policy deny. 3 an outside principal: the RCP denies even if the bucket policy allows it. 4 your credentials used from an unknown network: the RCP network statement denies.</div></div>
+  <div class="cmp">
+    <div><h4>SCP: on your principals</h4><ul>
+      <li>Evaluated for every request made by IAM principals in member accounts, from <b>any network</b>.</li>
+      <li>Does not apply to principals outside your org, to AWS service principals, to service-linked roles or to the management account.</li>
+    </ul></div>
+    <div><h4>Endpoint policy: on your network path</h4><ul>
+      <li>Evaluated only for requests that travel <b>through that endpoint</b>, whoever the principal and wherever the resource.</li>
+      <li>Credentials used from outside the VPC never meet it.</li>
+    </ul></div>
+    <div><h4>RCP: on your resources</h4><ul>
+      <li>Evaluated for every request to a resource in a member account, for <b>any principal</b>, including other orgs.</li>
+      <li>Only for supported services (S3, STS, KMS, SQS, Secrets Manager, DynamoDB and many more; not Lambda, API Gateway or RDS). Cannot restrict service-linked roles or AWS managed KMS keys.</li>
+    </ul></div>
+  </div>
+
+  <h3>The three core statements</h3>
+  <p><b>Identity perimeter (RCP).</b> Deny anyone outside the org, but let AWS services that use their own service principal (CloudTrail writing logs, for example) through:</p>
+<pre><code>{
+  "Sid": "EnforceOrgIdentities",
+  "Effect": "Deny",
+  "Principal": "*",
+  "Action": ["s3:*", "sqs:*", "kms:*", "secretsmanager:*", "sts:AssumeRole"],
+  "Resource": "*",
+  "Condition": {
+    "StringNotEqualsIfExists": { "aws:PrincipalOrgID": "o-a1b2c3d4e5" },
+    "BoolIfExists": { "aws:PrincipalIsAWSService": "false" }
+  }
+}</code></pre>
+  <p><b>Resource perimeter (SCP).</b> Your principals may not touch resources owned outside the org. Real policies add exceptions for the AWS-owned resources some services need, and the key is not supported for a few actions (for example all EBS actions), so test first:</p>
+<pre><code>{
+  "Sid": "EnforceResourcePerimeter",
+  "Effect": "Deny",
+  "Action": ["s3:*", "sqs:*", "kms:*"],
+  "Resource": "*",
+  "Condition": {
+    "StringNotEqualsIfExists": {
+      "aws:ResourceOrgID": "o-a1b2c3d4e5",
+      "aws:PrincipalTag/resource-perimeter-exception": "true"
+    }
+  }
+}</code></pre>
+  <p><b>Network perimeter (RCP).</b> Your resources answer only requests that arrive through VPC endpoints owned by your org, plus AWS services acting for you:</p>
+<pre><code>{
+  "Sid": "EnforceNetworkPerimeterVpceOrgID",
+  "Effect": "Deny",
+  "Principal": "*",
+  "Action": ["s3:*", "kms:*"],
+  "Resource": "*",
+  "Condition": {
+    "BoolIfExists": {
+      "aws:PrincipalIsAWSService": "false",
+      "aws:ViaAWSService": "false"
+    },
+    "StringNotEqualsIfExists": {
+      "aws:VpceOrgID": "o-a1b2c3d4e5",
+      "aws:PrincipalTag/network-perimeter-exception": "true"
+    }
+  }
+}</code></pre>
+  <p>Read the conditions as one AND: the deny fires only if <b>every</b> condition is true. Several keys inside one operator are also ANDed, which is how the exception tags work.</p>
+  <p><b>VPC endpoint policy.</b> Through this endpoint, only your org's principals and only your org's resources. AWS-owned resources that some services and package repositories use need extra statements:</p>
+<pre><code>{
+  "Statement": [{
+    "Sid": "AllowOrgPrincipalsToOrgResources",
+    "Effect": "Allow",
+    "Principal": "*",
+    "Action": "*",
+    "Resource": "*",
+    "Condition": {
+      "StringEquals": {
+        "aws:PrincipalOrgID": "o-a1b2c3d4e5",
+        "aws:ResourceOrgID": "o-a1b2c3d4e5"
+      }
+    }
+  }]
+}</code></pre>
+  <p><b>Network keys compared.</b> <code>aws:SourceVpce</code> matches one endpoint ID and <code>aws:SourceVpc</code> the VPC of the endpoint. <code>aws:VpceOrgID</code>, <code>aws:VpceOrgPaths</code> and <code>aws:VpceAccount</code> <span class="chip v">2025-08</span> match the <b>owner</b> of the endpoint, so new endpoints need no policy change. Use them only if every service in the statement supports them (S3 and KMS do in the example above); otherwise list VPCs or endpoints. <code>aws:SourceIp</code> matches public IPs only: it is not available on requests through a VPC endpoint.</p>
+
+  <h3>The two exceptions you always need</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Key</th><th>True when</th><th>Example</th><th>Use it in</th></tr>
+    <tr><td><code>aws:PrincipalIsAWSService</code></td><td>The caller is an <b>AWS service principal</b> using its own identity.</td><td>CloudTrail or AWS Config delivering files to your bucket.</td><td>Identity and network RCPs. Pair it with <code>aws:SourceOrgID</code> or <code>aws:SourceAccount</code> in resource policies so a service writes only on behalf of your org.</td></tr>
+    <tr><td><code>aws:ViaAWSService</code></td><td>An AWS service calls another service <b>with your principal's credentials</b> (a forward access session).</td><td>S3 calling KMS for SSE-KMS; Athena reading S3 for a user's query.</td><td>Network perimeter statements, because the source VPC and IP of the original request are not carried into the second call.</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d1s11-perimeter"></div>
+
+  <h3>IAM Access Analyzer: see and test the perimeter</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Feature</th><th>What it tells you</th><th>Cost</th></tr>
+    <tr><td><b>External access findings</b></td><td>Resources shared outside your <b>zone of trust</b> (the account or the organization): public buckets, cross-account role trusts, KMS key grants and more.</td><td>Free</td></tr>
+    <tr><td><b>Internal access findings</b> <span class="chip v">2025-06</span></td><td>Which IAM users and roles <b>inside</b> the org can reach selected critical S3 buckets, DynamoDB tables or RDS snapshots. It reasons over identity policies, resource policies, SCPs and RCPs.</td><td>9 USD per monitored resource per Region per month</td></tr>
+    <tr><td><b>Unused access findings</b></td><td>Unused roles, access keys, passwords and permissions, so you can remove them.</td><td>0.20 USD per IAM role or user per month</td></tr>
+    <tr><td><b>Policy validation</b></td><td>Grammar errors, security warnings and best-practice suggestions while you write a policy.</td><td>Free</td></tr>
+    <tr><td><b>Custom policy checks</b></td><td><code>CheckNoNewAccess</code> (new version grants nothing beyond a reference), <code>CheckAccessNotGranted</code> (does not grant listed sensitive actions or resources), <code>CheckNoPublicAccess</code> (resource policy is not public). Automated reasoning, run <b>before deployment</b> in CI.</td><td>0.0020 USD per call</td></tr>
+    <tr><td><b>Policy generation</b></td><td>Drafts a least-privilege policy from up to 90 days of CloudTrail activity.</td><td>Free</td></tr>
+  </table></div>
+<pre><code>aws accessanalyzer check-access-not-granted \
+  --policy-type IDENTITY_POLICY \
+  --policy-document file://role-policy.json \
+  --access '[{"actions":["iam:PassRole","kms:ScheduleKeyDeletion"]}]'
+# result: PASS or FAIL - fail the pipeline stage on FAIL</code></pre>
+
+  <h3>AWS Verified Access: the perimeter for people and apps</h3>
+  <p><b>AWS Verified Access</b> <span class="chip new">C03 new</span> gives employees and contractors access to internal applications <b>without a VPN</b>. Every request is checked against the user's identity and device posture, in line with zero-trust principles.</p>
+  <ul>
+    <li><b>Trust providers</b>: user identity from <b>IAM Identity Center</b> or any <b>OIDC</b> IdP; device posture from Jamf, CrowdStrike or JumpCloud. Each instance needs at least one.</li>
+    <li><b>Policies</b> are written in <b>Cedar</b> on groups or endpoints. A group or endpoint with no policy blocks every request.</li>
+    <li><b>Non-HTTP endpoints</b> <span class="chip v">2025-02</span>: TCP, SSH, RDP and database access. Active connections are re-checked and cut when the policy is no longer met.</li>
+    <li>A <b>WAF</b> web ACL can be attached; groups can be shared with RAM.</li>
+  </ul>
+<pre><code>permit(principal, action, resource)
+when {
+  context.idc.groups has "c242c5b0-6081-1845-6fa8-6e0d9513c107"
+  &amp;&amp; context.idc.user.email.verified == true
+  &amp;&amp; context.jamf.risk == "LOW"
+};</code></pre>
+
+  <div data-opt="Deep dive: rolling out a perimeter without breaking production">
+    <ul>
+      <li><b>Look before you block.</b> Use external access findings to list what is already shared outside the org, and CloudTrail to find real cross-org and off-network traffic. AWS publishes a data perimeter helper tool that replays CloudTrail against draft policies.</li>
+      <li><b>Roll out by OU.</b> Attach the SCP or RCP to a test OU first, then move outward, as the Organizations examples advise.</li>
+      <li><b>Exceptions by tag.</b> The <code>aws:PrincipalTag/...-exception</code> pattern lets a few approved roles (a partner integration, a break-glass role) bypass one statement without editing the policy. Protect those tags with an SCP so nobody can tag themselves.</li>
+      <li><b>Partners.</b> To trust one partner account, add <code>aws:PrincipalAccount</code> with its ID to the identity statement; to trust their network too, add their endpoints or IP ranges to the network statement.</li>
+      <li><b>Unsupported services.</b> Where RCPs do not apply, put the same conditions in each resource-based policy, and use Access Analyzer to catch drift.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Build the perimeter in this order: identity RCP (cheapest, blocks external sharing mistakes), resource SCP (blocks exfiltration to outside buckets), then network controls (most exceptions to test). Gate every IAM change in CI with custom policy checks so the fine-grained layer stays clean too.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"An SCP with aws:PrincipalOrgID blocks outside accounts from my bucket." No. SCPs never apply to principals outside your organization. That job needs an <b>RCP</b> (or the bucket policy).</li>
+    <li>"The endpoint policy protects my bucket." Only for requests through that endpoint. Stolen credentials used from the internet never touch it; the RCP network statement covers that path.</li>
+    <li>"Perimeter policies grant access." No. SCPs, RCPs and endpoint policies only limit; an identity or resource policy must still allow the action.</li>
+    <li>"aws:PrincipalIsAWSService and aws:ViaAWSService are the same exception." One is a service using <b>its own</b> principal; the other is a service using <b>your</b> credentials.</li>
+    <li>"Access Analyzer blocks risky policies." Findings are detective. Only custom policy checks in a pipeline, or a perimeter policy, prevent.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "even if a developer misconfigures a bucket policy", "external accounts" point to an RCP with aws:PrincipalOrgID. "Prevent copying data to buckets outside the company" points to an SCP with aws:ResourceOrgID. "Only from our VPCs", "stolen credentials" point to network keys. "Without a VPN", "device posture" point to Verified Access. "Fail the pipeline if a policy grants" points to custom policy checks.</li>
+    <li><b>Usual distractors:</b> an SCP to stop outside principals; GuardDuty or Access Analyzer findings when the stem says prevent; aws:SourceIp with private VPC CIDRs; a perimeter without the AWS service exceptions, which breaks CloudTrail or SSE-KMS.</li>
+    <li><b>Deciding detail:</b> whose side the policy sits on. Controls on <b>your principals</b> = SCP; on <b>your resources</b> = RCP; on <b>your network path</b> = endpoint policy.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Why do I need both the resource SCP and an endpoint policy for exfiltration?</dt><dd>The SCP covers your principals from any network. The endpoint policy also covers principals from <b>other</b> orgs using your network, for example an attacker's credentials on a compromised instance, which your SCP does not govern.</dd>
+    <dt>Do RCPs replace bucket policies?</dt><dd>No. RCPs are coarse org-wide denies for supported services. Bucket policies still grant the specific cross-account access you want, and they are the only option on services RCPs do not support.</dd>
+    <dt>When Verified Access, when a VPN?</dt><dd>Verified Access when access should depend on who the user is and the state of their device, per application, with continuous checks. A VPN gives network-level access to whole subnets.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="cWVW0xAiWwc" data-title="Ensure identities and networks can only be used to access trusted resources | Amazon Web Services" data-why="The resource perimeter (aws:ResourceOrgID in SCPs and VPC endpoint policies) explained by AWS. Published 2022, before RCPs existed, so it covers only the SCP and endpoint side." data-min="13" data-src="Amazon Web Services"></div>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds which policy type stops each of these - an outside account reading your bucket, your role writing to an outside bucket, your credentials used from an unknown network.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>An outside account reading my bucket is an identity perimeter problem on my resource, so an RCP denies requests where aws:PrincipalOrgID is not my org, with an exception for AWS service principals. My role writing to an outside bucket is a resource perimeter problem on my identity, so an SCP denies requests where aws:ResourceOrgID is not my org, and the VPC endpoint policy adds the same check for anything using my network. My credentials used from an unknown network is a network perimeter problem: an RCP (or SCP) denies unless the request came through my org's VPC endpoints (aws:VpceOrgID) or from my IP ranges, with exceptions for aws:PrincipalIsAWSService and aws:ViaAWSService so AWS services acting for me still work.</div></div>
+  <div class="quiz" data-q="d1s11"></div>
+</section>

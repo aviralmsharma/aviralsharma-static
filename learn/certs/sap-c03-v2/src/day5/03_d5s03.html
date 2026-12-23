@@ -1,0 +1,109 @@
+<!-- ================= D5S03 REPLATFORM AND REFACTOR ================= -->
+<section class="sec" id="d5s03" data-title="Replatform and refactor" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Replatform and refactor: managed services first, then the strangler fig</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>replatform</b> keeps the application's code and architecture but swaps the parts you used to run yourself (database, app server, cron box, file server) for <b>managed services</b>; <b>refactor</b> changes the architecture, and you do it <b>incrementally</b> with the <b>strangler fig</b> pattern: a routing layer in front of the monolith sends one capability at a time to a new service that owns its own data, until the monolith serves nothing and is retired.</p>
+  <h3>Why it matters</h3>
+  <p>After the move (Day 5, Strategy, assessment and waves), the bill and the pager still belong to you. Skills 4.1.4 and 4.1.5 ask how to cut that <b>operational overhead</b> with the least change, and how to break up a monolith <b>without a big-bang rewrite</b>. Exam stems signal the depth they want: "least operational overhead" and "minimal code changes" point to replatform; "release features independently", "scale one part" and "minimize risk while decomposing" point to the strangler fig.</p>
+  <h3>Replatform: same app, managed pieces underneath</h3>
+  <p>Replatform is "lift, tinker and shift". The code changes little: <b>connection strings, endpoints, packaging</b>. What changes a lot is <b>who operates what</b>.</p>
+  <div class="tw"><table class="t">
+    <tr><th>You ran it yourself</th><th>Replatform target</th><th>What you stop doing</th><th>What you give up or must change</th></tr>
+    <tr><td>Database on a VM (MySQL, PostgreSQL, SQL Server, Oracle)</td><td><b>Amazon RDS</b> or <b>Aurora</b>, moved with DMS (Day 5, Rehost and data migration)</td><td>Engine patching, backups, replica and failover setup (Multi-AZ is a setting; Day 3, Relational HA and Aurora Global Database)</td><td>No OS or superuser access; only supported engine versions and extensions; maintenance windows</td></tr>
+    <tr><td>App server (Tomcat, IIS, Node) on VMs</td><td><b>Elastic Beanstalk</b>, or a container on <b>ECS with Fargate</b> (ECS Express Mode creates the Fargate service, ALB and auto scaling in one call)</td><td>OS patching, load balancer and Auto Scaling wiring, capacity guessing</td><td>Build a container image or a Beanstalk bundle; the app must tolerate instances coming and going (Day 3, Stateless apps and real time)</td></tr>
+    <tr><td>Cron server running scripts</td><td><b>EventBridge Scheduler</b> invoking <b>Lambda</b> (short jobs) or an <b>ECS task</b> (long jobs)</td><td>A pet server that must never die, missed runs when it does</td><td>Each job becomes a function or task; use the schedule's retry policy and a dead-letter queue</td></tr>
+    <tr><td>File server shares</td><td><b>EFS</b> (NFS, Linux), <b>FSx for Windows File Server</b> (SMB, Active Directory), <b>FSx for NetApp ONTAP</b> (both protocols) (Day 2, Storage by access pattern)</td><td>Disk expansion, replication, backup scripts</td><td>Match protocol and identity: SMB with AD needs FSx for Windows or ONTAP, not EFS</td></tr>
+    <tr><td>Message broker (ActiveMQ, RabbitMQ)</td><td><b>Amazon MQ</b> (Day 3, Integrating legacy systems)</td><td>Broker patching and failover</td><td>Only the two engines; pick active/standby or cluster for HA</td></tr>
+  </table></div>
+  <p><span class="chip leg">Legacy</span> AWS App Runner closed to new customers on 30 Apr 2026; AWS points to <b>ECS Express Mode</b> instead. Treat App Runner as a distractor for new designs.</p>
+  <div data-opt="Deep dive: rehost vs replatform for the same app">
+    <p>Take a Java web app with a local PostgreSQL and a nightly report script, all on two VMs.</p>
+    <ul>
+      <li><b>Rehost</b> (Transform MGN): the same two servers become two EC2 instances. Same OS, same patching job, same single point of failure. Fast, and the right first step for a deadline.</li>
+      <li><b>Replatform</b>: the app runs as a container on Fargate behind an ALB across two AZs, the database is Aurora PostgreSQL loaded with DMS, and the script is a Scheduler schedule that runs an ECS task. The Java code changes only its JDBC URL and how it reads secrets.</li>
+      <li>The difference is the <b>operating model</b>: with replatform there are no servers left to patch, HA is configuration, and scaling is a policy.</li>
+    </ul>
+  </div>
+  <h3>Refactor: change the architecture, one capability at a time</h3>
+  <p>Refactor (re-architect) splits a monolith into services that teams can <b>build, release and scale independently</b>, often adopting serverless (Lambda, Step Functions, DynamoDB) on the way. AWS advises against doing this during a large migration; it comes after.</p>
+  <ul>
+    <li><b>Find the seams by business domain.</b> Draw service boundaries around <b>bounded contexts</b> from domain-driven design: orders, payments, catalog. A good first candidate has its own data and few dependencies. Wrong boundaries are expensive, so do not decompose a domain you do not understand yet.</li>
+    <li><b>Small apps can simply be rewritten.</b> The incremental pattern pays off for large, complex monoliths.</li>
+  </ul>
+  <h3>The strangler fig pattern</h3>
+  <p>Named after a vine that grows around a tree until it replaces it. A <b>proxy layer</b> sits in front of the monolith and decides, per request, whether the old or the new code answers.</p>
+  <div class="arch"><svg viewBox="0 0 900 300" role="img" aria-label="Clients to a routing layer that sends /orders to a new orders service and everything else to the monolith">
+    <rect x="20" y="120" width="120" height="60" rx="8" fill="#232F3E"/><text class="w" x="80" y="146" text-anchor="middle">Clients</text><text class="w" x="80" y="164" text-anchor="middle">web, mobile</text>
+    <rect x="200" y="110" width="170" height="80" rx="8" fill="#8C4FFF"/><text class="w" x="285" y="140" text-anchor="middle">Routing layer</text><text class="w" x="285" y="158" text-anchor="middle">ALB rules or</text><text class="w" x="285" y="176" text-anchor="middle">API Gateway routes</text>
+    <rect x="450" y="30" width="200" height="60" rx="8" fill="#ED7100"/><text class="w" x="550" y="56" text-anchor="middle">Orders service</text><text class="w" x="550" y="74" text-anchor="middle">ECS Fargate or Lambda</text>
+    <rect x="720" y="30" width="160" height="60" rx="8" fill="#527FFF"/><text class="w" x="800" y="56" text-anchor="middle">Orders database</text><text class="w" x="800" y="74" text-anchor="middle">owned by the service</text>
+    <rect x="450" y="190" width="200" height="80" rx="8" fill="#232F3E"/><text class="w" x="550" y="218" text-anchor="middle">Monolith</text><text class="w" x="550" y="236" text-anchor="middle">payments, catalog</text><text class="w" x="550" y="254" text-anchor="middle">+ anti-corruption facade</text>
+    <rect x="720" y="200" width="160" height="60" rx="8" fill="#527FFF"/><text class="w" x="800" y="226" text-anchor="middle">Monolith database</text><text class="w" x="800" y="244" text-anchor="middle">shared, shrinking</text>
+    <path class="ln" d="M140,150 L198,150" marker-end="url(#va)"/>
+    <path class="ln" d="M370,135 L448,62" marker-end="url(#va)"/><path class="ln" d="M370,165 L448,225" marker-end="url(#va)"/>
+    <path class="ln" d="M650,60 L718,60" marker-end="url(#va)"/><path class="ln" d="M650,230 L718,230" marker-end="url(#va)"/>
+    <path class="ln" d="M800,92 L800,198" marker-end="url(#va)"/>
+    <text class="m" x="410" y="88" text-anchor="middle" font-size="12">1 /orders/*</text><text class="m" x="410" y="215" text-anchor="middle" font-size="12">2 default</text>
+    <text class="m" x="550" y="120" text-anchor="middle" font-size="12">3 facade forwards internal order calls</text>
+    <text class="m" x="840" y="150" font-size="12">4 sync</text>
+  </svg><div class="cap2">1 A path rule sends migrated routes to the new service. 2 Everything else falls through to the monolith. 3 Code left in the monolith calls orders through a facade. 4 Changes are synchronized so the monolith's reports still work during the transition.</div></div>
+  <ol>
+    <li><b>Put the proxy in first</b>, routing 100% to the monolith. Users notice nothing; you now own the switch.</li>
+    <li><b>Build new features as new services</b>, not in the monolith (keep fixing bugs there).</li>
+    <li><b>Peel off one capability</b>: build it, give it its own data, then add one route. Roll back by removing the route.</li>
+    <li><b>Repeat</b> until the default route carries no traffic, then remove the facades and sync agents and <b>retire the monolith</b>.</li>
+  </ol>
+  <div class="cmp"><div><h4>ALB as the proxy</h4><ul>
+    <li>Listener rules match <b>path, host, header</b> or query and forward to target groups: EC2 or IP targets (ECS tasks) and Lambda.</li>
+    <li><b>Weighted target groups</b> shift a route gradually (for example 10% to the new service).</li>
+    <li>Natural when the monolith is already behind an ALB.</li>
+  </ul></div><div><h4>API Gateway as the proxy</h4><ul>
+    <li>Routes per resource and method to Lambda, HTTP endpoints or, through a <b>VPC link</b>, to a private ALB or NLB in front of the monolith.</li>
+    <li>Adds auth, throttling and validation at the front door; serverless and Multi-AZ, so the proxy is not a server you run.</li>
+    <li>REST API stages support <b>canary releases</b>.</li>
+  </ul></div></div>
+  <div class="anim" id="a-d5s03-strangler"></div>
+  <h3>Inside the monolith: the anti-corruption layer</h3>
+  <p>The proxy handles calls from outside. But code that stays in the monolith also calls the moved capability. You add an <b>anti-corruption layer</b> (Day 3, Integrating legacy systems): a facade class such as <code>OrderServiceFacade</code> keeps the old internal interface and forwards to the new service's API, translating models. Callers do not know anything moved. This needs <b>access to the monolith's code</b>; without it you can only route external requests. Delete the facade once its last caller has moved.</p>
+  <h3>Data during the transition</h3>
+  <ul>
+    <li><b>Database per service</b>: each service owns its store and others reach the data only through its API. That brings loose coupling and lets each service choose its database (Aurora for one, DynamoDB for another). The cost: no cross-service joins or transactions; use <b>API composition</b> or <b>CQRS</b> read models for queries, and sagas for multi-step updates (Day 3, Durable workflows: Step Functions and durable Lambda).</li>
+    <li><b>Keep both sides correct while they coexist.</b> Seed the new store from the monolith database with a DMS full load plus CDC. After cutover, the new service publishes a change event to a queue and a <b>synchronizing agent</b> updates the monolith database for reports and unmigrated features. That copy is <b>eventually consistent</b>; AWS calls it a tactical solution, not the end state.</li>
+    <li><b>Never let the new service write into the monolith's tables directly.</b> That shares the schema and recreates the coupling you are removing.</li>
+  </ul>
+  <h3>Tools: what to use now</h3>
+  <ul>
+    <li><span class="chip leg">Legacy</span> Migration Hub <b>Refactor Spaces</b> (managed strangler-fig routing with API Gateway, NLB and Lambda policies) closed to new customers on 7 Nov 2025. Build the routing yourself with ALB or API Gateway; AWS points to AWS Transform.</li>
+    <li><b>AWS Transform for .NET</b> ports .NET Framework apps to cross-platform .NET on Linux, and full-stack Windows modernization also converts SQL Server to Aurora PostgreSQL. It replaces Porting Assistant, App2Container and Microservice Extractor <span class="chip leg">Legacy</span>. Details in Day 5, Legacy and mainframe modernization.</li>
+  </ul>
+  <div data-opt="Deep dive: the risks AWS lists for the strangler fig">
+    <ul>
+      <li><b>The proxy can become a single point of failure or a bottleneck.</b> A managed, Multi-AZ proxy (ALB, API Gateway) reduces that risk; a self-managed reverse proxy on one instance creates it.</li>
+      <li><b>Synchronous calls between new services and the monolith</b> can exhaust threads or connections when one side is slow; add timeouts and a circuit breaker, or go asynchronous with queues and events (Day 5, Safe remediation and self-healing).</li>
+      <li><b>Unclear domain:</b> premature decomposition is costly. Event storming workshops help find boundaries before code is cut.</li>
+      <li><b>Accounts:</b> production designs usually put services in separate accounts for deployment independence. The proxy then reaches them through Lambda resource policies, VPC Lattice or PrivateLink (Day 3, Service-to-service networking).</li>
+      <li><b>End state:</b> migrate historical data into the stores owned by each service before you switch the monolith database off.</li>
+    </ul>
+  </div>
+  <div class="callout tip"><b class="h">Design tip</b>Replatform first, refactor second. Getting the monolith onto Aurora and Fargate behind an ALB already removes most of the undifferentiated work and gives you the routing layer the strangler fig needs. Then peel off the capability that changes most often or scales differently, because that is where independent releases pay back first.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Replatform means rewriting for the cloud." It keeps the architecture and most code; refactor is the one that changes the architecture.</li>
+    <li>"Microservices can keep sharing the monolith database for now." Shared tables keep services coupled; give each its own store and synchronize through events.</li>
+    <li>"Data synchronized back to the monolith is consistent." It is eventually consistent and should be temporary.</li>
+    <li>"Refactor Spaces is the AWS service for the strangler fig." It is closed to new customers; use ALB or API Gateway routing.</li>
+    <li>"The strangler fig only needs a proxy." Internal calls inside the monolith also need a facade, which requires code access.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "reduce operational overhead", "minimal code changes", "patching the database is a burden" &rarr; replatform (RDS or Aurora, Fargate or Beanstalk, Scheduler plus Lambda, EFS or FSx). "Incrementally", "without downtime", "release features independently", "reduce risk of a rewrite" &rarr; strangler fig behind ALB or API Gateway. "Each team owns its data" &rarr; database per service.</li>
+    <li><b>Usual distractors:</b> a big-bang rewrite; new services reading the monolith's tables; a cron EC2 instance for scheduled jobs; App Runner or Refactor Spaces for a new design; EFS for Windows SMB shares.</li>
+    <li><b>Deciding detail:</b> whether the stem asks to change the <b>operating model</b> (replatform) or the <b>architecture</b> (refactor), and whether the old and new paths must <b>coexist</b> (then you need routing, a facade and data sync).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Which capability do I peel off first?</dt><dd>One with clear domain boundaries, its own data and few inbound dependencies, ideally one that changes often or needs different scaling. Avoid starting with the core that everything calls.</dd>
+    <dt>How do I roll back a peeled-off route?</dt><dd>Remove or reweight the listener rule or API route so traffic returns to the monolith. That only works while the monolith's data is still current, which is why the synchronizing agent matters during the transition.</dd>
+    <dt>Elastic Beanstalk or ECS on Fargate?</dt><dd>Beanstalk takes a code bundle for a supported platform and wires EC2, load balancing and scaling for you. Fargate needs a container image but gives you a platform that also hosts the services you extract later.</dd>
+    <dt>When is a scheduled job too long for Lambda?</dt><dd>When it can exceed the function timeout or needs more memory or local disk than Lambda gives; run it as an ECS task on Fargate from the same Scheduler schedule, or as a Step Functions workflow.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain the difference between replatform and refactor, and walk through the strangler fig steps including data, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Replatform keeps the app's architecture and nearly all its code but moves the parts we operated to managed services: the database to RDS or Aurora, the app server to Fargate or Elastic Beanstalk, cron jobs to EventBridge Scheduler with Lambda or ECS tasks, file shares to EFS or FSx. Refactor changes the architecture. To do it safely I use the strangler fig: put an ALB or API Gateway in front of the monolith routing everything to it, build one bounded context as a new service with its own database seeded by DMS, add a facade in the monolith for internal calls, then add a route for that path. The service publishes changes so a sync agent keeps the monolith's data eventually consistent. Repeat per capability, and when the default route serves nothing, remove the facades and sync and retire the monolith. Refactor Spaces is closed to new customers, so I build the routing myself.</div></div>
+  <div class="quiz" data-q="d5s03"></div>
+</section>

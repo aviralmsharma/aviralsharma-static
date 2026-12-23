@@ -1,0 +1,100 @@
+<!-- ================= D1S00 START HERE ================= -->
+<section class="sec" id="d1s00" data-title="How the exam and this guide work" data-lv="lt">
+  <div class="sec-h"><span class="lv lt">GO</span><h2>Start here: how the exam and this guide work</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> SAP-C03 gives you 75 long scenario questions in 180 minutes and asks you to pick the design that meets every stated constraint, so this guide teaches each concept from the basics up and then shows you exactly how the exam turns it into a question.</p>
+
+  <h3>The exam in numbers</h3>
+  <div class="kv">
+    <b>Exam</b><span>AWS Certified Solutions Architect - Professional, <b>SAP-C03</b>. It replaced SAP-C02 on 17 Nov 2026. <span class="chip new">C03 new</span></span>
+    <b>Questions</b><span><b>75</b> in <b>180 minutes</b>: 65 count toward your score, 10 are unscored trial questions that look exactly like the others.</span>
+    <b>Pace</b><span><b>2.4 minutes</b> per question on average.</span>
+    <b>Question types</b><span><b>Multiple choice</b>: one right answer out of four. <b>Multiple response</b>: two or more right answers out of five or more, and you must pick all of them to score.</span>
+    <b>Scoring</b><span>Scaled score from 100 to 1,000, <b>pass at 750</b>. Compensatory: you pass on the total, there is no minimum per domain. Unanswered = wrong, and there is no penalty for guessing.</span>
+    <b>Price</b><span>300 USD, at a Pearson VUE test centre or online. Valid 3 years.</span>
+  </div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"The passing score is 720." Several prep sites say so. The official SAP-C03 exam guide says <b>750</b>.</li>
+    <li>"I need a pass mark in every domain." No. Scoring is compensatory: a strong domain can carry a weaker one.</li>
+    <li>"A strange question means I am failing." Ten questions are unscored trials that AWS is testing; you cannot tell which. Answer them and move on.</li>
+    <li>"Partial credit on a Choose TWO question." No. You score only if you pick every right option and no wrong one.</li>
+  </ul></div>
+
+  <h3>Five domains, five days</h3>
+  <p>C02 was organised by situation (organizational complexity, new solutions, existing solutions, migration). <b>C03 is organised by discipline</b>: everything about cost is in one domain, everything about pipelines and observability in another. AI is spread across all of them (11 skills).</p>
+  <div class="tw"><table class="t">
+    <tr><th>Domain</th><th class="nw">Weight</th><th class="nw">Of 75</th><th>Where you learn it</th></tr>
+    <tr><td>D1 Architecture design and implementation built for the cloud</td><td>25%</td><td>19</td><td>Day 1 networks; Day 2 hybrid, edge, storage; Day 3 compute, events, data, multi-tenancy; Day 4 generative AI</td></tr>
+    <tr><td>D2 Security, compliance, and governance</td><td>25%</td><td>19</td><td>Day 1 accounts and identity; Day 2 encryption, logging, compliance; Day 4 responsible AI</td></tr>
+    <tr><td>D3 Cost-optimized architecture design</td><td>15%</td><td>11</td><td>Day 4 cost and AI cost (plus a cost angle in many sections)</td></tr>
+    <tr><td>D4 Resilience, migration, and business continuity</td><td>15%</td><td>11</td><td>Day 5 migration, DR, backup, chaos testing</td></tr>
+    <tr><td>D5 Operational excellence and automation</td><td>20%</td><td>15</td><td>Day 5 IaC, pipelines, observability, operations; Day 4 AI evaluation</td></tr>
+  </table></div>
+  <p>The days are ordered so that each one builds on the previous: accounts, identity and networks first, because almost every scenario sits in a multi-account, multi-VPC organization; then the services built on them; then the layers that use all of it (AI, cost, migration, DR, automation).</p>
+
+  <h3>How an SAP question is built</h3>
+  <p>Almost every question has the same three parts:</p>
+  <ol>
+    <li><b>A company and its current state</b>: number of accounts, Regions, on-premises data centre, existing services.</li>
+    <li><b>Constraints</b>: the words that decide the answer. "Least operational overhead", "most cost-effective", "without changing the application code", "within 2 hours", "must not traverse the internet", "including administrators".</li>
+    <li><b>The ask</b> in the last sentence: "Which solution will meet these requirements?" or "Which combination of steps...? (Choose TWO.)"</li>
+  </ol>
+  <p>Usually all four options would <i>work</i> in some sense. Only one meets <b>every</b> constraint. That is why the guide's quizzes explain every option: the learning is in seeing which constraint each wrong option breaks.</p>
+  <div class="anim" id="a-d1s00-dissect"></div>
+
+  <h3>The qualifier words and what they usually point to</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Words in the stem</th><th>Usually means</th></tr>
+    <tr><td>"Least operational overhead", "minimal management"</td><td>Managed or serverless services, organization-wide features (one SCP instead of 120 IAM policies), AWS-native over self-built scripts.</td></tr>
+    <tr><td>"Most cost-effective", "lowest cost"</td><td>Right-sized, pay-per-use, commitment discounts for steady load, Spot for interruptible work, no idle standby where RTO allows it.</td></tr>
+    <tr><td>"Prevent", "ensure no one can"</td><td>Preventive controls (SCPs, RCPs, IAM denies, declarative policies). "Detect" or "report" points to detective controls (Config rules, Security Hub, GuardDuty).</td></tr>
+    <tr><td>"All accounts", "new accounts automatically"</td><td>Attach at the organization root or an OU, delegated administrator, auto-enable, service-managed StackSets.</td></tr>
+    <tr><td>"Without changing application code"</td><td>Rules out refactoring answers; favours rehost, replatform, proxies, managed drop-in replacements.</td></tr>
+    <tr><td>"As quickly as possible", "within N hours"</td><td>The simplest path that works now (rehost, a managed feature) over the ideal long-term design.</td></tr>
+    <tr><td>"Must not traverse the public internet"</td><td>VPC endpoints, PrivateLink, Direct Connect, private connectivity.</td></tr>
+  </table></div>
+
+  <h3>A time plan for the real exam</h3>
+  <ul>
+    <li><b>First pass (about 140 minutes)</b>: answer every question, about 2 minutes each. If you are stuck after 3 minutes, pick your best guess, flag it, move on.</li>
+    <li><b>Second pass (about 40 minutes)</b>: revisit flagged questions with fresh eyes. Never leave one blank.</li>
+    <li>Read the <b>last sentence first</b>, then the scenario looking for constraints, then the options.</li>
+    <li>For two plausible options, find the <b>one detail that differs</b> and test it against each constraint.</li>
+  </ul>
+
+  <h3>How to use this guide</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Part</th><th>What to do with it</th></tr>
+    <tr><td class="nw">Timer</td><td>Press <b>Start</b> in the sidebar when you begin. It plans the day from the section minutes plus 60 minutes of breaks and shows when you will finish and whether you are ahead or behind.</td></tr>
+    <tr><td class="nw">Levels</td><td><span class="lv l100">L100</span> what it is, <span class="lv l200">L200</span> how it works, <span class="lv l300">L300</span> design trade-offs, <span class="lv l400">L400</span> edge cases and exam traps.</td></tr>
+    <tr><td class="nw">Animations</td><td>Press <b>Step</b> one click at a time. When a yellow <b>Predict</b> box appears, answer in your head first, then reveal.</td></tr>
+    <tr><td class="nw">First look</td><td>A short grey-blue "First look" box that explains an idea taught in full later, so nothing appears out of the blue.</td></tr>
+    <tr><td class="nw">Exam lens</td><td>The words in a question that point to this topic, the usual wrong answers, and the deciding detail.</td></tr>
+    <tr><td class="nw">Mini quiz</td><td>At the end of each section. 80% marks it <span class="badge ready">Ready</span>. Every option explains why it is right or wrong. "Choose TWO" questions reveal after your second pick.</td></tr>
+    <tr><td class="nw">[Optional]</td><td>Deep dives, videos and teach-back. Click a block's bar to close it, or use <b>Hide optional</b> in the sidebar for topics you already know.</td></tr>
+    <tr><td class="nw">Day exam</td><td>The last section of each day: full-length scenario questions at the real exam's pace.</td></tr>
+  </table></div>
+  <div class="legend" style="font-size:.84rem">
+    <span><span class="chip new">C03 new</span> added in SAP-C03</span>
+    <span><span class="chip chg">Changed Nov 2026</span> value changed recently; both values shown</span>
+    <span><span class="chip leg">Legacy</span> closed to new customers; never the answer for a new design</span>
+    <span><span class="chip aws">AWS</span> AWS-specific detail</span>
+  </div>
+  <div class="callout aws"><b class="h">How facts were checked</b>Every number and feature in this guide was checked against AWS documentation, What's New posts and AWS blogs on 21 Dec 2026 (680 facts in <code>research/</code>). AWS changes fast: where a value changed close to the exam launch, the guide shows both, and its practice questions never depend on it. Questions on the real exam were written months before launch.</div>
+
+  <h3 id="planh">Study plan</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> the constraints decide; the company story only sets the scene. Underline them in your head.</li>
+    <li><b>Usual distractors:</b> an option that works but adds operational overhead (custom scripts, per-account work), an option that detects instead of preventing, an option that breaks "without code changes".</li>
+    <li><b>Deciding detail:</b> when two options look right, they differ in one place. Test only that place against each constraint.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions people ask about the exam</summary><div class="in"><dl>
+    <dt>How many questions do I need right?</dt><dd>AWS does not publish a raw-score cut-off; the scaled score equates different exam forms. Aim for 80% or better on this guide's day exams to be comfortable.</dd>
+    <dt>Are new 2026 features on the exam?</dt><dd>Every question first runs unscored on live exams before it counts, so questions are written months ahead. The blueprint names the services that matter (for example AWS Transform MGN, Bedrock AgentCore). Features launched in late 2026 are taught here so you learn current AWS, but the practice questions do not depend on them.</dd>
+    <dt>Can I go back to a question?</dt><dd>Yes, you can flag questions and review them before you submit.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain how you will approach a question where two options both look right.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>I read the last sentence to know what is asked, then list the constraints in the scenario: scale, cost, overhead, "prevent" or "detect", code changes, time. Two options that both look right differ in one place, so I find that difference and test it against each constraint. The option that breaks even one constraint is out, even if it would work. If I am still unsure after three minutes, I pick the better one, flag it, and come back in the second pass.</div></div>
+  <div class="quiz" data-q="d1s00"></div>
+</section>

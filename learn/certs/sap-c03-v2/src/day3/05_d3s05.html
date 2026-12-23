@@ -1,0 +1,88 @@
+<!-- ================= D3S05 CONTAINER IMAGE SUPPLY CHAIN ================= -->
+<section class="sec" id="d3s05" data-title="Container image supply chain" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Container image supply chain: ECR immutability, scanning, lifecycle, replication and signing</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> make tags <b>immutable</b> (with exclusions such as <code>latest</code>), scan with <b>enhanced scanning</b> (Inspector, continuous), let <b>lifecycle policies</b> expire or archive old images, <b>replicate</b> to the Regions and accounts that deploy, cache public images with <b>pull through cache</b>, and <b>sign</b> on push with ECR managed signing so a deploy gate can refuse anything unsigned.</p>
+
+  <h3>Why it matters</h3>
+  <p>An image is everything a container runs, so a tampered or vulnerable image is a breach that passes every network control. Skill 1.1.8 <span class="chip new">C03 new</span> asks for image scanning and lifecycle policies on ECR. Day 2, Vulnerability scanning and patching covered how Inspector finds CVEs; here the focus is the rest of the chain.</p>
+
+  <div class="anim" id="a-d3s05-chain"></div>
+
+  <h3>Repositories, tags and digests</h3>
+  <p>Each account has a <b>private registry per Region</b>. An image's <b>digest</b> (sha256 of its manifest) never changes; a <b>tag</b> is a movable label. Signatures and SBOMs are stored as <b>OCI referrers</b> that point to the digest.</p>
+  <ul>
+    <li><b>Tag immutability</b>: <code>IMMUTABLE</code> rejects a push that reuses a tag (<code>ImageTagAlreadyExistsException</code>), so <code>v1.4.2</code> always means the same bits. <span class="chip v">Jul 2025</span> <code>IMMUTABLE_WITH_EXCLUSION</code> keeps chosen tags (wildcards allowed) movable, for example <code>latest</code> or <code>dev-*</code>; a mutable repository can likewise lock chosen tags.</li>
+    <li>Deploy by <b>digest</b> or an immutable tag. A mutable tag lets two tasks of the same service run different code.</li>
+  </ul>
+
+  <h3>Scanning recap: basic or enhanced</h3>
+  <div class="cmp"><div><h4>Basic scanning (ECR)</h4><ul>
+    <li>AWS native, <b>OS packages only</b> (Clair removed 2 Feb 2026); on push or manual, no rescans.</li>
+  </ul></div><div><h4>Enhanced scanning (Amazon Inspector)</h4><ul>
+    <li><b>OS and language packages</b>; on push or <b>continuous</b> rescans within the rescan duration (default 7 days for new accounts).</li>
+  </ul></div></div>
+
+  <h3>Lifecycle policies <span class="chip new">C03 new</span></h3>
+  <p>A lifecycle policy is a list of rules on one repository. ECR evaluates them by <b>rulePriority, lowest first</b>; an image is acted on by at most one rule, and a rule with <code>tagStatus: any</code> must have the <b>highest</b> number. Changes take effect within 24 hours; preview before you apply.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Part</th><th>Values</th></tr>
+    <tr><td>Selection</td><td><code>tagStatus</code> tagged (with <code>tagPatternList</code> or <code>tagPrefixList</code>), untagged or any</td></tr>
+    <tr><td>Count type</td><td><code>imageCountMoreThan</code> (keep the newest N), <code>sinceImagePushed</code>, <code>sinceImagePulled</code> (days since last pull), <code>sinceImageTransitioned</code> (days in archive)</td></tr>
+    <tr><td>Action</td><td><code>expire</code> (delete) or <code>transition</code> to the <code>archive</code> storage class</td></tr>
+  </table></div>
+  <div data-opt="Example lifecycle policy">
+<pre><code>{"rules": [
+  {"rulePriority": 1, "description": "Untagged layers after 7 days",
+   "selection": {"tagStatus": "untagged", "countType": "sinceImagePushed", "countUnit": "days", "countNumber": 7},
+   "action": {"type": "expire"}},
+  {"rulePriority": 2, "description": "Releases not pulled for 180 days go to archive",
+   "selection": {"tagStatus": "tagged", "tagPatternList": ["v*"], "countType": "sinceImagePulled", "countUnit": "days", "countNumber": 180},
+   "action": {"type": "transition", "targetStorageClass": "archive"}}
+]}</code></pre>
+  </div>
+  <p>The <b>archive storage class</b> <span class="chip v">Nov 2025</span> keeps rarely pulled images for audits at lower cost, with a <b>90-day minimum storage charge</b> and restores of about <b>20 minutes</b>. Archived images cannot be pulled until restored.</p>
+
+  <h3>Getting images where they run</h3>
+  <ul>
+    <li><b>Replication</b> is a registry setting: rules with repository prefix filters, cross-Region and cross-account. Cross-account needs a <b>registry permissions policy in the destination</b> allowing <code>ecr:ReplicateImage</code> (and <code>ecr:CreateRepository</code>). Only images pushed after setup replicate; <b>backfill</b> copies older ones (Oct 2026). Deletes are not replicated unless you opt in per rule <span class="chip chg">New Nov 2026</span>.</li>
+    <li>Replication copies images, <b>not settings</b>: lifecycle, permissions and tag mutability come from <b>repository creation templates</b> in the destination.</li>
+    <li><b>Pull through cache</b> keeps a private copy of upstream images (Docker Hub, ECR Public, Quay, GitHub, other ECR registries since Mar 2025 and more), with credentials in Secrets Manager. ECR checks upstream for a newer tag at most once every 24 hours and serves the cached copy if upstream is down.</li>
+  </ul>
+  <div data-opt="Deep dive: replication and cache edge cases">
+    <ul>
+      <li>Limits: up to 25 unique destinations and 25 rules per registry, 100 filters per rule.</li>
+      <li>Replication happens <b>once per push</b>: a chain us-west-2 &rarr; us-east-1 &rarr; us-east-2 delivers only to us-east-1. Configure every destination on the source.</li>
+      <li>If a destination repository is immutable and already has the tag, the image arrives untagged. Delete replication works even on immutable destinations.</li>
+      <li>Most images replicate in under 30 minutes. Archive actions are never replicated, and an image archived in the destination is restored when replicated again.</li>
+      <li>Do not push into a pull through cache repository, and keep it <b>mutable</b>: immutability stops ECR from refreshing cached tags. The first pull of a new image may need an internet route even when you use ECR interface endpoints.</li>
+      <li>Upstream credentials live in a Secrets Manager secret whose name starts with <code>ecr-pullthroughcache/</code>, in the same account and Region as the rule. Upstreams include ECR Public, the Kubernetes registry and Quay (no auth), Docker Hub, GitHub, GitLab (SaaS), Azure and Chainguard (secret), and ECR (IAM role).</li>
+      <li>Since Apr 2026 pull through cache also syncs OCI referrers (signatures, SBOMs), checked upstream every 6 hours.</li>
+    </ul>
+  </div>
+
+  <h3>Signing and verifying</h3>
+  <p><b>ECR managed signing</b> <span class="chip v">Nov 2025</span> signs every matching image <b>on push</b> through <b>AWS Signer</b>, with no client tooling: up to 10 signing rules per registry, each with a Signer <b>signing profile</b> and repository filters. The signature uses the pusher's identity (it needs <code>signer:SignPayload</code>); the profile must be in the same Region but may be in another account. Client-side signing with the <b>Notation</b> CLI and the AWS Signer plugin (since Jun 2023) still works.</p>
+  <p>Signing proves <b>who published</b> the image; the digest already proves the bits did not change.</p>
+  <div class="callout first"><b class="h">First look: the deploy gate</b>On EKS, an <b>admission controller</b> checks each pod's image before it starts: <b>Kyverno</b> with the Notation and AWS Signer integration, or <b>OPA Gatekeeper</b> with <b>Ratify</b>, verifies the signature against a trust policy that names your signing profile, and rejects unsigned or untrusted images. Day 5, DevSecOps and deployment strategies builds the full pipeline gate.</div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Push only from the pipeline role into immutable repositories with continuous scanning and managed signing. Replicate releases to every deploy Region and account, with creation templates for settings. Pull public base images through pull through cache.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Tag immutability is all or nothing." Since Jul 2025 exclusion filters keep chosen tags mutable.</li>
+    <li>"Replication copies my lifecycle policy." Settings are per repository; use repository creation templates.</li>
+    <li>"Signing replaces scanning." A signed image can still contain CVEs; you need both.</li>
+    <li>"Lifecycle rules run in the order I wrote them." They run by rulePriority, and the <code>any</code> rule must be last.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "tags must not be overwritten" &rarr; immutability. "Language package CVEs", "new CVEs after push" &rarr; enhanced scanning. "Storage keeps growing", "keep the last N" &rarr; lifecycle policy; "keep old images cheaply" &rarr; transition to archive. "Several Regions and accounts" &rarr; replication. "Docker Hub rate limits" &rarr; pull through cache. "Only pipeline images may run" &rarr; signing plus admission control.</li>
+    <li><b>Usual distractors:</b> basic scanning for language packages; a Lambda function that deletes old images; a replication policy only on the source.</li>
+    <li><b>Deciding detail:</b> where the permission lives. Replication needs the destination's registry policy; managed signing needs the pusher's signer:SignPayload.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>One central registry account or a registry per workload account?</dt><dd>A central build account that pushes and signs, then replicates to workload accounts, keeps signing and scanning in one place and pulls Region-local. Pulling cross-account from one registry also works with repository policies, but adds cross-Region transfer when workloads run elsewhere.</dd>
+    <dt>Can I roll back quickly to an archived image?</dt><dd>Archived images are kept for audit and must be restored (about 20 minutes) before they can be pulled. Keep anything that may need a fast rollback in standard storage.</dd>
+    <dt>What about ECS, which has no admission controller?</dt><dd>Control what reaches the registry (only the pipeline can push, signing on push) and deploy by digest from the pipeline after it verifies the signature. Day 5 covers pipeline verification.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, describe the path of an image from push to a running pod and the ECR feature that protects each step.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The pipeline pushes the image to an immutable repository, so a release tag can never be overwritten; exclusions keep tags like latest movable. On push, enhanced scanning with Inspector checks OS and language packages and keeps rescanning as new CVEs appear. ECR managed signing signs the image through AWS Signer with the pusher's identity and stores the signature as an OCI referrer. Replication copies the image to each Region and account that deploys it, with settings from repository creation templates. Lifecycle policies, evaluated by rule priority, expire untagged images and move releases that nobody pulls to the archive class. Finally, on EKS an admission controller such as Kyverno or Gatekeeper with Ratify verifies the signature and blocks anything unsigned.</div></div>
+  <div class="quiz" data-q="d3s05"></div>
+</section>

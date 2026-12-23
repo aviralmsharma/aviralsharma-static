@@ -1,0 +1,107 @@
+<!-- ================= D3S13 NOSQL AT GLOBAL SCALE ================= -->
+<section class="sec" id="d3s13" data-title="NoSQL at global scale" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>NoSQL at global scale: DynamoDB keys, capacity and consistency, global tables (MREC vs MRSC) and the other multi-Region engines</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> DynamoDB hashes the <b>partition key</b> to place each item, so key design decides whether load spreads or one partition runs hot; <b>global tables</b> then copy the table to other Regions either <b>asynchronously with last writer wins (MREC)</b> or <b>synchronously across exactly three Regions with strong reads and RPO 0 (MRSC)</b>, and you pay for MRSC in write latency and lost features.</p>
+
+  <h3>Why it matters</h3>
+  <p>Skill 1.5.4 asks you to scale databases for high availability, and for key-value workloads the exam answer is almost always DynamoDB. Stems test three things: whether the key design survives the load ("hot partition", "throttling on one customer"), whether a read can be stale ("must always see the latest balance"), and what happens when two Regions write the same item ("active-active", "RPO of zero", "conflicts").</p>
+
+  <h3>How DynamoDB places an item</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="6" y="34" width="44" height="26" rx="5"/><text class="m" x="28" y="51" text-anchor="middle" font-size="10">PK</text><path class="ln" d="M52,47 L72,47" marker-end="url(#va)"/><rect x="74" y="34" width="22" height="26" rx="5" fill="#527FFF"/><text class="w" x="85" y="51" text-anchor="middle" font-size="9">#</text><path class="ln" d="M98,47 L112,24" marker-end="url(#va)"/><rect class="bx" x="114" y="12" width="30" height="20" rx="4"/><rect class="bx" x="114" y="38" width="30" height="20" rx="4"/><rect class="bx" x="114" y="64" width="30" height="20" rx="4"/></svg></div><div><h4>Partition key</h4><p>DynamoDB runs the partition key value through a <b>hash function</b>; the result picks the <b>partition</b> (SSD storage replicated across AZs). Every read or write by key goes to one partition.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="14" y="10" width="122" height="76" rx="8"/><text class="m" x="75" y="24" text-anchor="middle" font-size="10">PK = CUST#42</text><rect x="26" y="32" width="98" height="14" rx="3" fill="#527FFF"/><text class="w" x="75" y="43" text-anchor="middle" font-size="9">SK = ORDER#2026-01</text><rect x="26" y="50" width="98" height="14" rx="3" fill="#527FFF"/><text class="w" x="75" y="61" text-anchor="middle" font-size="9">SK = ORDER#2026-07</text><rect x="26" y="68" width="98" height="14" rx="3" fill="#527FFF"/><text class="w" x="75" y="79" text-anchor="middle" font-size="9">SK = PROFILE</text></svg></div><div><h4>Sort key and item collection</h4><p>Items with the same partition key form an <b>item collection</b>, stored <b>sorted by sort key</b>. One <code>Query</code> returns a range of it ("orders in 2026") in one request.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="10" y="20" width="60" height="56" rx="6"/><text class="m" x="40" y="44" text-anchor="middle" font-size="10">3,000 RCU</text><text class="m" x="40" y="60" text-anchor="middle" font-size="10">1,000 WCU</text><rect x="84" y="20" width="56" height="56" rx="6" fill="#DD344C"/><text class="w" x="112" y="44" text-anchor="middle" font-size="10">hot key</text><text class="w" x="112" y="60" text-anchor="middle" font-size="10">throttled</text></svg></div><div><h4>The per-partition ceiling</h4><p>Each partition delivers at most <b>3,000 read units and 1,000 write units per second</b>. A table can be huge and still throttle if its traffic lands on one key.</p></div></div>
+  </div>
+  <p>The units: one <b>read unit</b> is one strongly consistent read per second of an item up to <b>4 KB</b> (or two eventually consistent reads; a transactional read costs two units). One <b>write unit</b> is one write per second of up to <b>1 KB</b> (a transactional write costs two). Items are at most <b>400 KB</b>.</p>
+
+  <h3>Hot partitions and adaptive capacity</h3>
+  <p><b>Adaptive capacity</b> is always on, free, and works in both capacity modes. It instantly gives a busy partition more of the table's capacity, and it can <b>split partitions so hot items sit alone</b>. What it cannot do: lift one key above <b>3,000 RCU / 1,000 WCU</b>, raise the table above its total capacity, or split an item collection when the table has an LSI. So the design rules stay: pick a partition key with <b>many distinct values</b> that are used evenly (customer ID, device ID), and if one logical key is truly hot, <b>shard it</b> by adding a suffix (<code>EVENT#2026-12-22#7</code>) and read the shards in parallel.</p>
+
+  <h3>Secondary indexes: GSI or LSI</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Global secondary index (GSI)</th><th>Local secondary index (LSI)</th></tr>
+    <tr><td>Key</td><td>Any partition key and optional sort key</td><td><b>Same partition key</b>, different sort key</td></tr>
+    <tr><td>When you create it</td><td>Any time; can be deleted</td><td><b>Only at table creation</b>; cannot be added or removed</td></tr>
+    <tr><td>Read consistency</td><td><b>Eventually consistent only</b></td><td>Eventual or strong</td></tr>
+    <tr><td>Capacity and size</td><td>Its own partitions and throughput; no size limit</td><td>Uses the table's capacity; <b>10 GB per partition key value</b></td></tr>
+    <tr><td>How many</td><td>20 per table (default quota)</td><td>5 per table</td></tr>
+  </table></div>
+  <div data-opt="Single-table design in one paragraph">
+  <p>You list the access patterns first, then store several entity types (customer, order, line item) in <b>one table</b> with generic keys such as <code>PK = CUST#42</code>, <code>SK = ORDER#...</code>, so the items one request needs share a partition key and come back in <b>one Query</b>, with no joins. GSIs with overloaded keys serve the other patterns. It is fast and cheap for planned patterns and awkward for the unplanned ones (Day 3, Choosing a database).</p>
+  </div>
+
+  <h3>Capacity modes: how each one scales</h3>
+  <div class="cmp"><div><h4>On-demand (the default and AWS's recommendation)</h4><ul>
+    <li>No capacity to set. A new table sustains up to <b>4,000 writes and 12,000 reads per second</b>.</li>
+    <li>It instantly serves up to <b>double its previous peak</b>. Growing beyond double within <b>30 minutes</b> can throttle; space the growth or pre-warm with <b>warm throughput</b>.</li>
+    <li>Optional <b>maximum throughput</b> per table or GSI caps runaway use.</li>
+  </ul></div><div><h4>Provisioned</h4><ul>
+    <li>You set read and write capacity units; <b>auto scaling</b> (Application Auto Scaling) moves them between a minimum and maximum.</li>
+    <li><b>Burst capacity</b> keeps up to <b>300 seconds</b> of unused capacity for short spikes.</li>
+    <li>Switch provisioned to on-demand up to <b>4 times in 24 hours</b>; back at any time.</li>
+  </ul></div></div>
+  <p class="small">Which mode costs less for a given traffic shape is Day 4, Storage, database and observability cost.</p>
+
+  <h3>Consistency, transactions, Streams, TTL and PITR</h3>
+  <ul>
+    <li><b>Reads are eventually consistent by default</b> and may miss a write that just returned 200. <code>ConsistentRead=true</code> returns the latest committed value, but only on the <b>table and LSIs</b>; GSIs and Streams are always eventually consistent.</li>
+    <li><b>Transactions</b>: <code>TransactWriteItems</code> and <code>TransactGetItems</code> group up to <b>100 actions</b> (4 MB) across tables in <b>one account and one Region</b>, all or nothing, with serializable isolation. A client token makes a retried write idempotent for 10 minutes.</li>
+    <li><b>DynamoDB Streams</b>: an ordered log of item changes (keys, new image, old image or both), kept <b>24 hours</b>, each record exactly once, in order <b>per item</b>. Lambda reads it through an event source mapping: the standard change-data-capture hook.</li>
+    <li><b>TTL</b>: put an epoch-seconds expiry in an attribute and DynamoDB deletes the item <b>within a few days</b> of expiry, with <b>no write capacity used</b>. Expired items can still be read until then, so filter them. The deletes appear in Streams as service deletions, which lets a Lambda archive them to S3.</li>
+    <li><b>PITR</b>: continuous backups with per-second restore; the window is configurable from <b>1 to 35 days</b> (default 35) <span class="chip v">Jan 2025</span>. A restore always creates a <b>new table</b>, in the same or another Region.</li>
+  </ul>
+
+  <h3>Global tables: one table, a replica per Region</h3>
+  <p>A <b>global table</b> is a set of <b>replica tables</b> with the same name and key schema, at most one per Region, each holding a full copy and each with single-Region durability; the SLA is <b>99.999%</b>. Capacity mode, write capacity and GSI definitions are synchronized. <b>PITR, deletion protection and tags are not</b>: set them on every replica. You choose the consistency mode when you create it and <b>cannot change it in place</b>.</p>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>MREC: multi-Region eventual consistency (default)</th><th>MRSC: multi-Region strong consistency <span class="chip v">GA Jun 2025</span></th></tr>
+    <tr><td>Replication</td><td><b>Asynchronous</b>, typically within a second</td><td><b>Synchronous</b> to at least one other Region before the write returns</td></tr>
+    <tr><td>Regions</td><td>Any number, any DynamoDB Region in the partition; add or remove replicas</td><td><b>Exactly three</b>: three replicas, or two replicas and a DynamoDB-managed <b>witness</b>; 15 supported Regions; replicas cannot be added later</td></tr>
+    <tr><td>Same item written in two Regions</td><td>Both succeed; <b>last writer wins</b> on the whole item by internal timestamp; the other write is silently overwritten</td><td>The second write fails with <code>ReplicatedWriteConflictException</code>; retry it</td></tr>
+    <tr><td>Strongly consistent read</td><td>Latest version <b>in that Region only</b></td><td>Latest version <b>from any replica</b></td></tr>
+    <tr><td>RPO on Region loss</td><td>Replication delay (watch <code>ReplicationLatency</code>)</td><td><b>Zero</b> for acknowledged writes</td></tr>
+    <tr><td>Latency</td><td>Local writes</td><td><b>Higher</b> write and strong-read latency (a cross-Region round trip)</td></tr>
+    <tr><td>Not supported</td><td>Transactions are atomic only in the source Region</td><td><b>No TTL, no LSIs, no transactions</b>; GSIs eventually consistent</td></tr>
+  </table></div>
+  <div class="anim" id="a-d3s13-conflict"></div>
+  <p>An isolated MRSC replica serves only <b>eventually consistent reads</b> until it reaches another Region, so route traffic to a healthy replica. Test this with <b>AWS FIS</b>, which can isolate a replica in either mode.</p>
+
+  <div data-opt="Deep dive: inside MRSC, the witness and converting tables">
+    <p><span class="chip chg">Changed Dec 2026</span> You can now convert a <b>populated</b> single-Region table to MRSC in place (before, only empty tables); an MREC table must first become single-Region again.</p>
+    <p>MRSC writes each change to a <b>transaction log</b> that is replicated synchronously across the three participating Regions; Regions with replicas apply the log to table storage. A <b>witness</b> stores the log but has no table, so nobody can read or write it, and it holds only encrypted log data: the KMS keys stay in the replica Regions. A witness costs no replicated writes, storage or replication transfer, which makes "two replicas plus a witness" the cheaper way to get the three-Region quorum.</p>
+    <p>Why three? With two Regions, a broken link leaves each side unable to tell "the other Region is down" from "the network is cut", so a strongly consistent system would have to stop both. A third vote lets the side that still reaches a majority keep accepting writes. Aurora DSQL uses the same idea (two peers plus a witness).</p>
+    <p>Writes during conversion: the original table takes on MRSC latency within minutes, but the new replicas are no failover target until they are <code>ACTIVE</code>; copying can take hours.</p>
+  </div>
+
+  <h3>The other multi-Region NoSQL and SQL options</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Need</th><th>Service and mechanism</th></tr>
+    <tr><td>Active-active <b>SQL</b> with strong consistency</td><td><b>Aurora DSQL</b> multi-Region clusters <span class="chip new">C03 new</span>: an endpoint in each of two peer Regions plus a witness Region, synchronous, one logical database, 99.999% design (Day 3, Choosing a database)</td></tr>
+    <tr><td>Active-active <b>in-memory</b> primary database</td><td><b>MemoryDB Multi-Region</b>: asynchronous (typically under a second), conflicts merged with CRDTs using last writer wins per key, or per field for hashes, sets and sorted sets; up to 99.999%</td></tr>
+    <tr><td><b>MongoDB-compatible</b> documents</td><td><b>DocumentDB global clusters</b>: one writer Region plus up to <b>10</b> read-only secondary Regions (older posts say 5), replication typically under 1 s, managed switchover with RPO 0</td></tr>
+    <tr><td><b>Cassandra (CQL)</b> tables</td><td><b>Keyspaces multi-Region</b>: active-active, asynchronous, typically under a second, <b>cell-level</b> last writer wins</td></tr>
+  </table></div>
+
+  <div class="callout tip"><b class="h">Design tip</b>With MREC, avoid conflicts instead of resolving them: give each item a <b>home Region</b> (route each user to one Region and write their items only there), or write <b>immutable, uniquely keyed</b> events instead of updating one shared item. Choose MRSC only for the items that truly need cross-Region truth (balances, inventory, entitlements), and check it can live without TTL, LSIs and transactions.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Adaptive capacity fixes any hot key." It moves capacity and isolates hot items, but one key still tops out at 3,000 RCU and 1,000 WCU.</li>
+    <li>"A strongly consistent read in an MREC replica sees writes from other Regions." It sees only what has arrived in its own Region.</li>
+    <li>"Last writer wins merges attributes." In DynamoDB it replaces the <b>whole item</b>; an attribute set in the losing write is gone.</li>
+    <li>"Turn on MRSC for an existing MREC table." Not in place: return a replica to single-Region, then convert it.</li>
+    <li>"GSIs can be read strongly consistent." Never; only the table and LSIs.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "multi-Region, active-active, low latency, conflicts acceptable" &rarr; global tables MREC. "Strongly consistent reads in every Region", "RPO of zero", "no lost acknowledged writes" &rarr; MRSC. "Same, but SQL / PostgreSQL" &rarr; Aurora DSQL. "Throttling on a few keys while table capacity is unused" &rarr; partition key design or write sharding. "Delete old items for free" &rarr; TTL. "React to every change" &rarr; Streams plus Lambda. "Restore to a second before the bad deploy" &rarr; PITR.</li>
+    <li><b>Usual distractors:</b> raising table capacity to fix a hot key; an LSI added to an existing table; strongly consistent GSI reads; MRSC with two Regions; MRSC plus TTL; DynamoDB transactions spanning Regions; Aurora Global Database when every Region must write.</li>
+    <li><b>Deciding detail:</b> what happens to the second of two concurrent writes. MREC accepts both and keeps the later one; MRSC rejects one so no write is lost silently.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>How bad is the MRSC latency?</dt><dd>AWS gives no fixed number: every write and strong read waits for a round trip to the nearest other participating Region. Pick three Regions that are close to each other (for example three in Europe) and test with real traffic, timeouts and retries before converting.</dd>
+    <dt>Can DAX sit in front of a global table?</dt><dd>Yes, per Region, but writes replicated from other Regions bypass DAX, so the cache can serve stale items until their DAX TTL expires (Day 3, Caching).</dd>
+    <dt>If MREC loses a write to last writer wins, how do I detect it?</dt><dd>You do not get an error. Use conditional writes with a version attribute for updates from one Region, keep writes for an item in its home Region, or store each change as a new item so nothing is overwritten.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="BkEu7zBWge8" data-title="DynamoDB Indexes: Making the right choice between GSI and LSI - Amazon DynamoDB Nuggets" data-why="The short video the DynamoDB Developer Guide links from its secondary index page: when each index type fits." data-min="5" data-src="Amazon Web Services"></div>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds what happens when two Regions update the same DynamoDB item at the same moment under MREC and under MRSC, and why MRSC needs three Regions.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Under MREC each Region accepts its write locally and returns success, then replicates asynchronously, typically within a second. When the two versions meet, the one with the later internal timestamp wins for the whole item, so the other acknowledged write disappears without an error, and until then each Region reads its own version even with strongly consistent reads. Under MRSC a write is replicated synchronously to at least one other Region before it returns, so the second concurrent writer gets ReplicatedWriteConflictException and must retry, and a strongly consistent read in any Region returns the latest version. RPO is zero, at the cost of a cross-Region round trip on every write and no TTL, LSIs or transactions. It needs three Regions, or two plus a witness, so that the side still reaching a majority can go on accepting writes when one Region is cut off.</div></div>
+  <div class="quiz" data-q="d3s13"></div>
+</section>

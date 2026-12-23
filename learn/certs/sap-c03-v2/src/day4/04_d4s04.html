@@ -1,0 +1,131 @@
+<!-- ================= D4S04 AGENTS WITH AGENTCORE ================= -->
+<section class="sec" id="d4s04" data-title="Agents with AgentCore" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Agents with Amazon Bedrock AgentCore: the tool-use loop and the services around it</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an <b>agent</b> is a model in a loop that decides which <b>tool</b> to call next, while <b>your code</b> runs the tool; <b>Amazon Bedrock AgentCore</b> <span class="chip new">C03 new</span> supplies the production parts around that loop: <b>Runtime</b> (one microVM per session), <b>Gateway</b> (APIs and Lambda functions as MCP tools), <b>Memory</b>, <b>Identity</b>, <b>Policy</b>, built-in tools, <b>Observability</b> and <b>Evaluations</b>, for any framework and any model.</p>
+
+  <h3>Why it matters</h3>
+  <p>Skill 1.2.2 asks you to design <b>AI agents that use tools</b>. A demo agent is a script on a laptop. A production agent needs session isolation, safe access to company APIs, credentials for other systems, limits on what it may do, memory across conversations and traces you can audit. Exam questions describe one of those gaps and expect the AgentCore service that closes it, or they test whether an agent is the right design at all.</p>
+
+  <h3>What an agent is</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="40" y="22" width="70" height="52" rx="10" fill="#01A88D"/><text class="w" x="75" y="46" text-anchor="middle" font-size="11">model</text><text class="w" x="75" y="61" text-anchor="middle" font-size="9">FM / LLM</text></svg></div><div><h4>Model</h4><p>The <b>foundation model</b> reads the conversation and the tool descriptions and decides the next move: answer, or ask for a tool call. It never executes anything itself.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><circle cx="75" cy="48" r="30" fill="none" stroke="#01A88D" stroke-width="3"/><path class="ln" d="M101,34 L106,44" marker-end="url(#va)"/><text x="75" y="44" text-anchor="middle" font-size="10">think</text><text x="75" y="58" text-anchor="middle" font-size="10">act, observe</text></svg></div><div><h4>Reasoning loop</h4><p>Code (a framework such as <b>Strands Agents</b>, LangGraph or CrewAI) that sends the prompt, runs requested tools, feeds results back and repeats until the model gives a final answer or a step limit is hit.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="10" y="16" width="40" height="28" rx="5" fill="#ED7100"/><text class="w" x="30" y="34" text-anchor="middle" font-size="9">Lambda</text><rect x="55" y="16" width="40" height="28" rx="5" fill="#E7157B"/><text class="w" x="75" y="34" text-anchor="middle" font-size="9">API</text><rect x="100" y="16" width="40" height="28" rx="5" fill="#01A88D"/><text class="w" x="120" y="34" text-anchor="middle" font-size="9">KB</text><rect x="32" y="54" width="86" height="28" rx="5" fill="#8C4FFF"/><text class="w" x="75" y="72" text-anchor="middle" font-size="9">MCP server</text></svg></div><div><h4>Tools</h4><p>Functions with a <b>name, description and JSON input schema</b>: an order API, a Lambda function, a knowledge base search, a code sandbox. The description is what the model uses to choose.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="12" y="20" width="56" height="56" rx="8" fill="#527FFF"/><text class="w" x="40" y="45" text-anchor="middle" font-size="9">short</text><text class="w" x="40" y="58" text-anchor="middle" font-size="9">term</text><rect x="82" y="20" width="56" height="56" rx="8" fill="#527FFF"/><text class="w" x="110" y="45" text-anchor="middle" font-size="9">long</text><text class="w" x="110" y="58" text-anchor="middle" font-size="9">term</text></svg></div><div><h4>Memory</h4><p><b>Short-term</b>: the turns of this session. <b>Long-term</b>: durable facts and preferences extracted from past sessions and searched in new ones.</p></div></div>
+  </div>
+
+  <h3>The tool-use loop</h3>
+  <ol>
+    <li>The app sends the user message plus the <b>tool definitions</b> to the model (in Bedrock, the Converse API takes them in <code>toolConfig</code>).</li>
+    <li>If the model wants a tool, it stops with <code>stopReason: tool_use</code> and returns the <b>tool name and JSON arguments</b>.</li>
+    <li><b>Your code</b> validates and runs the tool, then sends the output back as a <b>tool result</b>.</li>
+    <li>The model reads the result and either asks for another tool or writes the final answer.</li>
+  </ol>
+  <p>The key point for an architect: the model only <b>proposes</b> calls. Every real action passes through code you control, so that is where <b>authentication, authorization, limits and logging</b> belong. A prompt that says "never refund more than 500" is a hope; a check in front of the tool is a control.</p>
+
+  <h3>Two protocols: MCP and A2A</h3>
+  <p><b>MCP (Model Context Protocol)</b> <span class="chip new">C03 new</span> is an open client-server protocol between an agent and its tools. An MCP server publishes tools (and optionally resources and prompts); the agent, as MCP client, lists them and calls them in one standard format. Write a tool once as an MCP server and any MCP-capable framework or assistant can use it, instead of one custom integration per framework.</p>
+  <p><b>A2A (Agent2Agent protocol)</b> is the open protocol between <b>agents</b>. An agent publishes an <b>Agent Card</b> describing its skills and endpoint, and another agent sends it tasks over HTTP and gets results back, without knowing its framework or model. Rule of thumb: <b>MCP connects an agent to tools; A2A connects an agent to other agents.</b> AgentCore Runtime can host both kinds of server.</p>
+
+  <h3>AgentCore: one service per production problem</h3>
+  <p>AgentCore went GA on <b>13 Oct 2025</b>. Its services are <b>modular</b>: use Runtime alone, Gateway alone, or all of them, with any framework and any model (inside or outside Bedrock).</p>
+  <div class="arch"><svg viewBox="0 0 900 360" role="img" aria-label="AgentCore components around one agent">
+    <rect x="10" y="130" width="110" height="70" rx="8" class="bx"/><text x="65" y="160" text-anchor="middle">User / app</text><text x="65" y="178" text-anchor="middle" class="m">JWT or SigV4</text>
+    <rect x="160" y="40" width="300" height="260" rx="12" fill="none" stroke="#01A88D" stroke-width="2" stroke-dasharray="6 4"/><text x="172" y="60" font-size="12">AgentCore Runtime (one microVM per session)</text>
+    <rect x="185" y="80" width="250" height="70" rx="8" fill="#01A88D"/><text class="w" x="310" y="108" text-anchor="middle">agent code: loop + framework</text><text class="w" x="310" y="128" text-anchor="middle">Strands, LangGraph, CrewAI ...</text>
+    <rect x="185" y="170" width="120" height="50" rx="8" fill="#DD344C"/><text class="w" x="245" y="192" text-anchor="middle">Identity</text><text class="w" x="245" y="208" text-anchor="middle" font-size="10">in + out auth</text>
+    <rect x="315" y="170" width="120" height="50" rx="8" fill="#527FFF"/><text class="w" x="375" y="192" text-anchor="middle">Memory</text><text class="w" x="375" y="208" text-anchor="middle" font-size="10">short + long</text>
+    <rect x="185" y="232" width="120" height="50" rx="8" fill="#ED7100"/><text class="w" x="245" y="254" text-anchor="middle">Code</text><text class="w" x="245" y="270" text-anchor="middle">Interpreter</text>
+    <rect x="315" y="232" width="120" height="50" rx="8" fill="#ED7100"/><text class="w" x="375" y="262" text-anchor="middle">Browser</text>
+    <rect x="510" y="20" width="160" height="56" rx="8" fill="#01A88D"/><text class="w" x="590" y="44" text-anchor="middle">Model</text><text class="w" x="590" y="62" text-anchor="middle" font-size="10">Bedrock or other</text>
+    <rect x="510" y="120" width="160" height="120" rx="10" fill="#8C4FFF"/><text class="w" x="590" y="146" text-anchor="middle">Gateway</text><text class="w" x="590" y="164" text-anchor="middle" font-size="10">one MCP endpoint</text><text class="w" x="590" y="180" text-anchor="middle" font-size="10">tool search, rate limits</text>
+    <rect x="522" y="192" width="136" height="36" rx="6" fill="#DD344C"/><text class="w" x="590" y="215" text-anchor="middle" font-size="11">Policy (Cedar)</text>
+    <rect x="720" y="100" width="170" height="34" rx="6" fill="#ED7100"/><text class="w" x="805" y="122" text-anchor="middle" font-size="11">Lambda function</text>
+    <rect x="720" y="142" width="170" height="34" rx="6" fill="#E7157B"/><text class="w" x="805" y="164" text-anchor="middle" font-size="11">REST API (OpenAPI)</text>
+    <rect x="720" y="184" width="170" height="34" rx="6" fill="#8C4FFF"/><text class="w" x="805" y="206" text-anchor="middle" font-size="11">remote MCP server</text>
+    <rect x="720" y="226" width="170" height="34" rx="6" fill="#01A88D"/><text class="w" x="805" y="248" text-anchor="middle" font-size="11">Knowledge base</text>
+    <rect x="510" y="290" width="380" height="50" rx="8" fill="#E7157B"/><text class="w" x="700" y="312" text-anchor="middle">Observability (OTel traces to CloudWatch) + Evaluations</text><text class="w" x="700" y="330" text-anchor="middle" font-size="10">sessions, tool calls, tokens, latency, quality scores</text>
+    <path class="ln" d="M120,165 L183,115" marker-end="url(#va)"/><text x="126" y="128" class="m" font-size="11">1</text>
+    <path class="ln" d="M435,100 L508,55" marker-end="url(#va)"/><text x="465" y="68" class="m" font-size="11">2</text>
+    <path class="ln" d="M435,130 L508,160" marker-end="url(#va)"/><text x="465" y="138" class="m" font-size="11">3</text>
+    <path class="ln" d="M670,160 L718,118" marker-end="url(#va)"/><path class="ln" d="M670,170 L718,159"/><path class="ln" d="M670,190 L718,200"/><path class="ln" d="M670,205 L718,242"/>
+    <path class="ln" d="M435,270 L508,310" marker-end="url(#va)"/>
+  </svg><div class="cap2">1 the caller invokes the agent runtime; 2 the agent asks the model what to do; 3 tool calls go through Gateway, where Policy checks them before any target runs. Every component is optional and usable alone.</div></div>
+
+  <div class="tw"><table class="t">
+    <tr><th>Component</th><th>Its job</th><th>Facts worth knowing</th></tr>
+    <tr><td><b>Runtime</b></td><td>Hosts your agent or MCP/A2A server as a container, serverless, scaled per session</td><td>Each session gets its <b>own microVM</b> (CPU, memory, filesystem), sanitized at the end. Sessions last up to <b>8 hours</b>; idle sessions end after <b>15 minutes</b> by default. <b>Runtime instances</b> <span class="chip v">Aug 2026</span> (EC2-backed, GPU or memory-optimized options) run sessions up to <b>14 days</b>. Any framework, any model.</td></tr>
+    <tr><td><b>Gateway</b></td><td>Turns <b>Lambda functions, OpenAPI specs, Smithy models and API Gateway REST APIs</b> into MCP tools, and merges existing MCP servers into one virtual MCP server</td><td>Semantic tool search; HTTP targets reach Runtime agents and A2A services; inbound OAuth JWT or SigV4. Outbound: execution role for Lambda and Smithy, credential providers (API key, OAuth) for OpenAPI and MCP targets. <b>Rate limits</b> per user or group <span class="chip v">Aug 2026</span>.</td></tr>
+    <tr><td><b>Memory</b></td><td>Stores conversation state outside the microVM</td><td>Short-term events per session; long-term records extracted by strategies (semantic, summarization, user preference, episodic, custom), searchable later and shareable across agents.</td></tr>
+    <tr><td><b>Identity</b></td><td>Who may call the agent, and which credentials the agent uses downstream</td><td>Agent workload identities; a token vault for OAuth tokens and API keys. First look below; full treatment in Day 4, Securing agents.</td></tr>
+    <tr><td><b>Code Interpreter</b>, <b>Browser</b></td><td>Built-in tools: run generated code, drive a web browser</td><td>Each session in its own microVM. Code Interpreter: Python, JavaScript, TypeScript; 15-minute default session, up to 8 hours.</td></tr>
+    <tr><td><b>Policy</b> <span class="chip v">GA Mar 2026</span></td><td>Deterministic rules on every tool call, enforced at the Gateway</td><td><b>Cedar</b> policies in a policy engine attached to a Gateway, checked <b>outside agent code</b>; natural-language authoring is converted to Cedar; decisions logged to CloudWatch.</td></tr>
+    <tr><td><b>Observability</b>, <b>Evaluations</b> <span class="chip v">GA Mar 2026</span></td><td>See what the agent did; score how well it did</td><td>OpenTelemetry traces and metrics in CloudWatch. Evaluations: online scoring of sampled production traces and on-demand runs in CI/CD. First look below; full in Day 4, Evaluating and monitoring AI.</td></tr>
+    <tr><td><b>Harness</b> <span class="chip v">GA Jun 2026</span></td><td>A <b>managed agent loop</b>: define model, system prompt and tools in configuration and invoke with one API call</td><td>Harness runs orchestration, tool execution and memory for you, each session in an isolated microVM. Choose it when you do not want to own loop code.</td></tr>
+    <tr><td><b>AWS Agent Registry</b> <span class="chip v">GA Aug 2026</span></td><td>Private catalog of agents, tools, skills and MCP servers with approval workflows</td><td>Started inside AgentCore in preview, now its <b>own namespace</b> <code>agent-registry</code>; shared with AWS RAM.</td></tr>
+  </table></div>
+  <p class="small">The docs also list <b>Payments</b> and <b>Optimization</b> (A/B tests of prompts and tool descriptions). They are recent and unlikely to be tested.</p>
+
+  <div class="callout first"><b class="h">First look: Identity and approvals</b>Inbound, a Runtime or Gateway accepts either IAM <b>SigV4</b> or a <b>JWT</b> from your IdP (Cognito, Okta, Entra ID). Outbound, the agent fetches OAuth tokens or API keys from the <b>token vault</b> instead of holding secrets, either as itself (machine to machine) or on behalf of a user who consented. Human approval before risky actions is also there: Day 4, Securing agents and human approval.</div>
+  <div class="callout first"><b class="h">First look: Observability</b>AgentCore emits <b>OpenTelemetry</b> traces (one span per model call and tool call) and Runtime metrics such as Invocations, Latency and SessionCount to CloudWatch; turning on <b>CloudWatch Transaction Search</b> once is a prerequisite. Dashboards, evaluation and alarms are in Day 4, Evaluating and monitoring AI.</div>
+
+  <h3>One agent turn, end to end</h3>
+  <div class="anim" id="a-d4s04-turn"></div>
+
+  <div data-opt="Deep dive: the Runtime container contract and session model">
+    <ul>
+      <li>You push an image to ECR (or upload code) and create an <b>agent runtime</b>; callers use <code>InvokeAgentRuntime</code> with a <b>runtimeSessionId</b>. The same session ID always reaches the same microVM while it lives, which is why in-memory state survives between turns of one session but not across sessions.</li>
+      <li>Ports by protocol: HTTP on <b>8080</b> (<code>/invocations</code>, <code>/ws</code> for WebSocket, AG-UI also on 8080), MCP on <b>8000</b>, A2A on <b>9000</b>.</li>
+      <li>Inbound auth is SigV4 <b>or</b> a JWT authorizer, not both on one runtime. A runtime resource policy can force all traffic through a Gateway role.</li>
+      <li>Runtime metrics (namespace <code>AWS/Bedrock-AgentCore</code>) include Invocations, Throttles, Latency, SessionCount, ActiveSessionCount, CPUUsed-vCPUHours and MemoryUsed-GBHours. Application logs include the request payload but not the agent response.</li>
+      <li>Private access: interface endpoints <code>bedrock-agentcore</code> (data plane), <code>bedrock-agentcore-control</code> and <code>bedrock-agentcore.gateway</code>. Endpoint policies match IAM principals only, so JWT callers need Principal <code>*</code>.</li>
+    </ul>
+  </div>
+
+  <h3>Bedrock Agents Classic and knowledge bases as tools</h3>
+  <p><b>Amazon Bedrock Agents</b>, now <b>Bedrock Agents Classic</b> <span class="chip leg">Legacy</span>, was the earlier fully managed agent (action groups backed by Lambda, built-in knowledge base links). It is <b>closed to new customers since 30 Jul 2026</b>; existing users keep it, and AWS points new work to AgentCore. You still meet it in brownfield estates and older practice questions. Never choose it for a new design.</p>
+  <p>A <b>knowledge base</b> (Day 4, RAG architectures) becomes one more tool. The agent calls <code>Retrieve</code> and lets its own model compose the answer, so retrieval is one step in a longer plan. The <b>Bedrock Managed Knowledge Base</b> integrates with AgentCore Gateway, and its agentic retrieval can run multi-hop searches itself. Use <code>RetrieveAndGenerate</code> when a plain question-answer app needs no agent at all.</p>
+
+  <h3>Design choices: agent or workflow, one agent or many</h3>
+  <div class="cmp">
+    <div><h4>Deterministic workflow</h4><ul><li>Steps and order are known in advance (validate, enrich, approve, post).</li><li>Needs exact retries, audit and timing: <b>Step Functions</b> (Day 3), with model calls as individual steps.</li><li>Cheaper and predictable: no model decides the path.</li></ul></div>
+    <div><h4>Agent</h4><ul><li>The path depends on the input: which tools, how many calls, in what order.</li><li>Open-ended requests (support, research, operations triage).</li><li>Accept variable latency and cost, and put hard limits in Policy and in the tools.</li></ul></div>
+  </div>
+  <p>Hybrids are normal: a workflow can call an agent for one fuzzy step, and an agent can start a workflow as a tool. Step Functions has an optimized integration for AgentCore in <b>request-response</b> mode only.</p>
+  <div class="cmp">
+    <div><h4>Single agent, many tools</h4><ul><li>Start here: one model, one prompt, fewer hops, easier to trace.</li><li>Gateway semantic tool search keeps a large tool catalog manageable.</li></ul></div>
+    <div><h4>Multi-agent</h4><ul><li>A supervisor delegates to specialist agents (each in its own Runtime, called over A2A or as tools).</li><li>Split when domains have different owners, permissions or models, or when sub-tasks run in parallel.</li><li>Cost: every hop adds model calls, tokens and latency.</li></ul></div>
+  </div>
+  <p class="small">Model training and fine-tuning are out of scope for this exam.</p>
+
+  <div data-opt="Deep dive: Policy, temporal rules and where limits belong">
+    <ul>
+      <li>A Cedar policy permits or forbids an action (a tool call) for a principal, with conditions on the tool input and the caller's claims, for example forbid the refund tool when the amount is over 500 unless the caller is a manager. The Gateway evaluates it before the target is called, so a prompt injection cannot talk its way past it.</li>
+      <li>The Policy docs also support <b>Dogwood</b>, an open-source language for temporal rules such as "an approval must precede a transfer", and conditions on Guardrails scores.</li>
+      <li>Layering: IAM decides which AWS APIs the gateway execution role can reach; Policy decides which tool calls this user may make; Gateway rate limits cap requests, inference tokens and connections per user or group; the tool itself still validates input.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Put company APIs behind <b>one Gateway per domain or environment</b>, with <b>Policy</b> attached and JWT inbound auth from the corporate IdP. Host agents on <b>Runtime</b> with their own roles, keep state in <b>Memory</b> rather than in the microVM, and fetch downstream credentials from <b>Identity</b>. Then the agent code holds no secrets and no business limits, and you can swap the framework or model without touching the controls.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"The model calls the API." The model returns a tool name and arguments; the agent code or Gateway makes the call. Controls belong there.</li>
+    <li>"AgentCore works only with Bedrock models and Strands." It works with any framework and any model, and each service can be used alone.</li>
+    <li>"Session state lives in the microVM forever." A session ends after 8 hours (or 15 idle minutes by default) and its memory is sanitized; durable context goes to AgentCore Memory.</li>
+    <li>"A system prompt rule is enough to stop large refunds." Prompts can be bypassed; use Policy on the Gateway and validation in the tool.</li>
+    <li>"MCP and A2A are alternatives." MCP is agent-to-tool, A2A is agent-to-agent; a system often uses both.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "agent built with LangGraph or Strands, isolate each user session, long-running" points to AgentCore Runtime; "expose existing REST APIs or Lambda functions to agents as tools with central auth" points to Gateway; "remember user preferences across sessions" points to Memory long-term strategies; "access the user's Salesforce or GitHub on their behalf" points to Identity; "hard limits on tool calls outside the agent code" points to Policy.</li>
+    <li><b>Usual distractors:</b> Bedrock Agents Classic for a new project (closed to new customers), storing state in Lambda or the container, putting API keys in environment variables, enforcing limits in the system prompt, a multi-agent design where a fixed workflow would do.</li>
+    <li><b>Deciding detail:</b> where the control runs. The right answer puts authorization and limits in Gateway, Policy or Identity, outside the model's influence, and uses the managed service over custom glue when the stem says "least operational overhead".</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Runtime or my own ECS or Lambda hosting?</dt><dd>Lambda runs up to 30 minutes (15 before Nov 2026) <span class="chip chg">Changed Nov 2026</span> and ECS has no session isolation per user. Runtime gives a microVM per session for up to 8 hours with session routing built in. Self-host when you already run a mature container platform and do not need per-session isolation.</dd>
+    <dt>Harness or Runtime?</dt><dd>Harness when a configuration (model, prompt, tools) is enough and you want no loop code. Runtime when you need your own framework, custom logic or an MCP/A2A server.</dd>
+    <dt>How does an agent in account A use tools owned by account B?</dt><dd>Account B runs the Gateway in front of its APIs and authorizes callers with JWT or SigV4; the agent in A calls that MCP endpoint. The tool owner keeps its own Policy and credentials.</dd>
+    <dt>What stops a runaway agent from burning tokens?</dt><dd>A step limit in the loop, Gateway rate limits per user or group, Bedrock quotas, and alarms on token metrics. Cost control is covered in Day 4, AI cost.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain one agent turn, from the user's request to the answer, and name the AgentCore service at each step.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The app calls InvokeAgentRuntime with a session ID and the user's JWT; AgentCore Identity validates the token and Runtime routes the request to that session's own microVM. The agent code loads recent turns and relevant long-term records from AgentCore Memory, then sends the prompt and the tool list to the model. The model does not act; it returns a tool name and arguments. The agent calls the tool through AgentCore Gateway, where Policy checks the call against Cedar rules, and Gateway invokes the Lambda function or API with its own credentials. The result goes back to the model, which answers or asks for another tool. The agent writes the turn to Memory, returns the answer, and Observability records a trace with every model and tool span.</div></div>
+  <div class="quiz" data-q="d4s04"></div>
+</section>

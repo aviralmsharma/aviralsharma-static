@@ -1,0 +1,117 @@
+<!-- ================= D1S06 DESIGNING THE ORGANIZATION ================= -->
+<section class="sec" id="d1s06" data-title="Designing the organization" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Designing the organization: OUs, foundational accounts and where guardrails go</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> group accounts into OUs by <b>the controls they need</b>, not by the org chart, starting from AWS's recommended set (Security, Infrastructure, Workloads, Sandbox plus procedural OUs), attach guardrails as high as they hold true, and keep the management account empty except for break-glass access.</p>
+
+  <h3>Why it matters</h3>
+  <p>Earlier today you met the parts: Organizations, SCPs, RCPs, Control Tower, RAM. SAP scenarios ask you to <b>assemble</b> them: "a company acquires another with 40 accounts", "PCI workloads need stricter controls", "developers need freedom without touching production". The right answer is usually an OU placement plus a control at the right level. This section is the map.</p>
+
+  <h3>Design principles from the whitepaper</h3>
+  <p>The AWS whitepaper <i>Organizing Your AWS Environment Using Multiple Accounts</i> gives these rules:</p>
+  <ul>
+    <li>Organize OUs by <b>function, compliance requirements or a common set of controls</b>, not by reporting lines. Reorganizations happen; control sets change less often.</li>
+    <li>Apply controls to <b>OUs rather than accounts</b>. An account inherits everything above it.</li>
+    <li>Avoid deep hierarchies: Organizations allows <b>5 levels</b> of OUs under the root, but use a level only when it brings a different control set.</li>
+    <li><b>Start small</b> with a subset of the recommended OUs and grow.</li>
+    <li>Nothing in the <b>management account</b> except what must be there: SCPs never restrict it.</li>
+    <li>Separate <b>production from non-production</b>; one workload, or a small set of related ones, per production account.</li>
+  </ul>
+
+  <h3>The recommended OUs</h3>
+  <div class="arch"><svg viewBox="0 0 900 300">
+    <rect x="370" y="8" width="160" height="34" rx="8" style="fill:#E7157B"/><text class="w" x="450" y="30" text-anchor="middle">Root + management</text>
+    <line class="ln" x1="450" y1="42" x2="450" y2="60"/><line class="ln" x1="70" y1="60" x2="830" y2="60"/>
+    <rect x="10" y="72" width="170" height="104" rx="8" style="fill:#DD344C"/><text class="w" x="95" y="92" text-anchor="middle">Security OU</text><text class="w" x="95" y="116" text-anchor="middle">Log Archive</text><text class="w" x="95" y="136" text-anchor="middle">Security Tooling</text><text class="w" x="95" y="156" text-anchor="middle">(Audit)</text>
+    <rect x="190" y="72" width="170" height="104" rx="8" style="fill:#8C4FFF"/><text class="w" x="275" y="92" text-anchor="middle">Infrastructure OU</text><text class="w" x="275" y="116" text-anchor="middle">Network, Backup</text><text class="w" x="275" y="136" text-anchor="middle">Shared Services</text><text class="w" x="275" y="156" text-anchor="middle">Identity, Ops, Monitoring</text>
+    <rect x="370" y="72" width="170" height="104" rx="8" style="fill:#ED7100"/><text class="w" x="455" y="92" text-anchor="middle">Workloads OU</text><text class="w" x="455" y="116" text-anchor="middle">Prod (child OU)</text><text class="w" x="455" y="136" text-anchor="middle">Test / NonProd</text><text class="w" x="455" y="156" text-anchor="middle">(child OUs)</text>
+    <rect x="550" y="72" width="140" height="104" rx="8" style="fill:#01A88D"/><text class="w" x="620" y="92" text-anchor="middle">Sandbox OU</text><text class="w" x="620" y="116" text-anchor="middle">per builder</text><text class="w" x="620" y="136" text-anchor="middle">or team</text>
+    <rect x="700" y="72" width="190" height="104" rx="8" style="fill:#527FFF"/><text class="w" x="795" y="92" text-anchor="middle">Deployments OU</text><text class="w" x="795" y="116" text-anchor="middle">CI/CD accounts</text><text class="w" x="795" y="136" text-anchor="middle">(advanced)</text>
+    <line class="ln" x1="95" y1="60" x2="95" y2="72"/><line class="ln" x1="275" y1="60" x2="275" y2="72"/><line class="ln" x1="455" y1="60" x2="455" y2="72"/><line class="ln" x1="620" y1="60" x2="620" y2="72"/><line class="ln" x1="795" y1="60" x2="795" y2="72"/>
+    <rect class="bx" x="10" y="196" width="880" height="94" rx="8"/><text x="24" y="216">Procedural OUs</text>
+    <rect class="bx" x="24" y="228" width="200" height="50" rx="6"/><text x="124" y="249" text-anchor="middle">Policy Staging</text><text class="m" x="124" y="266" text-anchor="middle">test policies first</text>
+    <rect class="bx" x="238" y="228" width="200" height="50" rx="6"/><text x="338" y="249" text-anchor="middle">Transitional</text><text class="m" x="338" y="266" text-anchor="middle">accounts moving in</text>
+    <rect class="bx" x="452" y="228" width="200" height="50" rx="6"/><text x="552" y="249" text-anchor="middle">Exceptions</text><text class="m" x="552" y="266" text-anchor="middle">account-level SCPs</text>
+    <rect class="bx" x="666" y="228" width="210" height="50" rx="6"/><text x="771" y="249" text-anchor="middle">Suspended</text><text class="m" x="771" y="266" text-anchor="middle">locked, before closure</text>
+  </svg><div class="cap2">The recommended OUs. Foundational: Security and Infrastructure. Application: Workloads. Experimental: Sandbox. Procedural: Policy Staging, Transitional, Exceptions, Suspended. Advanced (only when needed): Deployments, Individual Business Users, Business Continuity.</div></div>
+  <p>The whitepaper's Workloads examples use child OUs <b>Prod</b> and <b>Test</b>, or one <b>NonProd</b> OU when dev and test share controls, or separate Dev and Test OUs when they do not. When a group of workloads needs its own control set (for example a different allowed-services list), add a child OU for that group instead of attaching SCPs to each account.</p>
+
+  <h3>Foundational accounts</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Account</th><th>OU</th><th>Holds</th></tr>
+    <tr><td class="nw">Log Archive</td><td>Security</td><td>Immutable copies of CloudTrail, Config and other logs from all accounts; others read through read-only roles.</td></tr>
+    <tr><td class="nw">Security Tooling (Audit)</td><td>Security</td><td>Delegated administrator for security services (GuardDuty, Security Hub, Access Analyzer; Day 2); view-only access into every account.</td></tr>
+    <tr><td class="nw">Network</td><td>Infrastructure</td><td>Shared VPCs, transit gateway, Direct Connect, IPAM (delegated admin), inspection; shared out with RAM.</td></tr>
+    <tr><td class="nw">Shared Services</td><td>Infrastructure</td><td>Central IT services used by many accounts (directory, tooling); can be several accounts.</td></tr>
+    <tr><td class="nw">Backup</td><td>Infrastructure</td><td>Delegated administrator for AWS Backup, central backup policies and keys (Day 5).</td></tr>
+    <tr><td class="nw">Identity, Operations Tooling, Monitoring</td><td>Infrastructure</td><td>Delegated Identity Center administration; operational tools; cross-account dashboards with read-only access.</td></tr>
+  </table></div>
+
+  <h3>Where to attach which guardrail</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Level</th><th>Typical controls</th></tr>
+    <tr><td class="nw">Root</td><td>Deny <code>organizations:LeaveOrganization</code> and <code>account:CloseAccount</code>; Region deny; protect the org trail and security services; RCP data perimeter. Things that must hold for <b>every</b> account.</td></tr>
+    <tr><td class="nw">Security, Infrastructure</td><td>Only platform or security roles may change log buckets, network routes and delegated-admin configuration.</td></tr>
+    <tr><td class="nw">Workloads/Prod</td><td>Strict: encryption, no public data, detective Config rules. Child OUs for regulated groups (for example PCI).</td></tr>
+    <tr><td class="nw">Sandbox</td><td>Wide access inside the account but <b>no path to the corporate network</b> (deny VPN, peering, transit gateway attachments), no non-public data, budgets, periodic clean-up.</td></tr>
+    <tr><td class="nw">Suspended</td><td>An SCP that denies everything except security and platform roles. Moving an account here does not close it.</td></tr>
+    <tr><td class="nw">Exceptions</td><td>SCPs attached <b>per account</b>, extra scrutiny. If many accounts need the same exception, make it a Workloads child OU.</td></tr>
+  </table></div>
+  <p>SCP quotas shape this: <b>10 SCPs per root, OU or account</b> and 10,240 characters each <span class="chip chg">Changed May 2026</span> (it was 5 and 5,120). RCPs stay at 5 per node, including <code>RCPFullAWSAccess</code>. Because inheritance does not count toward the per-node limit, spreading controls across levels gives you room.</p>
+  <div class="anim" id="a-d1s06-chooser"></div>
+
+  <h3>Break-glass access</h3>
+  <p>Normal human access is federated (Identity Center, later today). Break-glass covers the day that path fails: the IdP is down or compromised, Identity Center is disrupted, or the cloud team is unavailable. The whitepaper recommends:</p>
+  <ul>
+    <li><b>At least two IAM users</b> in the management account, each with <b>hardware MFA</b>. Often one person holds the password and another the MFA device, so two people are needed.</li>
+    <li>A <b>break-glass role in every account</b> that only those users can assume, able to bypass normal controls such as SCPs when needed.</li>
+    <li><b>Alarms</b> on every use, and regular tests. Identity Center also documents an emergency path through direct SAML federation to each account.</li>
+  </ul>
+
+  <h3>Mergers and acquisitions</h3>
+  <ol>
+    <li><b>Direct account transfer</b> <span class="chip v">2025-11</span>: the destination management account invites the account; the account accepts and moves straight from its old organization, with no standalone period. It still needs <code>organizations:LeaveOrganization</code>, so an SCP in the source organization that denies it blocks the move.</li>
+    <li>Before moving: deregister any delegated administrator role, find policies that test <code>aws:PrincipalOrgID</code> (they will break), delete the old <code>OrganizationAccountAccessRole</code> trust, export organization-level billing reports. A management account can move only after its organization is deleted.</li>
+    <li>Land the accounts in a <b>Transitional</b> child OU. Review the destination root SCPs first, and test new controls in <b>Policy Staging</b>.</li>
+    <li>Then enroll in Control Tower (it needs the <code>AWSControlTowerExecution</code> role and no existing Config recorder) and move each account to its long-term OU.</li>
+  </ol>
+  <p>Organization-scoped RAM shares and RCP perimeters are tied to the old organization ID, so plan network and data access for the move day.</p>
+
+  <h3>When more than one organization is justified</h3>
+  <p>Most companies need <b>one production organization plus one test organization</b> for trying changes to account vending, SCP workflows and delegated administration. Other valid reasons: a temporary acquired organization, a business unit you plan to divest, a hard requirement for separate bills, government classification levels whose metadata must not mix, or many thousands of sandboxes (or recycle them instead). The AWS European Sovereign Cloud is a separate partition and needs its own accounts and organization anyway.</p>
+
+  <div data-opt="Tagging, naming and quotas worth knowing">
+  <ul>
+    <li>Tag accounts and OUs (up to <b>50 tags</b> each): owner, cost center, data classification, environment. Tag suspended accounts with the reason and the OU they came from, so automation can close them later.</li>
+    <li>A predictable account name such as <code>&lt;workload&gt;-&lt;env&gt;</code> makes SCP exceptions, dashboards and cost reports readable.</li>
+    <li>Accounts per organization: <b>10 by default</b>, adjustable; AWS can raise it up to 50,000. Some services have their own ceiling: Control Tower governs up to <b>10,000</b> accounts and Identity Center supports <b>7,000</b> by default.</li>
+    <li>2,000 OUs per organization; 5 account creations in progress at once; an invitation expires after 15 days.</li>
+  </ul>
+  </div>
+
+  <div data-opt="Deep dive: the policy promotion path">
+    <p>The Policy Staging OU usually mirrors the real structure with child OUs (Security, Infrastructure, Workloads) and at least one test account under each. A new SCP is first attached to the matching test child OU. After it passes, AWS recommends attaching it to <b>one account</b> in the real target OU, then to the OU itself, and only then removing the single-account attachment. This catches the classic SCP failure: a deny that also blocks a pipeline role or a service-linked workflow nobody remembered.</p>
+    <p>Organizations created in the console after 10 Jul 2026 receive a root SCP that denies leaving the organization and closing accounts <span class="chip chg">Changed Jul 2026</span>. Organizations created through the CLI, SDK or CloudFormation, or earlier, must add it themselves. For M&amp;A this matters twice: it protects your own organization, and the same policy in the seller's organization must be relaxed for the transferring accounts.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>When you place an account, ask one question: <b>"which set of controls must this account live under?"</b> If an existing OU has exactly that set, use it. If several accounts need a new set, create a child OU. If only one account needs an odd exception, use the Exceptions OU, with a ticket and a review date.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"OUs should mirror departments." Departments reorganize; controls follow workload type and compliance. AWS recommends grouping by function and control set.</li>
+    <li>"Moving an account to the Suspended OU closes it." It only applies that OU's SCPs; closure is a separate process.</li>
+    <li>"Break-glass means sharing the management account root password." It means at least two IAM users with hardware MFA, a role in every account, alerting and tests.</li>
+    <li>"Sandbox accounts can be promoted to production later." The whitepaper says sandbox accounts should not be promoted to any environment in the Workloads OU. They ran with wide access and few controls; build production accounts fresh from the account factory.</li>
+    <li>"A separate organization per business unit gives better isolation." Accounts already isolate; extra organizations duplicate governance and overhead and are justified only for the reasons above.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "acquired company with its own organization" points to direct account transfer into a Transitional OU; "test SCP changes without affecting production" points to Policy Staging (or a test organization for organization-wide changes); "developers experiment freely but must not reach the corporate network" points to a Sandbox OU with SCPs.</li>
+    <li><b>Usual distractors:</b> attaching SCPs to hundreds of individual accounts; running workloads or logs in the management account (SCPs do not protect it); creating a new organization for each team; removing accounts to standalone first when a direct transfer exists.</li>
+    <li><b>Deciding detail:</b> where a control must apply decides its level. "Every account" means root; "all production" means Workloads/Prod; "this one account" means an account-level SCP, usually in Exceptions.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Should shared application services (a data lake used by many apps) go in Infrastructure or Workloads?</dt><dd>Workloads. The Infrastructure OU is for infrastructure that serves the organization (network, backup, operations). The whitepaper's own example puts a shared data-lake-prod account in Workloads/Prod.</dd>
+    <dt>Where do CI/CD pipelines live?</dt><dd>In production deployment accounts in a Deployments OU when you run CI/CD in AWS. That keeps the pipelines' write access to artifacts and their cross-environment roles out of workload accounts.</dd>
+    <dt>How do I give an acquired company's admins time before full controls apply?</dt><dd>Land their accounts in a Transitional child OU with the root controls plus a light set of OU controls, then move workloads to their target OUs one by one after testing in Policy Staging.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: a company acquires a competitor with 40 AWS accounts in its own organization. Explain how you bring them in and where they end up.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>First I check blockers: an SCP in their organization that denies LeaveOrganization, delegated administrator registrations, and policies that test aws:PrincipalOrgID, which will stop matching. I export their organization-level billing reports. Then our management account sends invitations and each account accepts through a direct account transfer, with no standalone period. I land them in a Transitional child OU for this acquisition, which already sits under our root SCPs, reviewed beforehand. I add the AWSControlTowerExecution role, remove existing Config recorders and enroll them. New controls for them are tested in Policy Staging first. Finally each account moves to its long-term OU, for example Workloads/Prod, and their old management account, now empty, joins as a member or is closed.</div></div>
+  <div class="quiz" data-q="d1s06"></div>
+</section>

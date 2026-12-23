@@ -1,0 +1,115 @@
+<!-- ================= D4S06 GUARDRAILS ================= -->
+<section class="sec" id="d4s06" data-title="Guardrails" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Amazon Bedrock Guardrails: filter prompts and answers, then enforce it in every account</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <b>guardrail</b> is a versioned set of safeguards (content and prompt-attack filters, denied topics, word filters, PII filters, contextual grounding, Automated Reasoning) that Bedrock runs on the <b>prompt before</b> and on the <b>answer after</b> the model, usable with any model through <code>ApplyGuardrail</code>, and enforceable with the IAM key <code>bedrock:GuardrailIdentifier</code> or, since April 2026, with <b>account-level and organization-level enforced guardrails</b>.</p>
+
+  <h3>Why it matters</h3>
+  <p>A model can be talked into leaking a system prompt, repeat a customer's card number or answer confidently from nothing. Skill 2.5.1 <span class="chip new">C03 new</span> asks you to design content filtering and compliance controls for GenAI. Exam stems ask two things: <b>which safeguard</b> catches the stated risk, and <b>how to make it mandatory</b> for teams that might forget to attach it.</p>
+
+  <h3>How a guardrail sits in the request</h3>
+  <div class="arch"><svg viewBox="0 0 900 250" role="img" aria-label="Guardrail evaluates the prompt, then the model response">
+    <rect x="14" y="90" width="120" height="60" rx="8" fill="#ED7100"/><text class="w" x="74" y="116" text-anchor="middle">App or user</text><text class="w" x="74" y="134" text-anchor="middle">prompt</text>
+    <rect x="190" y="70" width="190" height="100" rx="8" fill="#DD344C"/><text class="w" x="285" y="96" text-anchor="middle">1 Input checks</text><text class="w" x="285" y="116" text-anchor="middle" font-size="12">content, prompt attack,</text><text class="w" x="285" y="132" text-anchor="middle" font-size="12">denied topics, words, PII</text><text class="w" x="285" y="152" text-anchor="middle" font-size="12">block or mask</text>
+    <rect x="430" y="90" width="130" height="60" rx="8" fill="#01A88D"/><text class="w" x="495" y="116" text-anchor="middle">2 Foundation</text><text class="w" x="495" y="134" text-anchor="middle">model</text>
+    <rect x="610" y="70" width="190" height="100" rx="8" fill="#DD344C"/><text class="w" x="705" y="96" text-anchor="middle">3 Output checks</text><text class="w" x="705" y="116" text-anchor="middle" font-size="12">all of the input checks</text><text class="w" x="705" y="132" text-anchor="middle" font-size="12">+ grounding, relevance,</text><text class="w" x="705" y="152" text-anchor="middle" font-size="12">Automated Reasoning</text>
+    <rect x="820" y="90" width="70" height="60" rx="8" fill="#ED7100"/><text class="w" x="855" y="125" text-anchor="middle">answer</text>
+    <path class="ln" d="M134,120 L188,120" marker-end="url(#va)"/><path class="ln" d="M380,120 L428,120" marker-end="url(#va)"/><path class="ln" d="M560,120 L608,120" marker-end="url(#va)"/><path class="ln" d="M800,120 L818,120" marker-end="url(#va)"/>
+    <path class="ln" d="M285,170 L285,220 L74,220 L74,152" marker-end="url(#va)"/><text class="m" x="180" y="214" text-anchor="middle" font-size="12">blocked: your message, model never called</text>
+    <path class="ln" d="M705,170 L705,232 L855,232 L855,152" marker-end="url(#va)"/><text class="m" x="780" y="226" text-anchor="middle" font-size="12">blocked: your message</text>
+  </svg><div class="cap2">The same guardrail runs twice. If the input check intervenes, the caller gets your configured blocked message and the model is not invoked. Grounding checks only make sense on the output, because they compare the answer with a source.</div></div>
+  <ul>
+    <li>A guardrail is a <b>resource</b> with a working <b>DRAFT</b> and immutable <b>numbered versions</b>. Production and enforcement point at a numbered version.</li>
+    <li>Each safeguard has an action: <b>Block</b>, <b>Mask</b> (PII only) or <b>Detect</b> (no action, record only). You can set different actions and strengths for <b>prompts</b> and <b>responses</b>.</li>
+    <li>You attach it per call (<code>guardrailConfig</code> with identifier and version on <code>Converse</code> or <code>InvokeModel</code>), or to Knowledge Bases and agents, or call it alone with <code>ApplyGuardrail</code>.</li>
+  </ul>
+
+  <h3>The safeguards, and the risk each one catches</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Safeguard</th><th>What it catches and how you set it</th><th>Exam cue</th></tr>
+    <tr><td>Content filters</td><td>Hate, Insults, Sexual, Violence, Misconduct, in <b>text and images</b> (image filters GA Mar 2025). Strength <code>NONE</code>, <code>LOW</code>, <code>MEDIUM</code>, <code>HIGH</code> per category, separately for prompt and response; higher strength blocks more borderline content.</td><td>"harmful or toxic content", "images"</td></tr>
+    <tr><td>Prompt attacks</td><td>A content-filter category for <b>user input</b>: jailbreaks, prompt injection and, in the Standard tier only, <b>prompt leakage</b> (attempts to reveal the system prompt).</td><td>"ignore previous instructions", "reveal instructions"</td></tr>
+    <tr><td>Denied topics</td><td>Topics you define in natural language with sample phrases, for example "investment advice". Definition up to 1,000 characters (Standard) or 200 (Classic).</td><td>"must not discuss X"</td></tr>
+    <tr><td>Word filters</td><td>Exact words and phrases you list, plus an AWS managed profanity list.</td><td>"competitor names", "profanity"</td></tr>
+    <tr><td>Sensitive information filters</td><td>Built-in PII types (name, email, phone, card number and many more) and your own <b>regex</b>. Action <b>Block</b> the whole message or <b>Mask</b> the value as <code>{EMAIL}</code>, <code>{NAME}</code>.</td><td>"redact PII in summaries", "booking ID pattern"</td></tr>
+    <tr><td>Contextual grounding checks</td><td>Two scores per answer: <b>grounding</b> (is it supported by the source?) and <b>relevance</b> (does it answer the query?). Thresholds 0 to 0.99; a score below the threshold is blocked. Needs a grounding source, the query and the response.</td><td>"RAG hallucinations", "answers not in the documents"</td></tr>
+    <tr><td>Automated Reasoning checks</td><td>Formal logic that validates an answer against rules encoded from your policy documents (GA 6 Aug 2025; AWS states up to 99% verification accuracy).</td><td>"provably consistent with our written rules"</td></tr>
+  </table></div>
+  <div class="callout aws"><b class="h">What guardrails do not inspect</b>Content and PII filters evaluate user messages, system prompts and model text. They do <b>not</b> evaluate tool results (<code>toolResult</code>), tool definitions or the tool-call arguments the model generates. Reasoning content blocks are not evaluated either. An agent that reads a poisoned web page through a tool is therefore not protected by the prompt-attack filter alone: Day 4, Securing agents and human approval, adds controls at the tool boundary.</div>
+  <div class="anim" id="a-d4s06-flow"></div>
+
+  <h3>Safeguard tiers: Standard vs Classic</h3>
+  <div class="cmp"><div><h4>Standard tier</h4><ul>
+    <li>More languages, understands <b>code</b>, adds <b>prompt leakage</b> detection, 1,000-character denied-topic definitions, grounding that copes with conversational answers.</li>
+    <li><b>Requires guardrail cross-Region inference</b> (a guardrail profile that may route the evaluation to other Regions of the geography).</li>
+  </ul></div><div><h4>Classic tier</h4><ul>
+    <li>English, French and Spanish; 200-character topic definitions; strict grounding.</li>
+    <li>Does not need cross-Region inference. The default when you do not choose a tier.</li>
+  </ul></div></div>
+  <p>Tiers apply to content filters and prompt attacks, denied topics and contextual grounding. <b>The price is the same</b> for both, so the trade-off is language and quality versus where the evaluation runs.</p>
+
+  <h3>ApplyGuardrail: one guardrail for any model</h3>
+  <p><code>ApplyGuardrail</code> evaluates text you pass (<code>source</code> = <code>INPUT</code> or <code>OUTPUT</code>) against a guardrail <b>without calling a Bedrock model</b>. It returns whether the guardrail intervened and the processed text (for example with PII masked). It needs only <code>bedrock:ApplyGuardrail</code>. Use it for a <b>SageMaker AI endpoint, a self-hosted model or another provider's API</b>, or to check tool results in your own agent code. Guardrails run on the <code>bedrock-runtime</code> endpoint, not on the OpenAI-compatible <code>bedrock-mantle</code> endpoint (Day 4, Bedrock primer).</p>
+
+  <h3>Making it mandatory: three enforcement layers</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Layer</th><th>How it works</th><th>Watch out for</th></tr>
+    <tr><td>IAM condition key <span class="chip v">Mar 2025</span></td><td>Allow <code>InvokeModel</code> / <code>Converse</code> (and streaming) only when <code>bedrock:GuardrailIdentifier</code> equals your guardrail ARN and version; a matching Deny with <code>StringNotEquals</code> blocks every other call.</td><td>The caller must still pass the guardrail. Roles that also call <code>RetrieveAndGenerate</code> or <code>InvokeAgent</code> can get access denied (those make internal calls without it). Input tags can skip input checks; output is always checked.</td></tr>
+    <tr><td>Account-level enforced guardrail <span class="chip v">GA 3 Apr 2026</span></td><td><code>PutEnforcedGuardrailConfiguration</code>, per Region: one numbered version applies to every model call from the account, with no change to callers.</td><td>One account at a time; configure every Region.</td></tr>
+    <tr><td>Organization-level enforcement <span class="chip v">GA 3 Apr 2026</span></td><td>An AWS Organizations <b>Amazon Bedrock policy</b> (<code>BEDROCK_POLICY</code>) attached to the root, an OU or an account names the guardrail ARN and version per Region, with optional model include and exclude lists.</td><td>Build the guardrail in the management account, in <b>each Region</b>, as a numbered version, <b>shared to the organization</b> by a resource policy granting <code>bedrock:ApplyGuardrail</code>. Member roles need <code>bedrock:ApplyGuardrail</code> too.</td></tr>
+  </table></div>
+<pre><code>{
+  "Sid": "DenyUnlessCorporateGuardrail",
+  "Effect": "Deny",
+  "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+  "Resource": "arn:aws:bedrock:us-east-1::foundation-model/*",
+  "Condition": {"StringNotEquals": {
+    "bedrock:GuardrailIdentifier": "arn:aws:bedrock:us-east-1:123456789012:guardrail/gr-corp01:1"}}
+}</code></pre>
+  <p class="small">The IAM pattern from the Bedrock docs: pair this Deny with an Allow on the same condition and an Allow for <code>bedrock:ApplyGuardrail</code> on the guardrail. Converse is authorized with the same Invoke permissions.</p>
+
+  <h3>How the layers combine</h3>
+  <ul>
+    <li><b>Across levels</b> (organization, account and the guardrail in the request): <b>all of them run</b>. The effect is a <b>union</b>, and where the same control appears twice, the <b>most restrictive</b> setting wins. A team can add a stricter guardrail but cannot weaken the corporate one.</li>
+    <li><b>Within the organization tree</b> it is different. Bedrock policies are <b>declarative</b> (like Day 1, RCPs, declarative and other org policies): attachments at root, OU and account are merged by inheritance operators into <b>one effective policy</b> per account. A guardrail attached at the root is not automatically enforced in addition to one attached at an OU. Check with <code>DescribeEffectivePolicy</code>.</li>
+    <li>An invalid policy (wrong ARN, version missing, guardrail not shared) is not applied; the account keeps its <b>last valid</b> effective policy.</li>
+    <li><b>Automated Reasoning is not supported</b> in enforced guardrails: a policy naming such a guardrail is reported invalid.</li>
+    <li>A guardrail used by an enforcement configuration <b>cannot be deleted</b>. When the request names no guardrail, the CloudTrail <code>ApplyGuardrail</code> data event shows <code>ENFORCED</code> in place of the guardrail ID.</li>
+  </ul>
+  <div class="anim" id="a-d4s06-enforce"></div>
+
+  <h3>Cost in one line</h3>
+  <p>You pay per <b>text unit</b> (up to 1,000 characters) <b>per safeguard</b> evaluated; for example content filters and denied topics are 0.15 USD and sensitive information filters 0.10 USD per 1,000 text units on the pricing page. Grounding checks count source plus query plus response, and each enforced guardrail is charged on its own safeguards against the calling account's quotas.</p>
+
+  <div data-opt="Deep dive: input tags, selective guarding and logs">
+    <ul>
+      <li><b>Input tags.</b> With <code>InvokeModel</code> you wrap user text in <code>&lt;amazon-bedrock-guardrails-guardContent_xyz&gt;</code> tags (<code>xyz</code> is a per-request suffix) so the prompt-attack filter judges only the user part, not your system prompt. Without tags, prompt attacks are <b>not filtered</b> for <code>InvokeModel</code>. Converse marks guarded content with <code>guardContent</code> blocks.</li>
+      <li><b>Selective vs comprehensive guarding</b> in enforced guardrails: <i>selective</i> honors the caller's tags (evaluates only tagged content), <i>comprehensive</i> evaluates everything. Both <code>system</code> and <code>messages</code> default to comprehensive, the safe choice when callers cannot be trusted to tag.</li>
+      <li><b>Masking does not reach your logs.</b> With model invocation logging on, the <code>input</code> field in CloudWatch Logs holds the original, unmasked prompt. Use CloudWatch Logs data protection on that log group. The guardrail trace also returns the original PII value in its <code>match</code> field so your app can act on it.</li>
+      <li><b>Detect mode</b> lets you run a new safeguard in production without blocking, then read the trace and CloudWatch guardrail metrics before switching it to Block.</li>
+      <li>A guardrail can be encrypted with your own KMS key, and GuardDuty watches CloudTrail for suspicious Bedrock activity such as removing guardrails.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Put one <b>baseline guardrail</b> (content filters, prompt attacks, PII masking) in an organization Bedrock policy with comprehensive guarding, and let each application add its own guardrail in the request for denied topics and grounding thresholds. Version both through IaC, start new safeguards in Detect mode, and protect logs separately because masking does not apply to them.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Guardrails only work with Bedrock models." <code>ApplyGuardrail</code> works for any model or any text.</li>
+    <li>"An SCP can force a guardrail." SCPs can deny calls without the condition key, but the managed answer for "every account, no code change" is an organization <b>Bedrock policy</b>.</li>
+    <li>"Bedrock policies attached at root and OU stack like SCPs." They resolve into one effective policy; only org, account and request guardrails stack.</li>
+    <li>"Contextual grounding stops all hallucinations." It scores the answer against the source you pass; with no or poor source it cannot help, and Automated Reasoning is the tool for rule compliance.</li>
+    <li>"Masking PII in the guardrail keeps PII out of invocation logs." The logged input is the original request.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "jailbreak", "ignore previous instructions" &rarr; prompt attack filter. "must not give legal or investment advice" &rarr; denied topic. "redact names and emails in summaries" &rarr; sensitive information filter with Mask. "answers not supported by retrieved documents" &rarr; contextual grounding. "model hosted on SageMaker" or "third-party model" &rarr; ApplyGuardrail. "all accounts, central security team, no application changes" &rarr; organization-level enforcement with a shared numbered version.</li>
+    <li><b>Usual distractors:</b> Amazon Comprehend or Macie for live prompt filtering; a Lambda wrapper that each team must remember to call; the DRAFT version in enforcement; Automated Reasoning inside an enforced guardrail; content filters for PII.</li>
+    <li><b>Deciding detail:</b> "mandatory and central" means Organizations Bedrock policy (or account-level for one account); "per role" means the IAM condition key; "any model" means ApplyGuardrail.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Which tier should I pick if data must stay in one Region?</dt><dd>Classic, unless you accept the guardrail profile's Regions. Standard needs guardrail cross-Region inference, which can evaluate content in other Regions of the profile's geography. Check the guardrail profile against the residency rule (Day 4, AI audit trails and residency).</dd>
+    <dt>How do I stop a developer from turning the guardrail off?</dt><dd>Enforce it outside their reach: an organization Bedrock policy (or account-level enforcement) plus an SCP that denies changes to the enforced guardrail and to the enforcement configuration. The request guardrail they control can only add restrictions.</dd>
+    <dt>Can I put the guardrail in a central security account?</dt><dd>Yes, within one organization: share it with a resource policy granting bedrock:ApplyGuardrail. Cross-account guardrails do not work outside the organization.</dd>
+    <dt>What does a blocked prompt cost?</dt><dd>The guardrail text units for the safeguards evaluated on the input. The model is not invoked, so there are no model tokens.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name the safeguards and the risk each catches, then explain how a security team makes one guardrail mandatory across 200 accounts, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>A guardrail runs on the prompt and again on the answer. Content filters catch hate, insults, sexual, violent and misconduct content in text and images; the prompt-attack filter catches jailbreaks and injection; denied topics block subjects I describe; word filters block exact words; sensitive information filters block or mask PII and regex matches; contextual grounding blocks answers that are not supported by the source or do not answer the question; Automated Reasoning checks answers against formal rules. For 200 accounts, the security team creates the guardrail in the management account in each Region, publishes a numbered version, shares it to the organization with a resource policy that allows ApplyGuardrail, enables the Bedrock policy type and attaches a Bedrock policy to the root or OUs. Every model call then runs it, together with any guardrail the team passes, and the most restrictive setting wins. It cannot include Automated Reasoning.</div></div>
+  <div class="quiz" data-q="d4s06"></div>
+</section>

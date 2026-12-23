@@ -1,0 +1,128 @@
+<!-- ================= D1S01 ACCOUNTS, ORGANIZATIONS AND OUS ================= -->
+<section class="sec" id="d1s01" data-title="Accounts, Organizations and OUs" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>Accounts, Organizations and OUs: the boxes everything else lives in</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an AWS account is the hardest boundary AWS gives you for security, quotas and billing, and AWS Organizations puts many accounts under one <b>management account</b> in a tree of <b>OUs</b>, pays one bill for all of them, and lets you apply policies and hand service administration to member accounts.</p>
+
+  <h3>Why it matters</h3>
+  <p>Almost every SAP-C03 scenario starts with "a company has 200 accounts in AWS Organizations". Before you can choose an SCP, a delegated administrator or a sharing model, you need to know what the account boundary gives you, what the management account can and cannot do, and which features exist only when the organization has <b>all features</b> turned on.</p>
+
+  <h3>The account is the strongest boundary</h3>
+  <p>An AWS account is a <b>container for resources</b>. IAM users and roles live inside it. AWS calls multiple accounts a best practice because each account is a separate boundary for:</p>
+  <ul>
+    <li><b>Security</b>: a principal in account A has no access to resources in account B unless both sides explicitly allow it (cross-account access is taught in Part B today).</li>
+    <li><b>Blast radius</b>: a leaked credential, a bad deployment or a runaway script is contained to one account.</li>
+    <li><b>Quotas</b>: service quotas apply per account (for example IAM roles per account) or per account and Region (for example VPCs per Region). One team cannot use up another team's quota.</li>
+    <li><b>Billing</b>: every charge belongs to one account, so the account is the simplest unit of cost ownership.</li>
+  </ul>
+  <p>That is why an enterprise ends up with <b>many accounts</b>: one per workload and environment (shop-prod, shop-test), plus shared accounts for security tooling, log archive and networking.</p>
+
+  <h3>AWS Organizations vocabulary</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true">
+      <rect x="50" y="6" width="50" height="20" rx="4" style="fill:#E7157B"/><text x="75" y="20" class="w" text-anchor="middle">Root</text>
+      <path d="M75,26 V40 M30,40 H120 M30,40 V52 M75,40 V52 M120,40 V52" fill="none" stroke="currentColor" style="stroke:var(--muted)"/>
+      <rect x="10" y="52" width="40" height="18" rx="3" class="bx"/><text x="30" y="64" text-anchor="middle" font-size="8">OU</text>
+      <rect x="55" y="52" width="40" height="18" rx="3" class="bx"/><text x="75" y="64" text-anchor="middle" font-size="8">OU</text>
+      <rect x="100" y="52" width="40" height="18" rx="3" class="bx"/><text x="120" y="64" text-anchor="middle" font-size="8">account</text>
+      <text x="75" y="88" class="m" text-anchor="middle">one root per organization</text></svg></div>
+      <div><h4>Root</h4><p>The single top container of the organization, created automatically. A policy attached here reaches every OU and account below it.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true">
+      <rect x="8" y="8" width="134" height="62" rx="6" fill="none" style="stroke:#CD2264" stroke-dasharray="4 3"/><text x="16" y="21" font-size="9">OU: Workloads</text>
+      <rect x="18" y="30" width="52" height="30" rx="4" class="bx"/><text x="44" y="49" text-anchor="middle" font-size="8">shop-prod</text>
+      <rect x="80" y="30" width="52" height="30" rx="4" class="bx"/><text x="106" y="49" text-anchor="middle" font-size="8">shop-test</text>
+      <text x="75" y="88" class="m" text-anchor="middle">group, nest, attach policies</text></svg></div>
+      <div><h4>Organizational unit (OU)</h4><p>A group of accounts (and other OUs). Accounts in it inherit the policies attached to it and to its parents. The hierarchy can be <b>five levels deep</b> below the root.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true">
+      <rect x="30" y="8" width="90" height="34" rx="5" style="fill:#E7157B"/><text x="75" y="22" class="w" text-anchor="middle">Management</text><text x="75" y="35" class="w" text-anchor="middle">account</text>
+      <rect x="40" y="52" width="70" height="20" rx="4" class="bx"/><text x="75" y="66" text-anchor="middle" font-size="8">pays one bill</text>
+      <text x="75" y="88" class="m" text-anchor="middle">not restricted by SCPs</text></svg></div>
+      <div><h4>Management account</h4><p>The account that created the organization. It pays for all members, creates and invites accounts, attaches policies and enables integrations. It can never be changed to another account.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true">
+      <rect x="20" y="8" width="110" height="64" rx="6" class="bx"/><text x="30" y="22" font-size="9">member account</text>
+      <rect x="30" y="32" width="26" height="26" rx="3" style="fill:#ED7100"/><text x="43" y="49" class="w" text-anchor="middle" font-size="7">EC2</text>
+      <rect x="62" y="32" width="26" height="26" rx="3" style="fill:#7AA116"/><text x="75" y="49" class="w" text-anchor="middle" font-size="7">S3</text>
+      <rect x="94" y="32" width="26" height="26" rx="3" style="fill:#DD344C"/><text x="107" y="49" class="w" text-anchor="middle" font-size="7">IAM</text>
+      <text x="75" y="88" class="m" text-anchor="middle">in one organization at a time</text></svg></div>
+      <div><h4>Member account</h4><p>Every account other than the management account. It belongs to exactly one organization at a time and is bound by the policies above it.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true">
+      <rect x="8" y="26" width="56" height="30" rx="4" class="bx"/><text x="36" y="45" text-anchor="middle" font-size="8">Audit acct</text>
+      <rect x="88" y="8" width="56" height="20" rx="3" style="fill:#DD344C"/><text x="116" y="22" class="w" text-anchor="middle" font-size="7">GuardDuty</text>
+      <rect x="88" y="34" width="56" height="20" rx="3" style="fill:#DD344C"/><text x="116" y="48" class="w" text-anchor="middle" font-size="7">Security Hub</text>
+      <rect x="88" y="60" width="56" height="20" rx="3" style="fill:#E7157B"/><text x="116" y="74" class="w" text-anchor="middle" font-size="7">Config</text>
+      <path d="M64,41 L88,18 M64,41 L88,44 M64,41 L88,70" fill="none" style="stroke:var(--muted)"/>
+      <text x="36" y="88" class="m" text-anchor="middle">admin for the org</text></svg></div>
+      <div><h4>Delegated administrator</h4><p>A member account that the management account registers to administer one integrated service (or Organizations policies) for the whole organization.</p></div></div>
+  </div>
+
+  <h3>Two feature sets</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Feature set</th><th>What you get</th><th>When</th></tr>
+    <tr><td class="nw"><b>All features</b> (default, recommended)</td><td>Consolidated billing <b>plus</b> organization policies (SCPs, RCPs, declarative and management policies), trusted access for other AWS services and delegated administrators.</td><td>Every governance scenario on the exam.</td></tr>
+    <tr><td class="nw"><b>Consolidated billing</b> only</td><td>One bill and shared discounts. No policies, no service integrations.</td><td>Rare. To upgrade, the management account starts "enable all features" and <b>every invited member account must approve</b> the handshake.</td></tr>
+  </table></div>
+
+  <h3>Consolidated billing: one bill, shared discounts</h3>
+  <ul>
+    <li><b>One bill</b> paid by the management account. Member account bills are informational only.</li>
+    <li><b>Combined usage</b>: usage of all accounts is added together for <b>volume pricing tiers</b>, so the organization reaches cheaper tiers sooner.</li>
+    <li><b>Reserved Instance and Savings Plans discounts are shared</b> across accounts that have sharing activated. A commitment applies first to the account that owns it, and the remainder flows to other accounts. The management account can deactivate sharing per account or keep discounts inside defined groups of accounts.</li>
+    <li><b>No extra fee</b> for consolidated billing.</li>
+  </ul>
+
+  <h3>Account lifecycle</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Action</th><th>How it works</th></tr>
+    <tr><td class="nw">Create</td><td>From the management account (<code>CreateAccount</code>). Organizations adds an IAM role, by default <b>OrganizationAccountAccessRole</b>, with full admin rights that the management account can assume.</td></tr>
+    <tr><td class="nw">Invite</td><td>The management account sends an invitation (a <b>handshake</b>); the existing account accepts it. Invited accounts do <b>not</b> get OrganizationAccountAccessRole automatically.</td></tr>
+    <tr><td class="nw">Move</td><td>Move an account between OUs. It immediately loses the old parent's policies and inherits the new parent's.</td></tr>
+    <tr><td class="nw">Remove or leave</td><td>The account becomes <b>standalone</b>, it is not closed. It needs its own payment method, support plan and verified contact details first. An account created in the organization can be removed only <b>four days</b> or more after creation.</td></tr>
+  </table></div>
+  <p>Only the management account can create or invite accounts; a delegated administrator cannot. By default an organization can hold <b>10 accounts</b>; the quota is adjustable.</p>
+
+  <div class="anim" id="a-d1s01-tree"></div>
+
+  <h3>Trusted access and the delegated administrator pattern</h3>
+  <p><b>Trusted access</b> lets an AWS service (GuardDuty, Security Hub, Config, CloudTrail, IAM Identity Center and many more) work across all accounts. When you enable it, the service can create a <b>service-linked role</b> in each account it needs to manage. AWS recommends enabling it from the service's own console, so the service can set itself up.</p>
+  <p>A <b>delegated administrator</b> is a member account you register to run that service for the organization: for example the Audit account runs GuardDuty and Security Hub for all accounts. You can also delegate Organizations policy management.</p>
+  <div class="callout tip"><b class="h">Design tip: keep the management account empty</b>Run no workloads and as few people as possible in the management account. SCPs and RCPs <b>do not restrict</b> it, it can change every policy in the organization, and keeping resources out of it also keeps its bill clean. Put security tooling in a delegated administrator account instead. Note that delegated administrator accounts are member accounts, so SCPs <b>do</b> apply to them.</div>
+
+  <div class="callout first"><b class="h">First look: organization policy types</b>With all features on, the management account (or a delegated administrator) can enable these policy types and attach them to the root, OUs or accounts:
+    <ul>
+      <li><b>Authorization policies</b>: <b>SCPs</b> (limit what your principals can do, next section) and <b>RCPs</b> (limit what can be done to your resources, section 3).</li>
+      <li><b>Declarative policies</b>: EC2 policies (service settings such as IMDS defaults), S3 policies, <b>tag</b> policies, <b>backup</b> policies, <b>AI services opt-out</b>, <b>Amazon Bedrock</b> policies (enforce Guardrails), Security Hub, Amazon Inspector and GuardDuty policies, chat applications and upgrade rollout policies. Section 3 covers them; backup in Day 5, Bedrock in Day 4.</li>
+    </ul>
+    AWS Control Tower, which builds a governed organization for you, is covered two sections from now.</div>
+
+  <div data-opt="Deep dive: details that decide edge-case questions">
+    <ul>
+      <li>The management account does not have to sit directly under the root; it can be placed in any OU. SCPs still do not apply to it.</li>
+      <li>Organization quotas: OUs nest at most 5 levels below the root; up to 2,000 OUs per organization.</li>
+      <li>When a member account leaves, it can no longer see Cost Explorer data from its time in the organization (the management account still can). If the account that owns a Savings Plan leaves, that plan stops applying to the consolidated bill.</li>
+      <li>OrganizationAccountAccessRole is <b>not</b> deleted when an account is removed. Delete it yourself if the old management account should lose access.</li>
+      <li>For an invited account you can create an identical role by hand so the management account can administer it the same way.</li>
+      <li>Disabling trusted access from the Organizations console (instead of the service's console) stops the service from creating service-linked roles in new accounts and can leave its resources uncleaned.</li>
+    </ul>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"An SCP on the root also protects the management account." No. SCPs and RCPs never apply to the management account.</li>
+    <li>"Consolidated billing only is enough for guardrails." No. Policies and service integrations need <b>all features</b>.</li>
+    <li>"The delegated administrator can create accounts." No. Creating and inviting accounts is a management-account task.</li>
+    <li>"Removing an account from the organization closes it." No. It becomes a standalone account that pays its own bill.</li>
+    <li>"An account keeps its old OU's policies after a move." No. Inheritance follows the account's current position in the tree.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "isolate", "limit the blast radius", "separate billing", "quota exhaustion" point to separate accounts. "Centrally manage", "all accounts", "new accounts automatically" point to Organizations with all features and policies at the root or an OU.</li>
+    <li><b>Usual distractors:</b> running security tooling in the management account; one big account with IAM policies or tags instead of separate accounts; "consolidated billing" when the stem needs policies.</li>
+    <li><b>Deciding detail:</b> the management account is outside every SCP and RCP, so a design that relies on guardrails must keep workloads in member accounts and use a delegated administrator for security services.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can I make another account the management account later?</dt><dd>No. The management account cannot be changed. To use a different one you would create a new organization and move the member accounts into it.</dd>
+    <dt>Why not just use one account with strict IAM policies?</dt><dd>IAM limits people, but quotas, blast radius, billing and the account root user are still shared. An account boundary gives you all four at once and lets SCPs set limits no account administrator can remove.</dd>
+    <dt>Do Reserved Instances bought in one account help another?</dt><dd>Yes, if both accounts have discount sharing activated. The owner account uses the discount first; the remainder goes to other eligible accounts. The management account can restrict sharing to defined groups.</dd>
+    <dt>Which account should be the delegated administrator for security services?</dt><dd>A dedicated security tooling (often called Audit) account in a Security OU. AWS's multi-account guidance and Control Tower both use this pattern.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds why the management account should run no workloads and what you use instead.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The management account owns the organization: it pays the bill, creates and invites accounts, attaches every policy and enables service integrations. SCPs and RCPs do not apply to it, so nothing can limit a principal there. If workloads ran in it, those workloads and the people who run them would sit outside every guardrail and close to the keys of the whole organization. So I keep it nearly empty and register member accounts as delegated administrators: for example the Audit account runs GuardDuty and Security Hub for all accounts. Those member accounts are still bound by SCPs.</div></div>
+  <div class="quiz" data-q="d1s01"></div>
+</section>

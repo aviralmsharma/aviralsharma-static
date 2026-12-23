@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SAP-C03 revision sheet</title>
+<script>try{var s=JSON.parse(localStorage.getItem("sapc03-guide-v1:prefs")||"{}");document.documentElement.setAttribute("data-theme",s.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));document.documentElement.setAttribute("data-skin",s.skin==="classic"?"classic":"aws");}catch(e){}</script>
+<style>
+/* Shared look for the standalone pages (mock exam, revision sheet): same tokens and AWS 2026 skin as the day pages */
+:root{--fs:16px;--bg:#fff;--card:#fff;--ink:#0f141a;--muted:#5f6b7a;--line:#e9ebed;--line2:#c6c6cd;--soft:#f9f9fa;--soft2:#fbfbfc;--chipbg:#f3f3f7;--zebra:#f9f9fa;--accent:#006ce0;--ok:#00802f;--okbg:#effff1;--bad:#db0000;--badbg:#fff5f5;--warn:#855900;--warnbg:#fffef0;--tint-y:#fff1c9;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+html[data-theme=dark]{--bg:#000;--card:#000;--ink:#dedee3;--muted:#a4a4ad;--line:#232b37;--line2:#3b4452;--soft:#0b0d10;--soft2:#07080a;--chipbg:#161d26;--zebra:#0b0f14;--accent:#42b4ff;--ok:#2bb534;--okbg:#001a02;--bad:#ff7a7a;--badbg:#1f0000;--warn:#ffe347;--warnbg:#191100;--tint-y:#372e12;color-scheme:dark}
+html[data-skin=classic]{--accent:#0972d3}
+*{box-sizing:border-box}
+html{font-size:var(--fs);scroll-padding-top:64px}
+body{margin:0;padding-top:48px;background:var(--bg);color:var(--ink);font-family:"Amazon Ember Display","Amazon Ember","Open Sans","Helvetica Neue",Roboto,Arial,sans-serif;line-height:1.6}
+html[data-skin=classic] body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.88em;background:var(--chipbg);border-radius:4px;padding:.05em .35em;overflow-wrap:anywhere}
+#topbar{display:flex;align-items:center;gap:10px;position:fixed;top:0;left:0;right:0;height:48px;z-index:70;background:#0f141a;color:#fff;padding:0 14px;font-size:.88rem;white-space:nowrap}
+html[data-theme=dark] #topbar{background:#000;border-bottom:1px solid #232b37}
+#topbar .tiles{display:inline-flex;gap:3px;flex:none}
+#topbar .tiles i{width:14px;height:14px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center}
+#topbar .tiles i::after{content:"";width:6px;height:6px;border-radius:50%;background:#0f141a}
+#topbar .tsub{color:#b4b4bb;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#topbar .sp{flex:1}
+#topbar a,#topbar button{color:#fff;background:none;border:1px solid #424650;border-radius:8px;padding:3px 10px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;text-decoration:none;white-space:nowrap}
+#topbar a:hover,#topbar button:hover{background:#232b37}
+#topbar .clock{font-family:var(--mono);font-weight:700;border:1px solid #424650;border-radius:8px;padding:3px 10px}
+#topbar .clock.low{border-color:#ff7a7a;color:#ff7a7a}
+@media (max-width:700px){#topbar .tsub,#topbar .tiles,#topbar .lbl{display:none}}
+#topbar > b{overflow:hidden;text-overflow:ellipsis;min-width:0}
+#topbar > a,#topbar > button,#topbar .clock{flex:none}
+@media (max-width:520px){#topbar{gap:6px;padding:0 10px}#topbar .wide{display:none}}
+main{max-width:1000px;margin:0 auto;padding:22px 22px 80px;min-width:0}
+@media (max-width:700px){main{padding:12px 10px 80px}}
+h1{font-size:1.6rem;margin:6px 0 8px}
+h2{font-size:1.3rem;margin:0 0 10px}
+h3{font-size:1.05rem;margin:18px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 22px;margin:0 0 18px;box-shadow:0 1px 1px rgba(0,7,22,.05),0 0 1px rgba(0,7,22,.12);min-width:0}
+html[data-theme=dark] .card{box-shadow:none}
+@media (max-width:1100px){.card{border:0;border-radius:0;box-shadow:none;padding:14px 4px;border-bottom:1px solid var(--line)}}
+.small{font-size:.86rem;color:var(--muted)}
+.btn{font:inherit;font-size:.88rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 14px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block}
+.btn:hover{background:var(--chipbg)}
+.btn.pri{background:#0f141a;border-color:#0f141a;color:#fff}
+html[data-theme=dark] .btn.pri{background:#fff;border-color:#fff;color:#0f141a}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.sm{font-size:.8rem;padding:3px 10px}
+@media (pointer:coarse){.btn{min-height:40px}}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tw{overflow-x:auto;margin:10px 0}
+table.t{border-collapse:collapse;width:100%;font-size:.9rem}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top;overflow-wrap:break-word}
+table.t th{background:var(--card);border-bottom:1px solid var(--line2);font-weight:700}
+table.t tr:nth-child(even) td{background:var(--zebra)}
+@media (max-width:520px){table.t{font-size:.82rem}table.t th,table.t td{padding:6px 6px}}
+.chip{display:inline-block;font-size:.72rem;font-weight:700;border-radius:4px;padding:1px 7px;white-space:nowrap;vertical-align:1px;background:var(--chipbg);color:var(--muted)}
+.chip.new{background:#e3f6ec;color:#0c6b40}.chip.chg{background:#fff1c9;color:#7a5200}.chip.leg{background:#eceef3;color:#5a6478;text-decoration:line-through}
+html[data-theme=dark] .chip.new{background:#133528;color:#6fe3ab}
+html[data-theme=dark] .chip.chg{background:#372e12;color:#ffd166}
+html[data-theme=dark] .chip.leg{background:#171e2c;color:#8d98b3}
+.callout{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.callout b.h{display:block;margin-bottom:4px}
+.callout ul{margin:.3em 0 0;padding-left:1.2em}
+.callout.tip{background:#f0fbff;border-color:#b8e7ff}
+.callout.mis{background:#fff5f5;border-color:#ffd6d6}
+.callout.mis b.h{color:var(--bad)}
+.callout.lens{background:#effff1;border-color:#b9e8be}
+html[data-theme=dark] .callout.tip{background:#001129;border-color:#0b3a66}
+html[data-theme=dark] .callout.mis{background:#1f0000;border-color:#5c1a1a}
+html[data-theme=dark] .callout.lens{background:#001a02;border-color:#16451c}
+abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;cursor:help}
+/* questions */
+.qcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0;min-width:0}
+.qq{font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
+.qn{color:var(--accent);margin-right:4px}
+.qmulti{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 8px;border-radius:10px;background:var(--tint-y);color:var(--warn);white-space:nowrap}
+.qtags{display:flex;gap:4px;flex-wrap:wrap;margin:-2px 0 8px}
+.qk{font-family:var(--mono);font-size:.68rem;padding:0 6px;border-radius:4px;background:var(--chipbg);color:var(--muted)}
+.opt{display:block;width:100%;text-align:left;font:inherit;font-size:.93rem;color:var(--ink);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:9px 12px;margin:6px 0;cursor:pointer;overflow-wrap:anywhere}
+.opt:hover:not(:disabled){background:var(--soft);border-color:var(--accent)}
+.opt.sel{outline:2px solid var(--accent);outline-offset:1px}
+.opt:disabled{cursor:default;opacity:1;color:var(--ink)}
+.opt.ok{background:var(--okbg);border-color:#7fd0ad;font-weight:600}
+.opt.bad{background:var(--badbg);border-color:#ef9aa3}
+.opt .owhy{display:block;margin-top:5px;padding-top:5px;border-top:1px dashed var(--line2);font-size:.87rem;font-weight:400;line-height:1.45;color:var(--ink)}
+.opt .owhy i{font-style:normal;font-weight:700;margin-right:6px}
+.opt .owhy i.y{color:var(--ok)}.opt .owhy i.n{color:var(--bad)}
+.qexp{font-size:.9rem;margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--soft);border:1px solid var(--line2)}
+@media (pointer:coarse){.opt{min-height:44px;padding:11px 14px}}
+/* settings dialog */
+#setbk{position:fixed;inset:0;background:rgba(0,7,22,.5);z-index:9500;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px}
+#setbk[hidden]{display:none}
+#setdlg{width:400px;max-width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:.92rem}
+.sethd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+#setdlg button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+@media print{#topbar,#setbk,.noprint{display:none!important}body{padding-top:0}.card{border:0;box-shadow:none;padding:6px 0}}
+
+section.rv{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px;margin:0 0 16px;min-width:0}
+@media (max-width:1100px){section.rv{border:0;border-radius:0;padding:12px 4px;border-bottom:1px solid var(--line)}}
+section.rv h2{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.rmin{font-size:.78rem;font-weight:600;color:var(--muted);font-family:var(--mono)}
+.toc{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}
+.toc a{font-size:.82rem;font-weight:700;text-decoration:none;border:1px solid var(--line2);border-radius:8px;padding:3px 10px;color:var(--ink)}
+.toc a:hover{background:var(--chipbg)}
+section.rv ol li,section.rv ul li{margin:3px 0}
+@media print{section.rv{break-inside:auto;border:0;padding:4px 0}html{font-size:12px}}
+</style>
+</head>
+<body>
+<header id="topbar"><span class="tiles" aria-hidden="true"><i style="background:#ff9900"></i><i style="background:#ff5ca8"></i><i style="background:#3c6df0"></i><i style="background:#9fd356"></i></span><b>SAP-C03 revision sheet</b><span class="tsub">15-20 minutes: the deciding details, numbers and traps</span><span class="sp"></span><button id="prt" class="wide" type="button" title="Print or save as PDF">Print</button><a class="wide" href="mock.html">Mock exam</a><a href="index.html">Contents</a><button id="setbtn" type="button" title="Settings: theme, look, text size">&#9881;<span class="lbl"> Settings</span></button></header>
+<div id="setbk" hidden><div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="seth">
+  <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button">Close</button></div>
+  <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
+  <div class="setrow"><span>Look</span><button id="skn" type="button"></button></div>
+  <div class="setrow"><span>Page text</span><span><button id="fsm" type="button">A-</button> <b id="fsv"></b> <button id="fsp" type="button">A+</button></span></div>
+</div></div>
+<main>
+<div class="card noprint"><h1>Revision sheet: the night before</h1>
+<p class="small">Read top to bottom in 15-20 minutes. Everything here is taught in full in the episodes; hover an acronym for its full form. Then sleep: a rested brain beats one more hour of reading.</p>
+<div class="toc" id="toc"></div></div>
+<section class="rv" id="day">
+<h2>Exam day in one minute <span class="rmin">1 min</span></h2>
+<p><b>75 questions</b> (65 scored, 10 unscored and not identified) in <b>180 minutes</b> = <b>2.4 min per question</b>. Pass mark <b>750</b> on a 100-1,000 scale (not 720). Scoring is compensatory, with no per-domain minimum.</p>
+<ul>
+<li><b>Pass 1:</b> answer every question in about 2 minutes and flag the slow ones. Checkpoints: Q25 at 60 min, Q50 at 120 min.</li>
+<li><b>Pass 2:</b> spend the last 30 minutes on flags. Test only the place where two options differ.</li>
+<li><b>Read the last sentence first.</b> It holds the qualifier. The company story only sets the scene.</li>
+<li><b>Choose TWO is all-or-nothing:</b> every right option and no wrong one. No partial credit.</li>
+<li><b>Never leave a blank.</b> Guessing costs nothing. A strange question may be an unscored trial.</li>
+</ul>
+<div class="tw"><table class="t">
+<tr><th>Qualifier</th><th>What it rewards</th><th>Usual losing option</th></tr>
+<tr><td>Least operational overhead</td><td>Managed service, one org-wide setting</td><td>Custom Lambda, scripts, per-account work</td></tr>
+<tr><td>Most cost-effective</td><td>Cheapest option that meets every constraint</td><td>Over-built (active/active where warm standby fits)</td></tr>
+<tr><td>Prevent</td><td>SCP, RCP, declarative policy, hook in FAIL mode</td><td>Config rule, Access Analyzer, GuardDuty (detect)</td></tr>
+<tr><td>Detect / identify</td><td>Config, Security Hub CSPM, Access Analyzer</td><td>A preventive control nobody asked for</td></tr>
+<tr><td>All accounts automatically</td><td>Policy at root or OU, service-managed StackSet, delegated admin auto-enable</td><td>Per-account setup pushed by script</td></tr>
+<tr><td>Without code changes</td><td>Amazon MQ, DAX, org guardrails, IAM principal cost allocation</td><td>Rewrite to SQS, app-side wrappers</td></tr>
+<tr><td>Fastest / within seconds</td><td>Global Accelerator, BFD, health-check failover</td><td>DNS changes waiting on TTL, control plane edits</td></tr>
+<tr><td>No internet path</td><td>Interface endpoint (PrivateLink); gateway endpoint for S3, DynamoDB</td><td>NAT gateway</td></tr>
+</table></div>
+</section>
+
+<section class="rv" id="d1">
+<h2>D1 Architecture built for the cloud (25%) <span class="rmin">4 min</span></h2>
+<h3>Decision rules</h3>
+<div class="tw"><table class="t">
+<tr><th>If the stem says</th><th>Pick</th><th>Because / the trap</th></tr>
+<tr><td>Hundreds of VPCs, transitive, isolate prod from dev</td><td>Transit Gateway with several route tables</td><td>Peering is never transitive; one TGW table plus NACLs is not segmentation</td></tr>
+<tr><td>Expose a service across accounts, overlapping CIDRs</td><td>PrivateLink (one service); VPC Lattice (many, IAM auth)</td><td>ECS-only, no per-call IAM: Service Connect. App Mesh is gone</td></tr>
+<tr><td>On-premises resolves PHZs; VPCs resolve corporate names</td><td>Inbound endpoint; one outbound endpoint + rules shared by RAM or Profiles</td><td>Forwarding to VPC +2 is not supported; a rule beats a PHZ</td></tr>
+<tr><td>Highest DX resiliency, 99.99%</td><td>4 connections, 2 locations, unique devices; VPN as cheap backup</td><td>A LAG is one connection; hosted connections are excluded</td></tr>
+<tr><td>Static IPs, UDP, not affected by DNS caching</td><td>Global Accelerator</td><td>It does not cache; CloudFront is the HTTP and caching option</td></tr>
+<tr><td>Per-client API keys, quotas, caching, WAF, private API</td><td>API Gateway REST API</td><td>HTTP API lacks all of these; WAF cannot attach to an NLB</td></tr>
+<tr><td>Pods Pending, Insufficient cpu</td><td>Capacity layer: Karpenter, Cluster Autoscaler, EKS Auto Mode</td><td>HPA only changes replica counts</td></tr>
+<tr><td>In order per customer, never processed twice</td><td>SQS FIFO, MessageGroupId = customer, idempotent consumer</td><td>Dedup covers producer retries for 5 min, not consumer failures</td></tr>
+<tr><td>Wait for a human for days, or for a job to finish</td><td>Step Functions Standard (.waitForTaskToken, .sync)</td><td>Express: 5 min, request-response only</td></tr>
+<tr><td>Events from all org accounts to one bus</td><td>Bus policy with aws:PrincipalOrgID; sender owns the rule</td><td>One hop only: no forwarding to a third account or Region</td></tr>
+<tr><td>Every Region writes, strong reads, RPO 0</td><td>DynamoDB MRSC (3 Regions); SQL: Aurora DSQL</td><td>MREC is last writer wins on the whole item</td></tr>
+<tr><td>Relational, RPO seconds, RTO minutes across Regions</td><td>Aurora Global Database (switchover for planned moves)</td><td>Only switchover gives RPO 0; failover loses the lag</td></tr>
+<tr><td>Mask PII columns or rows; partners must not see rows</td><td>Lake Formation data filters; Clean Rooms</td><td>Not copies per audience; bucket policies stop at objects</td></tr>
+<tr><td>Answer from company documents, cite sources</td><td>RAG with a Bedrock Knowledge Base</td><td>Not fine-tuning; exact codes missed = hybrid search, not a reranker</td></tr>
+<tr><td>Agent in any framework, isolated sessions, APIs as tools</td><td>AgentCore Runtime + Gateway <span class="chip new">C03 new</span></td><td>Bedrock Agents Classic is closed to new customers</td></tr>
+<tr><td>Thousands of tenants, isolation without per-tenant roles</td><td>Token vending machine: session tag TenantID + LeadingKeys</td><td>Tenant ID from the signed JWT, never a client header</td></tr>
+</table></div>
+<h3>Numbers and limits</h3>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>Lambda</td><td>Timeout 15 min exam-era (30 min now); 1,000 concurrency per Region</td></tr>
+<tr><td>Fargate largest task</td><td>16 vCPU, 120 GB; no GPU</td></tr>
+<tr><td>API Gateway</td><td>REST 29 s default; HTTP API 30 s; 10,000 RPS per account per Region</td></tr>
+<tr><td>WebSocket API</td><td>2 h per connection, 10 min idle, 128 KB per message</td></tr>
+<tr><td>Step Functions</td><td>Standard 1 year, exactly-once; Express 5 min; Distributed Map 10,000 parallel</td></tr>
+<tr><td>Direct Connect</td><td>Hosted 50 Mbps-25 Gbps, 1 VIF; DX gateway 20 VGWs or 6 TGWs</td></tr>
+<tr><td>VPN / BFD</td><td>1.25 Gbps per tunnel (5 Gbps Large Bandwidth on TGW); BFD about 1 s vs 90 s</td></tr>
+<tr><td>RDS failover</td><td>Multi-AZ instance 60-120 s, standby not readable; DB cluster &lt;35 s</td></tr>
+<tr><td>Aurora</td><td>6 copies in 3 AZs; 15 replicas; Global Database 10 secondaries, lag &lt;1 s</td></tr>
+<tr><td>DynamoDB</td><td>Per partition 3,000 RCU / 1,000 WCU; Streams 24 h; PITR 1-35 days</td></tr>
+<tr><td>S3 per prefix</td><td>3,500 writes, 5,500 GET (11,000 now); multipart required &gt;5 GB</td></tr>
+<tr><td>SageMaker AI</td><td>Real-time 25 MB, 60 s; serverless 4 MB, no GPU; async 1 GB, 1 h</td></tr>
+</table></div>
+<div class="callout mis"><b class="h">Traps</b><ul>
+<li>TGW <b>appliance mode</b> goes on the inspection VPC attachment, not the spokes.</li>
+<li>Route 53 failover waits for health checks plus cached TTLs. CloudFront origin failover covers only GET, HEAD and OPTIONS.</li>
+<li>Reserved concurrency caps and guarantees; only provisioned concurrency keeps functions warm.</li>
+<li>RDS read replicas never fail over automatically. DAX passes strongly consistent reads straight through.</li>
+<li>A static VPN route on the TGW beats propagated DX routes, so all traffic moves to the VPN.</li>
+</ul></div>
+</section>
+
+<section class="rv" id="d2">
+<h2>D2 Security, compliance, governance (25%) <span class="rmin">4 min</span></h2>
+<h3>Decision rules</h3>
+<div class="tw"><table class="t">
+<tr><th>If the stem says</th><th>Pick</th><th>Because / the trap</th></tr>
+<tr><td>Prevent, even administrators, all accounts incl. future</td><td>SCP at the root or an OU</td><td>Config remediation only detects; SCP on the management account does nothing</td></tr>
+<tr><td>Outsiders blocked even if a bucket policy allows</td><td>RCP with aws:PrincipalOrgID</td><td>SCPs never bind outside principals; no RCP for Lambda, API Gateway, RDS</td></tr>
+<tr><td>IMDSv2 always, no public AMIs or snapshots</td><td>Declarative (EC2) policy</td><td>Holds for new APIs and also binds the management account</td></tr>
+<tr><td>No copying data to buckets outside the company</td><td>SCP with aws:ResourceOrgID</td><td>Endpoint policies only cover traffic through that endpoint</td></tr>
+<tr><td>Only from our networks, stolen credentials</td><td>Network keys: aws:SourceVpc, SourceVpce, VpceOrgID</td><td>aws:SourceIp with private CIDRs fails</td></tr>
+<tr><td>Third-party vendor serving many customers</td><td>Role trust with sts:ExternalId, vendor-generated</td><td>AWS service principal writing to a bucket: aws:SourceArn / SourceAccount</td></tr>
+<tr><td>Hundreds of projects, no role per team</td><td>ABAC with session tags</td><td>Developers create roles safely: permissions boundary</td></tr>
+<tr><td>SSO to many accounts, Entra ID or Okta, auto deprovision</td><td>Identity Center org instance, SAML 2.0 + SCIM</td><td>SAML authenticates only; SCIM provisions</td></tr>
+<tr><td>CI/CD without keys; on-prem servers; pods</td><td>OIDC role with sub condition; IAM Roles Anywhere; EKS Pod Identity</td><td>Keys in Secrets Manager are still long-term keys</td></tr>
+<tr><td>Customers sign up; mobile app writes to S3</td><td>Cognito user pool; identity pool</td><td>User pool issues JWTs, not AWS credentials</td></tr>
+<tr><td>Share encrypted snapshots with another account</td><td>Customer managed key + key policy for that account</td><td>AWS managed keys cannot be shared</td></tr>
+<tr><td>Harvest now, decrypt later</td><td>PQ TLS policy (hybrid ML-KEM) on ALB, NLB, API Gateway <span class="chip new">C03 new</span></td><td>Do not re-encrypt data at rest; TLS 1.3 only; signatures: ML-DSA</td></tr>
+<tr><td>Logs nobody can delete, including root</td><td>Org trail to Log Archive bucket with Object Lock compliance mode</td><td>Log file validation detects, does not prevent; governance mode is removable</td></tr>
+<tr><td>Auto-remediate noncompliant resources</td><td>Config rule + SSM Automation</td><td>CSPM controls are service-linked: fix via EventBridge</td></tr>
+<tr><td>Data must stay in the EU (Bedrock)</td><td>eu. geographic profile + SCP denying "unspecified"</td><td>Global profile is cheaper but routes to any Region</td></tr>
+<tr><td>Guardrail in every account, no app changes</td><td>Organizations Bedrock policy (enforced guardrail)</td><td>Per role: bedrock:GuardrailIdentifier; any model: ApplyGuardrail</td></tr>
+</table></div>
+<p><b>Agents:</b> tool limits outside the agent = <b>AgentCore Policy</b> (Cedar) on the Gateway. The user's own CRM permissions = <b>AgentCore Identity 3LO</b>. Manager approval = <b>Step Functions Standard .waitForTaskToken</b>. Prompts and responses = <b>model invocation logging</b>.</p>
+<h3>Numbers and limits</h3>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>SCP</td><td>10 per root/OU/account, 10,240 chars (were 5 and 5,120); 10,000 per org</td></tr>
+<tr><td>RCP</td><td>5 per target, 5,120 chars, 2,000 per org; about 88 services</td></tr>
+<tr><td>Organizations</td><td>OUs 5 levels deep, 2,000 OUs; 10 accounts by default</td></tr>
+<tr><td>Role sessions</td><td>15 min to 12 h (default 1 h); role chaining max 1 h; 50 session tags</td></tr>
+<tr><td>KMS</td><td>Encrypt max 4,096 bytes; rotation 90-2,560 days (default 365); deletion wait 7-30 days</td></tr>
+<tr><td>ACM</td><td>198-day public certs; CloudFront cert must be in us-east-1</td></tr>
+<tr><td>CloudTrail / GuardDuty</td><td>Event history 90 days; data events off by default; GuardDuty findings 90 days</td></tr>
+<tr><td>Config</td><td>Periodic 1, 3, 6, 12 or 24 h; remediation 5 attempts by default</td></tr>
+</table></div>
+<div class="callout mis"><b class="h">Traps</b><ul>
+<li>The <b>management account</b> is outside every SCP and RCP. Delegated admin accounts are bound. Service-linked roles are not.</li>
+<li>Removing FullAWSAccess from an OU removes the Allow for every account below it.</li>
+<li>A Region-deny SCP needs NotAction for global services (IAM, Organizations, CloudFront, Route 53).</li>
+<li>Proactive controls and hooks see only CloudFormation. Console, CLI and Terraform bypass them.</li>
+<li>Guardrails do not inspect tool calls. Guardrail PII masking does not mask invocation logs. Invocation logs go to the same account and Region; centralize afterwards.</li>
+</ul></div>
+</section>
+
+<section class="rv" id="d3">
+<h2>D3 Cost-optimized design (15%) <span class="rmin">2 min</span></h2>
+<h3>Decision rules</h3>
+<div class="tw"><table class="t">
+<tr><th>If the stem says</th><th>Pick</th><th>Because / the trap</th></tr>
+<tr><td>Steady base, moving to containers or serverless, many Regions</td><td>Compute Savings Plans</td><td>EC2 Instance SP pays more but locks one family in one Region</td></tr>
+<tr><td>Interruptible, lowest cost</td><td>Spot (diversified, price-capacity-optimized); Fargate Spot with an On-Demand base</td><td>Fargate Spot never falls back by itself</td></tr>
+<tr><td>Database engine migration, keep the discount</td><td>Database Savings Plans</td><td>Compute SP does not cover RDS</td></tr>
+<tr><td>NAT charges high, traffic to S3 or DynamoDB</td><td>Gateway endpoints (free)</td><td>SQS, ECR, CloudWatch calls: interface endpoints</td></tr>
+<tr><td>Two VPCs exchange large volumes over the TGW</td><td>Add VPC peering for that pair</td><td>Peering has no processing fee</td></tr>
+<tr><td>Global users, cut egress and origin load</td><td>CloudFront + Origin Shield</td><td>Global Accelerator adds DT-Premium</td></tr>
+<tr><td>Unknown access pattern; known pattern</td><td>S3 Intelligent-Tiering; lifecycle rules</td><td>Minimum durations and the 128 KB rule</td></tr>
+<tr><td>I/O &ge;25% of Aurora spend; dev idle at night</td><td>I/O-Optimized; Serverless v2 scaling to 0</td><td>I/O-Optimized is a price choice</td></tr>
+<tr><td>Bedrock: overnight; same long prefix; per team, no code change</td><td>Batch; prompt caching; IAM principal cost allocation</td><td>Per-app tags: application inference profile</td></tr>
+<tr><td>Shared costs; spikes; stop further provisioning</td><td>Cost Categories split charges; Anomaly Detection managed monitors; Budgets actions</td><td>Budgets and anomalies alert after spend</td></tr>
+</table></div>
+<h3>Numbers and limits</h3>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>Savings Plans max discount</td><td>Compute 66%, EC2 Instance 72%, SageMaker AI 64%, Database 35% (1-year, No Upfront)</td></tr>
+<tr><td>Spot / Fargate Spot</td><td>Up to 90% / 70% off; 2-minute warning</td></tr>
+<tr><td>Inter-AZ</td><td>$0.01 per GB each direction = $0.02 per GB crossing</td></tr>
+<tr><td>NAT gateway</td><td>$0.045 per hour + $0.045 per GB processed</td></tr>
+<tr><td>Interface endpoint / TGW</td><td>About $0.01/h per AZ + $0.01/GB; TGW $0.05/attachment-hour + $0.02/GB</td></tr>
+<tr><td>S3 minimum durations</td><td>IA 30 days; Glacier Instant and Flexible 90; Deep Archive 180</td></tr>
+<tr><td>EBS Snapshots Archive</td><td>Up to 75% cheaper, 90-day minimum, full copies</td></tr>
+<tr><td>Bedrock levers</td><td>Batch -50%; Flex -50%; Priority +75%; global profile about 10% cheaper</td></tr>
+<tr><td>Prompt caching</td><td>Write 1.25&times; (5 min) or 2&times; (1 h); read 0.1&times;</td></tr>
+<tr><td>Cost allocation tags</td><td>Activated by management account; up to 24 h to appear; backfill 12 months</td></tr>
+</table></div>
+<div class="callout mis"><b class="h">Traps</b><ul>
+<li>A Savings Plan never reserves capacity. A Capacity Reservation bills at On-Demand rates.</li>
+<li>Rightsize first, then commit, and commit to the base, not the peak.</li>
+<li>A tag policy checks values and case, not missing keys. Requiring a tag = SCP on aws:RequestTag or an IaC hook.</li>
+<li>Flex fails with ValidationException on models without it. Prompt caching does not work in batch.</li>
+<li>Essentials logs lose metric filters, subscription filters, Live Tail and EMF, and the class is fixed.</li>
+</ul></div>
+</section>
+
+<section class="rv" id="d4">
+<h2>D4 Resilience, migration, continuity (15%) <span class="rmin">2 min</span></h2>
+<h3>Decision rules</h3>
+<div class="tw"><table class="t">
+<tr><th>If the stem says</th><th>Pick</th><th>Because / the trap</th></tr>
+<tr><td>No CMDB, unknown dependencies, wave plan</td><td>AWS Transform discovery and wave planning</td><td>Migration Hub and ADS closed to new customers</td></tr>
+<tr><td>Lift and shift hundreds of servers, minimal downtime</td><td>AWS Transform MGN: test launches, then cutover</td><td>MGN migrates; Elastic Disaster Recovery recovers</td></tr>
+<tr><td>Oracle to Aurora PostgreSQL, minimal downtime</td><td>DMS Schema Conversion, then full load + CDC with validation</td><td>DMS creates tables and primary keys only</td></tr>
+<tr><td>Refactor incrementally, no big bang</td><td>Strangler fig behind ALB or API Gateway</td><td>Refactor Spaces closed; services own their data</td></tr>
+<tr><td>Mainframe: keep COBOL team / maintainable Java</td><td>Replatform on a compatible runtime / AWS Transform refactor</td><td>DMS from Db2 for z/OS: full load only</td></tr>
+<tr><td>RPO hours; minutes; seconds; near zero</td><td>Backup and restore; pilot light; warm standby; active/active</td><td>Cheapest strategy that meets both RPO and RTO</td></tr>
+<tr><td>On-premises servers, RPO seconds, RTO minutes</td><td>Elastic Disaster Recovery</td><td>AWS Backup alone cannot give seconds</td></tr>
+<tr><td>One AZ impaired; ordered Region failover with approval</td><td>ARC zonal shift; ARC Region switch</td><td>Failover must use data plane only, never edit records</td></tr>
+<tr><td>Recover even if the account is compromised</td><td>Logically air-gapped vault, compliance lock, multi-party approval</td><td>Same-account snapshots and governance mode fail</td></tr>
+<tr><td>Prove the workload survives an AZ loss</td><td>FIS AZ Power Interruption + stop condition on a CloudWatch alarm</td><td>Scripts that kill instances have no guardrails</td></tr>
+</table></div>
+<h3>Numbers and limits</h3>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>DR strategies</td><td>Backup/restore RTO up to 24 h; pilot light tens of min; warm standby minutes</td></tr>
+<tr><td>Elastic Disaster Recovery</td><td>RPO seconds; RTO typically 5-20 min</td></tr>
+<tr><td>MGN ports</td><td>TCP 1500 data to staging subnet; TCP 443 control</td></tr>
+<tr><td>Retire signals</td><td>&lt;5% CPU and memory (zombie); 5-20% over 90 days; no inbound for 90 days</td></tr>
+<tr><td>Vault Lock compliance</td><td>Grace time &ge;72 h, then nobody can remove it</td></tr>
+<tr><td>S3 RTC</td><td>99.99% of new objects in 15 min, still asynchronous</td></tr>
+<tr><td>Static stability, 3 AZs</td><td>Overprovision 50%</td></tr>
+<tr><td>FIS AZ scenario</td><td>30 min outage + 30 min recovery; no stop conditions included</td></tr>
+</table></div>
+<div class="callout mis"><b class="h">Traps</b><ul>
+<li>Replication copies corruption and deletes. Always keep point-in-time backups.</li>
+<li>Vault Lock does not stop deletion of a key the attacker controls. Keep the key separate.</li>
+<li>An EKS cluster is Regional. The DR Region needs its own cluster, replicated ECR images, secrets and data. Pull through cache can depend on the failed Region.</li>
+<li>A FIS stop condition ends the experiment for good; start a new one from the template.</li>
+<li>For large migrations AWS advises rehost or replatform first, then modernize.</li>
+</ul></div>
+</section>
+
+<section class="rv" id="d5">
+<h2>D5 Operational excellence and automation (20%) <span class="rmin">3 min</span></h2>
+<h3>Decision rules</h3>
+<div class="tw"><table class="t">
+<tr><th>If the stem says</th><th>Pick</th><th>Because / the trap</th></tr>
+<tr><td>Every account in the OU, incl. accounts created later</td><td>Service-managed StackSet, automatic deployment</td><td>Never deploys to the management account</td></tr>
+<tr><td>Block bad resources before provisioning</td><td>CloudFormation Hook in FAIL mode</td><td>Console-made resources: Config rule</td></tr>
+<tr><td>Rotate credentials automatically</td><td>Secrets Manager dynamic reference</td><td>Parameter Store has no rotation; NoEcho only masks output</td></tr>
+<tr><td>Tools account deploys to workload accounts</td><td>CMK on artifact bucket + deploy role per target</td><td>aws/s3 key cannot trust other accounts</td></tr>
+<tr><td>Shift 10%, roll back on error rate</td><td>Canary + alarm-based rollback</td><td>Circuit breaker only catches tasks failing to start</td></tr>
+<tr><td>Vendor-neutral tracing for new services</td><td>OpenTelemetry (ADOT) to X-Ray</td><td>X-Ray SDKs in maintenance mode</td></tr>
+<tr><td>See all accounts, no copy / one central copy / SIEM archive</td><td>OAM; Logs centralization rules; subscription filter to Firehose + S3</td><td>Centralization does not back-fill</td></tr>
+<tr><td>Too many alerts; error budget</td><td>Composite alarms; Application Signals SLOs with burn rate</td><td>Synthetics = no users needed; RUM = real users</td></tr>
+<tr><td>Alarm must run a runbook, with approval</td><td>EventBridge alarm state change &rarr; SSM Automation with aws:approve</td><td>Alarm actions cannot start runbooks</td></tr>
+<tr><td>Retry storm; unhealthy instances behind ALB not replaced</td><td>Backoff + jitter + retry budget or circuit breaker; ELB health check type</td><td>More retries add load; EC2 checks miss a hung app</td></tr>
+</table></div>
+<h3>Numbers and limits</h3>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>Parameter Store</td><td>Standard 4 KB, 10,000; advanced 8 KB, 100,000, cross-account sharing</td></tr>
+<tr><td>Secrets Manager</td><td>0.40 USD per secret per month; rotation as often as every 4 h</td></tr>
+<tr><td>StackSet defaults</td><td>MaxConcurrentCount 1, FailureToleranceCount 0; up to 5 delegated admins</td></tr>
+<tr><td>CodeDeploy Lambda canary</td><td>10% for 5, 10, 15 or 30 min</td></tr>
+<tr><td>ECS circuit breaker</td><td>50% of desired count, clamped 3-200</td></tr>
+<tr><td>Metric retention</td><td>60 s data 15 days; 1 h data 15 months</td></tr>
+<tr><td>X-Ray default sampling</td><td>First request each second + 5%</td></tr>
+<tr><td>Cross-account observability</td><td>1 sink per Region; 100,000 sources; 5 monitoring accounts per source</td></tr>
+<tr><td>Burn rate</td><td>2% of budget in 1 h of a 720 h window = 14.4</td></tr>
+<tr><td>Lambda async / ASG grace</td><td>2 retries; grace 300 s console, 0 s CLI</td></tr>
+</table></div>
+<div class="callout mis"><b class="h">Traps</b><ul>
+<li>Drift detection only reports. A drift-aware change set reverts.</li>
+<li>DeletionPolicy does not protect a resource replaced by an update; that is UpdateReplacePolicy.</li>
+<li>ssm-secure does not work across accounts.</li>
+<li>A metric filter sees only new events and cannot be added to an Essentials log group.</li>
+<li>Latency alarms say nothing about answer quality. Gate releases with Bedrock or AgentCore Evaluations; Model Monitor is Legacy.</li>
+</ul></div>
+</section>
+
+<section class="rv" id="changed">
+<h2>Changed recently: know both values <span class="rmin">2 min</span></h2>
+<div class="callout tip"><b class="h">Rule</b>Questions were written months before launch, so a value that changed near launch should not decide a question. If one seems to, read it with the exam-era value.</div>
+<div class="tw"><table class="t">
+<tr><th>Item</th><th>Exam-era value</th><th>Current value</th><th>Date</th></tr>
+<tr><td>Lambda max timeout <span class="chip chg">Changed Nov 2026</span></td><td>15 min</td><td>30 min</td><td>19 Nov 2026</td></tr>
+<tr><td>S3 GET/HEAD per prefix <span class="chip chg">Changed Nov 2026</span></td><td>5,500/s</td><td>11,000/s</td><td>20 Nov 2026</td></tr>
+<tr><td>SCPs per root, OU or account</td><td>5</td><td>10</td><td>15 May 2026</td></tr>
+<tr><td>SCP size</td><td>5,120 chars</td><td>10,240 chars</td><td>15 May 2026</td></tr>
+<tr><td>RCPs per organization</td><td>1,000</td><td>2,000</td><td>22 Jul 2026</td></tr>
+<tr><td>Aurora Global Database secondaries</td><td>5 Regions</td><td>10 Regions</td><td>May 2025</td></tr>
+<tr><td>SQS, async Lambda, EventBridge payload</td><td>256 KB</td><td>1 MB</td><td>Aug 2025, Oct 2025, Jan 2026</td></tr>
+<tr><td>EBS gp3</td><td>16 TiB, 16,000 IOPS, 1,000 MiB/s</td><td>64 TiB, 80,000 IOPS, 2,000 MiB/s</td><td>Sep 2025</td></tr>
+<tr><td>S3 max object</td><td>5 TB</td><td>50 TB</td><td>Dec 2025</td></tr>
+<tr><td>ACM public cert validity</td><td>395 days</td><td>198 days</td><td>18 Feb 2026</td></tr>
+<tr><td>Durable functions operations per execution</td><td>3,000</td><td>30,000</td><td>Oct 2026</td></tr>
+<tr><td>Inspector ECR rescan default</td><td>14 days</td><td>7 days</td><td>15 Oct 2026</td></tr>
+<tr><td>DX prefixes per VIF</td><td>100</td><td>Up to 1,000</td><td>Aug 2026</td></tr>
+<tr><td>Route 53 Profiles per VPC</td><td>1</td><td>Several, priority 100-9900</td><td>Nov 2026</td></tr>
+<tr><td>Application Migration Service</td><td>Application Migration Service</td><td>AWS Transform MGN</td><td>8 Jun 2026</td></tr>
+<tr><td>Security Hub</td><td>Security Hub</td><td>Security Hub CSPM + new Security Hub</td><td>2 Dec 2025</td></tr>
+<tr><td>Route 53 Resolver</td><td>Route 53 Resolver</td><td>Route 53 VPC Resolver</td><td>Nov 2025</td></tr>
+<tr><td>CloudWatch Logs class</td><td>Infrequent Access</td><td>Essentials</td><td>Dec 2026</td></tr>
+<tr><td>CodeCommit</td><td>Closed to new customers</td><td>Back in full GA</td><td>24 Nov 2025</td></tr>
+<tr><td>KMS post-quantum keys</td><td>ML-DSA only</td><td>ML-DSA + ML-KEM</td><td>Oct 2026</td></tr>
+<tr><td>SageMaker AI real-time payload</td><td>6 MB (older docs)</td><td>25 MB</td><td>-</td></tr>
+</table></div>
+</section>
+
+<section class="rv" id="legacy">
+<h2>Legacy: never the answer for a new design <span class="rmin">1 min</span></h2>
+<div class="tw"><table class="t">
+<tr><th>Service <span class="chip leg">Legacy</span></th><th>Status and date</th><th>Use instead</th></tr>
+<tr><td>Migration Hub, Application Discovery Service</td><td>Closed 7 Nov 2025</td><td>AWS Transform</td></tr>
+<tr><td>Refactor Spaces</td><td>Closed 7 Nov 2025</td><td>ALB or API Gateway routing</td></tr>
+<tr><td>Snowball Edge</td><td>Closed 7 Nov 2025</td><td>Data Transfer Terminal, DataSync</td></tr>
+<tr><td>Incident Manager, Change Manager</td><td>Closed 7 Nov 2025</td><td>OpsCenter + partner tool; aws:approve</td></tr>
+<tr><td>Mainframe Modernization runtimes</td><td>Managed 7 Nov 2025; self-managed 30 Jul 2026</td><td>AWS Transform, vendor runtimes</td></tr>
+<tr><td>App Runner</td><td>Closed 30 Apr 2026</td><td>ECS Express Mode</td></tr>
+<tr><td>ARC readiness checks</td><td>Closed 30 Apr 2026</td><td>Region switch plan evaluation, Resilience Hub</td></tr>
+<tr><td>Audit Manager</td><td>Closed 30 Apr 2026</td><td>Conformance packs, Security Hub CSPM, Artifact</td></tr>
+<tr><td>CloudTrail Lake</td><td>Closed 31 May 2026</td><td>Organization trail; Security Lake</td></tr>
+<tr><td>Bedrock Agents Classic</td><td>Closed 30 Jul 2026</td><td>AgentCore</td></tr>
+<tr><td>Kendra</td><td>Closed 30 Jul 2026</td><td>Bedrock Knowledge Bases</td></tr>
+<tr><td>SageMaker Model Monitor, Clarify</td><td>Closed 30 Jul 2026</td><td>MLflow + Evidently, CloudWatch alarms</td></tr>
+<tr><td>App Mesh</td><td>End of support 30 Sep 2026</td><td>Service Connect (ECS), VPC Lattice</td></tr>
+<tr><td>QLDB</td><td>Ended 31 Jul 2025</td><td>Aurora PostgreSQL</td></tr>
+<tr><td>Timestream for LiveAnalytics</td><td>Closed 20 Jun 2025</td><td>Timestream for InfluxDB</td></tr>
+<tr><td>CloudEndure Disaster Recovery</td><td>Discontinued 29 Sep 2025</td><td>Elastic Disaster Recovery</td></tr>
+<tr><td>X-Ray SDKs and daemon</td><td>Maintenance 25 Feb 2026</td><td>ADOT (OpenTelemetry)</td></tr>
+</table></div>
+</section>
+
+<section class="rv" id="last">
+<h2>Last look: 12 one-line rules <span class="rmin">1 min</span></h2>
+<ol>
+<li>The <b>management account</b> is outside every SCP and RCP; run security tools from a delegated administrator.</li>
+<li>Your principals = <b>SCP</b>; anyone on your resources = <b>RCP</b>; a setting that must never drift = <b>declarative policy</b>.</li>
+<li>"Prevent" rules out Config, Access Analyzer and GuardDuty; they detect.</li>
+<li>Cross-account access needs <b>both sides</b>: the caller's IAM policy and the resource or key policy.</li>
+<li>Express workflows stop at <b>5 minutes</b> and cannot wait; human approval = Standard .waitForTaskToken.</li>
+<li>Pick the <b>cheapest DR strategy that meets both RPO and RTO</b>, and fail over with data plane actions only.</li>
+<li>Replication copies corruption; keep point-in-time backups in every design.</li>
+<li>"Nobody, including root" = <b>compliance mode</b> (Object Lock, Vault Lock, snapshot lock).</li>
+<li>Residency = <b>geographic</b> inference profile; global ("unspecified") breaks it.</li>
+<li>Agent controls live outside the model: Policy, Identity, IAM and approval, never the system prompt.</li>
+<li>Tenant ID comes from the <b>validated JWT</b> and is enforced by IAM, the database or KMS.</li>
+<li>S3 or DynamoDB from private subnets = <b>gateway endpoint</b>, free; NAT costs $0.045 per GB.</li>
+</ol>
+</section>
+
+</main>
+<p class="small" style="text-align:center">Feedback? Route request to @aviaws</p>
+<script>
+'use strict';
+/* Shared prefs (theme, look, text size) and the settings dialog for standalone pages */
+var ROOT = 'sapc03-guide-v2', PREFKEY = 'sapc03-guide-v1:prefs';
+function lsGet(k){ try { return JSON.parse(localStorage.getItem(k)) || {}; } catch(e){ return {}; } }
+function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+var prefs = lsGet(PREFKEY);
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function $(s, r){ return (r || document).querySelector(s); }
+function $$(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function applyPrefs(){
+  var de = document.documentElement;
+  de.setAttribute('data-theme', prefs.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  de.setAttribute('data-skin', prefs.skin === 'classic' ? 'classic' : 'aws');
+  de.style.setProperty('--fs', (prefs.fs || 16) + 'px');
+  if ($('#thm')) $('#thm').textContent = de.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark';
+  if ($('#skn')) $('#skn').textContent = prefs.skin === 'classic' ? 'Classic (switch to AWS 2026)' : 'AWS 2026 (switch to classic)';
+  if ($('#fsv')) $('#fsv').textContent = (prefs.fs || 16) + 'px';
+}
+function savePrefs(){ var all = lsGet(PREFKEY); ['theme', 'skin', 'fs'].forEach(function(k){ all[k] = prefs[k]; }); lsSet(PREFKEY, all); }
+applyPrefs();
+(function(){
+  var bk = $('#setbk'); if (!bk) return;
+  $('#thm').onclick = function(){ prefs.theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; savePrefs(); applyPrefs(); };
+  $('#skn').onclick = function(){ prefs.skin = prefs.skin === 'classic' ? 'aws' : 'classic'; savePrefs(); applyPrefs(); };
+  $('#fsm').onclick = function(){ prefs.fs = Math.max(13, (prefs.fs || 16) - 1); savePrefs(); applyPrefs(); };
+  $('#fsp').onclick = function(){ prefs.fs = Math.min(22, (prefs.fs || 16) + 1); savePrefs(); applyPrefs(); };
+  $('#setbtn').onclick = function(){ bk.hidden = false; $('#setx').focus(); };
+  $('#setx').onclick = function(){ bk.hidden = true; };
+  bk.addEventListener('click', function(e){ if (e.target === bk) bk.hidden = true; });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') bk.hidden = true; });
+})();
+
+$('#prt').onclick = function(){ window.print(); };
+(function(){
+  var toc = $('#toc'), tot = 0;
+  $$('section.rv').forEach(function(s){
+    var h = $('h2', s), m = $('.rmin', h), t = h.cloneNode(true); var mm = $('.rmin', t); if (mm) mm.remove();
+    var min = m ? parseInt(m.textContent, 10) || 0 : 0; tot += min;
+    toc.insertAdjacentHTML('beforeend', '<a href="#' + s.id + '">' + esc(t.textContent.trim()) + (min ? ' &middot; ' + min + ' min' : '') + '</a>');
+  });
+  if (tot) toc.insertAdjacentHTML('beforeend', '<span class="small" style="align-self:center">about ' + tot + ' min in total</span>');
+})();
+/* ---------- acronym tooltips ----------
+   Every occurrence of a known acronym (also its plural with s) in the page text gets a dotted
+   underline and a tooltip: full form - one-line definition. Add new acronyms here (all days share it). */
+var ABBR = {
+  'ABAC':'Attribute-based access control - access decided by matching tags on the principal and on the resource, so one policy scales across many projects.',
+  'ACL':'Access control list - a list of grants; in S3 a legacy cross-account grant, in a VPC see network ACL.',
+  'NACL':'Network access control list - stateless allow and deny rules applied at the subnet boundary, evaluated in rule-number order.',
+  'ACM':'AWS Certificate Manager - issues, imports, stores and renews TLS certificates for AWS services.',
+  'AD':'Active Directory - Microsoft directory service for users, groups and computers.',
+  'AFT':'Account Factory for Terraform - Control Tower account vending driven by a Terraform pipeline.',
+  'AI':'Artificial intelligence.',
+  'ALB':'Application Load Balancer - layer 7 HTTP/HTTPS load balancer with host, path and header routing.',
+  'AMI':'Amazon Machine Image - the template an EC2 instance is launched from.',
+  'API':'Application programming interface - the calls a service accepts.',
+  'ARN':'Amazon Resource Name - the globally unique identifier of an AWS resource, used in policies.',
+  'AZ':'Availability Zone - one or more isolated data centres inside a Region, with separate power and networking.',
+  'BGP':'Border Gateway Protocol - the routing protocol that exchanges routes over Direct Connect and VPN.',
+  'BYOIP':'Bring your own IP - use public address ranges you own inside AWS.',
+  'CA':'Certificate authority - the entity that signs and issues certificates.',
+  'CDC':'Change data capture - continuous replication of database changes after the initial load.',
+  'CDK':'AWS Cloud Development Kit - define infrastructure in a programming language; it synthesizes CloudFormation templates.',
+  'CDN':'Content delivery network - edge caches close to users (CloudFront on AWS).',
+  'CI/CD':'Continuous integration and continuous delivery - automated build, test and deploy pipelines.',
+  'CIDR':'Classless Inter-Domain Routing - IP range notation such as 10.0.0.0/16 (the /16 is the prefix length).',
+  'CLI':'Command line interface - the aws command.',
+  'CMK':'Customer managed key - a KMS key that you create, own and control (policy, rotation, deletion).',
+  'CRL':'Certificate revocation list - a signed list of certificates that are no longer trusted.',
+  'CSPM':'Cloud security posture management - automated checks of resources against security best practices (Security Hub CSPM).',
+  'DDoS':'Distributed denial of service - an attack that floods a target from many sources.',
+  'DLQ':'Dead-letter queue - where messages or events go after failing processing too many times.',
+  'DMS':'AWS Database Migration Service - migrates and continuously replicates databases.',
+  'DNS':'Domain Name System - translates names into IP addresses.',
+  'DR':'Disaster recovery - restoring a workload after a major failure, measured by RTO and RPO.',
+  'DX':'AWS Direct Connect - a private, dedicated network connection from your site to AWS.',
+  'EBS':'Amazon Elastic Block Store - block storage volumes attached to EC2 instances in one AZ.',
+  'EC2':'Amazon Elastic Compute Cloud - virtual servers (instances).',
+  'ECMP':'Equal-cost multi-path routing - spreads traffic across several paths of the same cost (for example several VPN tunnels on a Transit Gateway).',
+  'ECR':'Amazon Elastic Container Registry - stores and scans container images.',
+  'ECS':'Amazon Elastic Container Service - AWS-native container orchestration.',
+  'EFS':'Amazon Elastic File System - managed NFS file system for Linux, across AZs.',
+  'EIP':'Elastic IP address - a static public IPv4 address you allocate to your account.',
+  'EKS':'Amazon Elastic Kubernetes Service - managed Kubernetes.',
+  'ENI':'Elastic network interface - a virtual network card in a subnet with its own IPs and security groups.',
+  'GENEVE':'Generic Network Virtualization Encapsulation - the tunnel protocol Gateway Load Balancer uses to reach appliances (UDP 6081).',
+  'GWLB':'Gateway Load Balancer - sends traffic transparently through fleets of third-party virtual appliances.',
+  'HA':'High availability - the workload keeps serving when a component or an AZ fails.',
+  'HSM':'Hardware security module - tamper-resistant hardware that generates and stores keys (CloudHSM is single-tenant).',
+  'IaC':'Infrastructure as code - infrastructure defined in templates or code and deployed by tools such as CloudFormation.',
+  'IAM':'AWS Identity and Access Management - users, roles and policies that control access to AWS.',
+  'IdP':'Identity provider - the system that authenticates users and asserts who they are (for example Okta or Microsoft Entra ID).',
+  'IGW':'Internet gateway - the VPC component that connects public subnets to the internet.',
+  'IMDSv2':'Instance Metadata Service version 2 - session-token protected access to EC2 instance metadata and credentials.',
+  'IPAM':'Amazon VPC IP Address Manager - plans, allocates and monitors IP address space across accounts and Regions.',
+  'IRSA':'IAM roles for service accounts - the older EKS way to give pods IAM roles, through a per-cluster OIDC provider.',
+  'JWT':'JSON Web Token - a signed token carrying claims, used by OIDC and OAuth 2.0.',
+  'KMS':'AWS Key Management Service - creates and controls encryption keys; keys never leave its HSMs unencrypted.',
+  'LLM':'Large language model - a foundation model trained on text that generates text.',
+  'MFA':'Multi-factor authentication - a second proof of identity on top of a password.',
+  'MGN':'AWS Transform MGN (formerly AWS Application Migration Service) - block-level server replication for rehosting.',
+  'NAT':'Network address translation - lets private addresses reach other networks behind a shared address.',
+  'NLB':'Network Load Balancer - layer 4 TCP/UDP/TLS load balancer with static IPs and very high throughput.',
+  'OAuth':'Open authorization standard (OAuth 2.0) - delegated authorization with access tokens.',
+  'OCSF':'Open Cybersecurity Schema Framework - the common schema Amazon Security Lake converts security data into.',
+  'OIDC':'OpenID Connect - an identity layer on OAuth 2.0 used for federated sign-in with JSON tokens.',
+  'OU':'Organizational unit - a container of accounts inside AWS Organizations; policies attached to it apply to all accounts below.',
+  'PCI':'Payment Card Industry - the PCI DSS security standard for card data.',
+  'PII':'Personally identifiable information - data that identifies a person.',
+  'PKCE':'Proof Key for Code Exchange - protects the OAuth authorization code flow for apps that cannot keep a secret.',
+  'PKI':'Public key infrastructure - the certificate authorities, certificates and policies that establish trust.',
+  'PQC':'Post-quantum cryptography - algorithms (such as ML-KEM and ML-DSA) designed to resist attacks by quantum computers.',
+  'RAG':'Retrieval-augmented generation - the model answers using documents retrieved for the question.',
+  'RAM':'AWS Resource Access Manager - shares resources such as subnets or Transit Gateways with other accounts or the organization.',
+  'RBAC':'Role-based access control - permissions attached to job roles.',
+  'RCP':'Resource control policy - an AWS Organizations policy that sets the maximum permissions on resources in member accounts, whoever calls them.',
+  'RDS':'Amazon Relational Database Service - managed relational databases.',
+  'RPO':'Recovery point objective - the maximum data loss you accept, measured in time.',
+  'RTO':'Recovery time objective - the maximum time to restore service after a failure.',
+  'S3':'Amazon Simple Storage Service - object storage.',
+  'SaaS':'Software as a service.',
+  'SAML':'Security Assertion Markup Language 2.0 - an XML-based standard for federated sign-in.',
+  'SCIM':'System for Cross-domain Identity Management - a standard to provision users and groups automatically from an IdP.',
+  'SCP':'Service control policy - an AWS Organizations policy that sets the maximum permissions for IAM users and roles in member accounts; it never grants.',
+  'SDK':'Software development kit.',
+  'SG':'Security group - a stateful, allow-only virtual firewall on a network interface.',
+  'SLA':'Service level agreement - the availability AWS commits to for a service.',
+  'SLO':'Service level objective - the reliability target you set for your own service.',
+  'SNS':'Amazon Simple Notification Service - pub/sub fan-out of messages.',
+  'SQS':'Amazon Simple Queue Service - managed message queues.',
+  'SSO':'Single sign-on - one sign-in for many applications and accounts.',
+  'STS':'AWS Security Token Service - issues temporary credentials (AssumeRole and federation).',
+  'TGW':'AWS Transit Gateway - a regional hub router that connects VPCs, VPNs and Direct Connect.',
+  'TLS':'Transport Layer Security - encryption in transit (HTTPS).',
+  'TTL':'Time to live - how long a record, cache entry or item stays valid.',
+  'VGW':'Virtual private gateway - the VPN and Direct Connect endpoint attached to a single VPC.',
+  'VIF':'Virtual interface - a logical connection over Direct Connect: private, public or transit.',
+  'VPC':'Amazon Virtual Private Cloud - your isolated network in an AWS Region.',
+  'VPCE':'VPC endpoint - private access from a VPC to an AWS or partner service without the internet.',
+  'VPN':'Virtual private network - encrypted IPsec tunnels over the internet.',
+  'WAF':'AWS WAF - web application firewall for HTTP requests to CloudFront, ALB, API Gateway and others.',
+  'XKS':'External key store - KMS keys backed by key material in an HSM you run outside AWS.',
+  'ACME':'Automatic Certificate Management Environment - a protocol for requesting and renewing certificates automatically.',
+  'AES':'Advanced Encryption Standard - the symmetric cipher used by KMS symmetric keys (AES-256-GCM).',
+  'ARC':'Amazon Application Recovery Controller - routing control, readiness, zonal shift and Region switch for failover.',
+  'AS2':'Applicability Statement 2 - signed, encrypted business-to-business file exchange over HTTP (Transfer Family supports it).',
+  'ASFF':'AWS Security Finding Format - the JSON schema for findings in Security Hub CSPM.',
+  'ASN':'Autonomous System Number - the number that identifies a network in BGP.',
+  'BAA':'Business Associate Addendum - the HIPAA contract you accept with AWS (in AWS Artifact) before storing health data.',
+  'BFD':'Bidirectional Forwarding Detection - detects a failed link in well under a second so BGP can fail over quickly.',
+  'CIS':'Center for Internet Security - publishes security hardening benchmarks (a Security Hub CSPM standard).',
+  'CISA':'Cybersecurity and Infrastructure Security Agency - US agency that keeps the catalog of known exploited vulnerabilities.',
+  'CNAME':'Canonical name record - a DNS alias to another name; not allowed at the zone apex (use a Route 53 alias record).',
+  'CNG':'Cryptography API: Next Generation - the Windows cryptography interface (CloudHSM provides a provider for it).',
+  'CNSA':'Commercial National Security Algorithm Suite - the NSA set of approved algorithms (CNSA 2.0 adds post-quantum ones).',
+  'CRR':'Cross-Region Replication - S3 copies new objects asynchronously to a bucket in another Region.',
+  'CRT':'AWS Common Runtime - the high-performance transfer library used by newer AWS SDKs and the CLI for S3.',
+  'CSP':'Content Security Policy - a browser security header that limits where scripts and content may load from.',
+  'CVE':'Common Vulnerabilities and Exposures - the public identifier for a known software vulnerability (for example CVE-2024-1234).',
+  'CVSS':'Common Vulnerability Scoring System - a 0-10 severity score for vulnerabilities.',
+  'DFS':'Distributed File System - Windows namespaces that join many SMB shares into one tree (FSx for Windows supports it).',
+  'DGA':'Domain generation algorithm - malware that invents many domain names to reach its command server.',
+  'DoH':'DNS over HTTPS - DNS queries sent encrypted inside HTTPS.',
+  'DSSE':'Dual-layer server-side encryption - S3 applies two independent layers of encryption with KMS keys.',
+  'DTO':'Data transfer out - traffic leaving AWS or a Region, billed per GB.',
+  'ECC':'Elliptic curve cryptography - public-key cryptography with smaller keys than RSA.',
+  'ECDH':'Elliptic-curve Diffie-Hellman - the classical key agreement used in TLS today.',
+  'EDNS0':'Extension mechanisms for DNS - lets a resolver pass extra data such as the client subnet.',
+  'EPSS':'Exploit Prediction Scoring System - the probability that a vulnerability will be exploited soon.',
+  'FIPS':'Federal Information Processing Standards - US government standards; FIPS 140-3 validates cryptographic modules.',
+  'FSBP':'AWS Foundational Security Best Practices - the baseline standard in Security Hub CSPM.',
+  'FTPS':'FTP over TLS - file transfer protocol with TLS encryption.',
+  'GA':'General availability - a feature is released for production use (not preview).',
+  'GCM':'Galois/Counter Mode - an AES mode that encrypts and authenticates data.',
+  'GDPR':'General Data Protection Regulation - the EU law on personal data protection.',
+  'GUID':'Globally unique identifier.',
+  'HDD':'Hard disk drive - magnetic storage (EBS st1 and sc1 are HDD-backed).',
+  'HDFS':'Hadoop Distributed File System.',
+  'HIPAA':'Health Insurance Portability and Accountability Act - the US law protecting health information.',
+  'HMAC':'Hash-based message authentication code - a keyed hash that proves a message was not changed (KMS has HMAC keys).',
+  'HPC':'High-performance computing - large parallel compute jobs (FSx for Lustre is the usual file system).',
+  'HSTS':'HTTP Strict Transport Security - a header telling browsers to use HTTPS only.',
+  'IOPS':'Input/output operations per second - a storage performance measure.',
+  'ISO':'International Organization for Standardization - publishes standards such as ISO 27001.',
+  'JCE':'Java Cryptography Extension - the Java cryptography interface (CloudHSM provides a provider for it).',
+  'KEM':'Key encapsulation mechanism - wraps a shared secret with a public key (ML-KEM is the post-quantum one).',
+  'LACP':'Link Aggregation Control Protocol - the protocol that bundles links into a LAG.',
+  'LAG':'Link aggregation group - several Direct Connect ports bundled into one logical connection.',
+  'MACsec':'IEEE 802.1AE MAC Security - layer 2 encryption on a single link (available on dedicated Direct Connect ports at certain speeds).',
+  'MED':'Multi-Exit Discriminator - a BGP attribute that suggests which entry point to prefer.',
+  'ML':'Machine learning.',
+  'ML-DSA':'Module-Lattice-Based Digital Signature Algorithm (NIST FIPS 204) - a post-quantum signature algorithm.',
+  'ML-KEM':'Module-Lattice-Based Key-Encapsulation Mechanism (NIST FIPS 203) - post-quantum key establishment.',
+  'MTU':'Maximum transmission unit - the largest packet size a link carries.',
+  'mTLS':'Mutual TLS - both client and server present certificates and verify each other.',
+  'NFS':'Network File System - the Unix and Linux file-sharing protocol (EFS, FSx for ONTAP and OpenZFS).',
+  'NIST':'National Institute of Standards and Technology - US standards body (SP 800-53 controls, post-quantum standards).',
+  'NTFS':'NT File System - the Windows file system and its permission model.',
+  'NTP':'Network Time Protocol.',
+  'NVD':'National Vulnerability Database - NIST database of CVEs with severity data.',
+  'OTel':'OpenTelemetry - the open standard for metrics, logs and traces.',
+  'PHI':'Protected health information - health data covered by HIPAA.',
+  'PHZ':'Private hosted zone - a Route 53 DNS zone visible only in the VPCs associated with it.',
+  'PKCS':'Public-Key Cryptography Standards - PKCS #11 is the standard HSM programming interface.',
+  'POP':'Point of presence - a CloudFront edge location.',
+  'POSIX':'Portable Operating System Interface - standard Unix file and permission semantics.',
+  'PPS':'Packets per second.',
+  'QPS':'Queries per second.',
+  'RSA':'Rivest-Shamir-Adleman - a widely used public-key algorithm (not quantum-safe).',
+  'RTC':'S3 Replication Time Control - replicates most objects within seconds and 99.99% within 15 minutes, with metrics.',
+  'SAST':'Static application security testing - scanning source code for flaws.',
+  'SBOM':'Software bill of materials - the list of components and versions inside software.',
+  'SCA':'Software composition analysis - scanning third-party dependencies for known vulnerabilities.',
+  'SFTP':'SSH File Transfer Protocol.',
+  'SIEM':'Security information and event management - a central tool that collects and correlates security logs and alerts.',
+  'SLH-DSA':'Stateless Hash-Based Digital Signature Algorithm (NIST FIPS 205) - a hash-based post-quantum signature.',
+  'SMB':'Server Message Block - the Windows file-sharing protocol (FSx for Windows File Server).',
+  'SOC':'System and Organization Controls - independent audit reports (SOC 1, 2, 3) available in AWS Artifact.',
+  'SRA':'AWS Security Reference Architecture - AWS guidance for security accounts and services in a multi-account setup.',
+  'SRR':'Same-Region Replication - S3 copies new objects asynchronously to another bucket in the same Region.',
+  'SSD':'Solid state drive - flash storage (EBS gp3 and io2 are SSD-backed).',
+  'SSE':'Server-side encryption - the service encrypts data at rest (for example SSE-S3, SSE-KMS).',
+  'SSM':'AWS Systems Manager (its old name was Simple Systems Manager, hence SSM).',
+  'STRIDE':'Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege - threat modeling categories.',
+  'iSCSI':'Internet Small Computer Systems Interface - block storage over an IP network (FSx for ONTAP, Volume Gateway).',
+  'ACID':'Atomicity, consistency, isolation, durability - the guarantees of a database transaction.',
+  'ACU':'Aurora capacity unit - Aurora Serverless v2 capacity, about 2 GiB of memory with matching CPU.',
+  'ALPN':'Application-Layer Protocol Negotiation - TLS extension that picks HTTP/1.1, HTTP/2 or gRPC.',
+  'AMQP':'Advanced Message Queuing Protocol - open messaging protocol (RabbitMQ, Amazon MQ).',
+  'ASG':'Auto Scaling group - a fleet of EC2 instances that EC2 Auto Scaling keeps at the desired size.',
+  'ASL':'Amazon States Language - the JSON language that defines Step Functions workflows.',
+  'BI':'Business intelligence - dashboards and reports on analytical data.',
+  'CNCF':'Cloud Native Computing Foundation - hosts Kubernetes and related open-source projects.',
+  'CPU':'Central processing unit.',
+  'CQL':'Cassandra Query Language - the query language of Apache Cassandra and Amazon Keyspaces.',
+  'CRDT':'Conflict-free replicated data type - a data structure whose concurrent updates always merge cleanly.',
+  'DAX':'DynamoDB Accelerator - an in-memory, write-through cache in front of DynamoDB (microsecond reads).',
+  'DDL':'Data definition language - SQL that creates or changes tables (CREATE, ALTER).',
+  'DPU':'Data Processing Unit - the compute unit AWS Glue jobs are billed by.',
+  'DSQL':'Amazon Aurora DSQL - serverless distributed SQL database with active-active multi-Region writes.',
+  'EFO':'Enhanced fan-out - a Kinesis consumer with its own dedicated read throughput per shard.',
+  'EMR':'Amazon EMR (formerly Elastic MapReduce) - managed Spark, Hive, Presto and other big-data frameworks.',
+  'ESM':'Event source mapping - the Lambda poller that reads batches from SQS, Kinesis, DynamoDB Streams or Kafka and invokes a function.',
+  'ETL':'Extract, transform, load - moving data from sources into a target in a new shape.',
+  'FIFO':'First in, first out - SQS or SNS type that keeps order within a message group and removes duplicates.',
+  'GPU':'Graphics processing unit - accelerator used for ML training and inference.',
+  'GSI':'Global secondary index - a DynamoDB index with a different partition key, eventually consistent.',
+  'HPA':'Horizontal Pod Autoscaler - Kubernetes controller that changes the number of pod replicas from metrics.',
+  'JDBC':'Java Database Connectivity - standard API for connecting applications to databases.',
+  'JMS':'Java Message Service - the Java messaging API supported by ActiveMQ.',
+  'JWKS':'JSON Web Key Set - the published public keys used to verify JWT signatures.',
+  'KEDA':'Kubernetes Event-driven Autoscaling - scales pods from event sources such as queue depth, including to zero.',
+  'LRU':'Least recently used - a cache eviction policy.',
+  'LSI':'Local secondary index - a DynamoDB index with the same partition key and a different sort key; created with the table.',
+  'M2M':'Machine-to-machine - calls between services with no human user (OAuth client credentials).',
+  'MQTT':'Message Queuing Telemetry Transport - lightweight publish/subscribe protocol for devices.',
+  'MREC':'Multi-Region eventual consistency - DynamoDB global tables mode with asynchronous replication, last writer wins.',
+  'MRSC':'Multi-Region strong consistency - DynamoDB global tables mode with synchronous replication across three Regions (RPO of zero).',
+  'MSK':'Amazon Managed Streaming for Apache Kafka - managed Kafka clusters (provisioned, Serverless, Express brokers).',
+  'NMS':'.NET Message Service - the .NET counterpart of JMS for ActiveMQ.',
+  'OCI':'Open Container Initiative - the standard format for container images and artifacts.',
+  'OLAP':'Online analytical processing - large scans and aggregations (data warehouses).',
+  'OLTP':'Online transaction processing - many small, fast reads and writes (application databases).',
+  'OPA':'Open Policy Agent - open-source policy engine (Gatekeeper uses it as a Kubernetes admission controller).',
+  'ORC':'Optimized Row Columnar - a columnar file format for analytics.',
+  'PITR':'Point-in-time recovery - continuous backups that restore to any second in the retention window.',
+  'QUIC':'A UDP-based encrypted transport protocol that HTTP/3 runs on.',
+  'RCU':'Read capacity unit - DynamoDB provisioned read throughput unit.',
+  'RPU':'Redshift Processing Unit - the capacity unit of Redshift Serverless.',
+  'SigV4':'Signature Version 4 - how AWS API requests are signed with credentials.',
+  'SigV4A':'Signature Version 4A - multi-Region variant of SigV4 (used by Multi-Region Access Points and global endpoints).',
+  'SOAP':'Simple Object Access Protocol - XML-based web service protocol used by many legacy systems.',
+  'STOMP':'Simple Text Oriented Messaging Protocol - text-based messaging protocol (ActiveMQ, RabbitMQ).',
+  'UDP':'User Datagram Protocol - connectionless transport (DNS, gaming, video, QUIC).',
+  'UUID':'Universally unique identifier.',
+  'VTL':'Velocity Template Language - the mapping template language of API Gateway REST APIs.',
+  'WCU':'Write capacity unit - DynamoDB provisioned write throughput unit.',
+  'XML':'Extensible Markup Language.',
+  'gRPC':'An HTTP/2-based remote procedure call framework (supported by ALB).',
+  'vCPU':'Virtual CPU - one thread of a physical core; the unit of EC2 and Fargate compute.',
+  'A2A':'Agent2Agent protocol - open protocol for one agent to hand tasks to another agent.',
+  'ACK':'AWS Controllers for Kubernetes - manage AWS resources from Kubernetes manifests.',
+  'ADOT':'AWS Distro for OpenTelemetry - AWS-supported OpenTelemetry SDKs and collector.',
+  'ADS':'AWS Application Discovery Service - legacy server discovery service, closed to new customers 7 Nov 2025.',
+  'AG-UI':'Agent-User Interaction protocol - streams agent events to a user interface.',
+  'ANN':'Approximate nearest neighbour - fast vector search that finds close matches without comparing every vector.',
+  'ANR':'Application Not Responding - the Android frozen-app error, tracked by CloudWatch RUM.',
+  'BDA':'Amazon Bedrock Data Automation - managed parsing of documents, tables, charts and images.',
+  'BMS':'Basic Mapping Support - CICS terminal screen definitions.',
+  'BYOL':'Bring your own license - use licenses you already own on AWS.',
+  'CFN':'AWS CloudFormation.',
+  'CI':'Continuous integration - automated build and test on every commit.',
+  'CICS':'Customer Information Control System - IBM mainframe online transaction monitor.',
+  'CMDB':'Configuration management database - inventory of IT assets and their relationships.',
+  'COBOL':'Common Business-Oriented Language - the classic mainframe business programming language.',
+  'CQRS':'Command Query Responsibility Segregation - separate models for writes and reads.',
+  'CUR':'AWS Cost and Usage Report - the detailed line-item billing export (CUR 2.0 through Data Exports).',
+  'DCU':'DMS capacity unit - the capacity unit of AWS DMS Serverless.',
+  'DLM':'Amazon Data Lifecycle Manager - schedules, copies and expires EBS snapshots and EBS-backed AMIs.',
+  'DRS':'AWS Elastic Disaster Recovery - continuous block-level replication of servers for recovery in minutes.',
+  'DSL':'Domain-specific language - a small language for one job, such as Guard rules.',
+  'EBCDIC':'Extended Binary Coded Decimal Interchange Code - the mainframe character encoding.',
+  'ELB':'Elastic Load Balancing - the AWS load balancer family (ALB, NLB, GWLB).',
+  'EMF':'CloudWatch embedded metric format - structured log lines from which CloudWatch extracts metrics.',
+  'FIS':'AWS Fault Injection Service - runs controlled fault experiments (chaos engineering) with stop conditions.',
+  'FM':'Foundation model - a large pre-trained model used through prompts.',
+  'FOCUS':'FinOps Open Cost and Usage Specification - a vendor-neutral billing data schema.',
+  'FinOps':'Cloud financial management - finance and engineering working together on cloud cost.',
+  'HAR':'HTTP Archive - a recording of page requests and their timings.',
+  'HNSW':'Hierarchical navigable small world - a layered graph index for approximate nearest neighbour search.',
+  'IA':'Infrequent Access - a cheaper storage tier with a retrieval fee (S3, EFS).',
+  'ITSM':'IT service management - ticketing, incident and change tools.',
+  'JCL':'Job Control Language - defines mainframe batch job streams.',
+  'JSONL':'JSON Lines - one JSON record per line (Bedrock batch inference input).',
+  'KB':'Knowledge base - a Bedrock resource that ingests documents and serves retrieval for RAG.',
+  'MAP':'AWS Migration Acceleration Program - the AWS migration methodology (assess, mobilize, migrate and modernize) with funding.',
+  'MCP':'Model Context Protocol - open protocol that lets agents discover and call tools.',
+  'MPA':'Multi-party approval - an approval team must jointly authorize a sensitive operation (AWS Backup vault access).',
+  'MRN':'Medical record number - a patient identifier.',
+  'NVMe':'Non-Volatile Memory Express - the fast interface for local SSD instance storage.',
+  'OAM':'CloudWatch Observability Access Manager - sinks and links that share telemetry across accounts.',
+  'ODCR':'On-Demand Capacity Reservation - reserved EC2 capacity in one AZ, billed at On-Demand rates.',
+  'OTLP':'OpenTelemetry Protocol - the wire format for sending metrics, logs and traces.',
+  'PT':'Provisioned Throughput - Bedrock model units bought by the hour for a fixed throughput.',
+  'PromQL':'Prometheus Query Language - the query language for Prometheus time series.',
+  'QA':'Quality assurance - the people or stage that test releases.',
+  'RI':'Reserved Instance - a 1- or 3-year commitment to an instance configuration for a discount.',
+  'RPM':'Requests per minute - a per-model request quota in Bedrock.',
+  'RUM':'CloudWatch real user monitoring - telemetry from real users\' browsers and mobile apps.',
+  'SAM':'AWS Serverless Application Model - a CloudFormation extension for serverless applications.',
+  'SCT':'AWS Schema Conversion Tool - converts database schemas and code between engines.',
+  'SLI':'Service level indicator - the measured signal (for example latency under 300 ms) that an SLO targets.',
+  'SOP':'Standard operating procedure - a documented operational or recovery runbook.',
+  'TCO':'Total cost of ownership - the full cost compared in a migration business case.',
+  'TDS':'Tabular Data Stream - the SQL Server wire protocol (Babelfish speaks it).',
+  'TPD':'Tokens per day - an account-level daily token quota in Bedrock.',
+  'TPM':'Tokens per minute - a per-model token quota in Bedrock, also the sizing unit of the Reserved tier.',
+  'TTFT':'Time to first token - how long until a streaming model response starts.',
+  'VSAM':'Virtual Storage Access Method - record-oriented mainframe file storage.',
+  'WORM':'Write once, read many - data that cannot be changed or deleted until its retention ends.',
+  'kro':'Kube Resource Orchestrator - groups Kubernetes resources into reusable APIs.',
+  '2LO':'Two-legged OAuth - client credentials grant; the agent acts as itself.',
+  '3LO':'Three-legged OAuth - authorization code grant; the user consents and the agent acts on the user\'s behalf.'
+};
+function annotateAbbr(root){
+  if (!root) return;
+  var keys = Object.keys(ABBR).sort(function(a, b){ return b.length - a.length; });
+  var rx = new RegExp('(^|[^A-Za-z0-9_/-])(' + keys.map(function(k){ return k.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }).join('|') + ')(s?)(?![A-Za-z0-9_])', 'g');
+  var SKIP = 'code,pre,svg,script,style,textarea,abbr,mark,select,option,input,.sec-h,#nav,#side,.lv,.chip,.qk,.qtags,.ep,.epart,.seasons,.shead,.hero,.upnext';
+  var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode:function(n){
+    var p = n.parentElement; if (!p || p.closest(SKIP)) return NodeFilter.FILTER_REJECT;
+    rx.lastIndex = 0; return rx.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+  }});
+  var nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+  nodes.forEach(function(n){
+    var t = n.nodeValue, frag = document.createDocumentFragment(), last = 0, m; rx.lastIndex = 0;
+    while ((m = rx.exec(t))) {
+      var start = m.index + m[1].length;
+      frag.appendChild(document.createTextNode(t.slice(last, start)));
+      var a = document.createElement('abbr'); a.className = 'ab'; a.title = m[2] + ': ' + ABBR[m[2]];
+      a.textContent = m[2] + m[3]; frag.appendChild(a);
+      last = start + m[2].length + m[3].length;
+    }
+    frag.appendChild(document.createTextNode(t.slice(last)));
+    n.parentNode.replaceChild(frag, n);
+  });
+}
+annotateAbbr(document.querySelector('main'));
+
+</script>
+</body>
+</html>

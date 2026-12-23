@@ -1,0 +1,126 @@
+<!-- ================= D3S12 RELATIONAL HA AND AURORA GLOBAL DATABASE ================= -->
+<section class="sec" id="d3s12" data-title="Relational HA and Aurora Global Database" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Relational HA: RDS Multi-AZ, read replicas, RDS Proxy, Aurora storage and Aurora Global Database</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> RDS gets availability by <b>copying a DB instance</b> (a synchronous standby, two semisynchronous readable standbys, or asynchronous read replicas), while Aurora gets it from a <b>shared storage volume</b> kept as six copies in three AZs with quorum writes, so any of up to 15 replicas can take over in seconds; <b>Aurora Global Database</b> extends that to up to 10 other Regions with storage-level replication, a zero-loss <b>switchover</b> for planned moves and a <b>failover</b> that can lose the last seconds for disasters.</p>
+
+  <h3>Why it matters</h3>
+  <p>HA questions hide the answer in one phrase: "readable standby", "thousands of Lambda connections", "no data loss during a planned Region move", "major version upgrade with under a minute of downtime". Each maps to one mechanism; knowing <b>what is synchronous, what is readable and what moves the endpoint</b> separates the last two options.</p>
+
+  <h3>RDS: three ways to add copies</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Multi-AZ DB instance</th><th>Multi-AZ DB cluster</th><th>Read replica</th></tr>
+    <tr><td>Copies</td><td>1 standby in another AZ</td><td>Writer plus <b>2 reader instances</b> in 3 AZs</td><td>Up to 15 (MySQL, MariaDB, PostgreSQL), 5 (Oracle, SQL Server), 3 (Db2)</td></tr>
+    <tr><td>Replication</td><td><b>Synchronous</b></td><td><b>Semisynchronous</b>: commit after at least one reader acknowledges</td><td><b>Asynchronous</b>, engine-native</td></tr>
+    <tr><td>Serves reads?</td><td><b>No</b></td><td>Yes, through the reader endpoint</td><td>Yes (Oracle mounted and Db2 standby replicas do not)</td></tr>
+    <tr><td>Failover</td><td>Automatic; the DNS name moves to the standby, typically <b>60-120 s</b></td><td>Automatic to the most up-to-date reader, typically <b>under 35 s</b></td><td><b>Manual promotion</b> to a standalone instance; replication stops</td></tr>
+    <tr><td>Engines</td><td>All RDS engines</td><td>MySQL and PostgreSQL</td><td>All; same or other Region</td></tr>
+    <tr><td>Main job</td><td>HA</td><td>HA, read scale, lower commit latency than Multi-AZ instance</td><td>Read scale, reporting, cross-Region DR</td></tr>
+  </table></div>
+  <ul>
+    <li>They combine: a Multi-AZ primary can also feed read replicas, for example a standby in one AZ and a reporting replica in another.</li>
+    <li>RDS does <b>not</b> auto scale read replicas; you add and remove them. Promoting one gives it a <b>new role, not the old endpoint</b>: the application must be pointed at it.</li>
+  </ul>
+
+  <h3>RDS Proxy: pooling and faster failover</h3>
+  <ul>
+    <li>A managed proxy in your VPC that keeps a <b>pool of database connections</b> and multiplexes many client connections onto them. Surges are queued or shed instead of exhausting database memory. Classic case: <b>Lambda</b> functions opening thousands of short connections.</li>
+    <li>On failover it keeps client connections open and <b>bypasses DNS caches</b>, which AWS says cuts failover time by <b>up to 66%</b> for Aurora Multi-AZ databases.</li>
+    <li>Clients can be forced to use <b>IAM authentication</b>; the proxy reaches the database with <b>Secrets Manager</b> credentials or IAM database authentication. It is never publicly accessible and must sit in the database's VPC.</li>
+  </ul>
+
+  <h3>Aurora: compute on a shared, quorum-replicated volume</h3>
+  <div class="arch"><svg viewBox="0 0 900 330" role="img" aria-label="Aurora cluster: writer and two replicas in three AZs on one cluster volume with six copies">
+    <rect x="10" y="8" width="880" height="314" rx="10" style="fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:6 4"/><text x="24" y="28" class="m">Region</text>
+    <rect x="30" y="40" width="270" height="270" rx="8" style="fill:none;stroke:var(--line2);stroke-dasharray:4 3"/><text x="44" y="58" class="m">AZ a</text>
+    <rect x="315" y="40" width="270" height="270" rx="8" style="fill:none;stroke:var(--line2);stroke-dasharray:4 3"/><text x="329" y="58" class="m">AZ b</text>
+    <rect x="600" y="40" width="270" height="270" rx="8" style="fill:none;stroke:var(--line2);stroke-dasharray:4 3"/><text x="614" y="58" class="m">AZ c</text>
+    <rect x="80" y="70" width="170" height="54" rx="8" style="fill:#527FFF"/><text x="165" y="93" class="w" text-anchor="middle">Writer</text><text x="165" y="111" class="w" text-anchor="middle" style="font-size:11px">cluster endpoint</text>
+    <rect x="365" y="70" width="170" height="54" rx="8" style="fill:#527FFF"/><text x="450" y="93" class="w" text-anchor="middle">Replica, tier 0</text><text x="450" y="111" class="w" text-anchor="middle" style="font-size:11px">reader endpoint</text>
+    <rect x="650" y="70" width="170" height="54" rx="8" style="fill:#527FFF"/><text x="735" y="93" class="w" text-anchor="middle">Replica, tier 1</text><text x="735" y="111" class="w" text-anchor="middle" style="font-size:11px">reader endpoint</text>
+    <rect x="40" y="170" width="820" height="128" rx="8" style="fill:var(--soft);stroke:#7AA116;stroke-width:2"/>
+    <text x="450" y="190" text-anchor="middle" style="font-weight:600">Cluster volume: 10 GiB segments, each stored 6 times (2 per AZ)</text>
+    <rect x="80" y="205" width="75" height="40" rx="5" style="fill:#7AA116"/><text x="117" y="230" class="w" text-anchor="middle">copy 1</text>
+    <rect x="175" y="205" width="75" height="40" rx="5" style="fill:#7AA116"/><text x="212" y="230" class="w" text-anchor="middle">copy 2</text>
+    <rect x="365" y="205" width="75" height="40" rx="5" style="fill:#7AA116"/><text x="402" y="230" class="w" text-anchor="middle">copy 3</text>
+    <rect x="460" y="205" width="75" height="40" rx="5" style="fill:#7AA116"/><text x="497" y="230" class="w" text-anchor="middle">copy 4</text>
+    <rect x="650" y="205" width="75" height="40" rx="5" style="fill:#7AA116"/><text x="687" y="230" class="w" text-anchor="middle">copy 5</text>
+    <rect x="745" y="205" width="75" height="40" rx="5" style="fill:#7AA116"/><text x="782" y="230" class="w" text-anchor="middle">copy 6</text>
+    <text x="450" y="272" text-anchor="middle" class="m">write durable at 4 of 6 copies &middot; read needs 3 of 6 &middot; survives an AZ plus one more copy for reads</text>
+    <line class="ln" x1="165" y1="124" x2="165" y2="200" marker-end="url(#va)"/><text x="172" y="160" class="m">1 writes log records to all 6</text>
+    <line class="ln" x1="450" y1="200" x2="450" y2="126" marker-end="url(#va)"/><text x="457" y="160" class="m">2 replicas read the same volume</text>
+  </svg><div class="cap2">Instances hold no data of their own: adding a replica copies nothing, and a promoted replica already sees every committed write.</div></div>
+  <ul>
+    <li>Data copies exist in three AZs <b>even with a single instance</b>. The volume tolerates losing <b>2 copies without losing writes</b> and <b>3 without losing reads</b>, and repairs itself in the background. It grows automatically (up to 256 TiB on recent engine versions).</li>
+    <li>Up to <b>15 Aurora Replicas</b> share the volume, so replica lag is usually <b>well under 100 ms</b>. Aurora Auto Scaling can add and remove replicas.</li>
+    <li><b>Failover</b> promotes the replica with the best <b>promotion tier</b> (0 highest, 15 lowest; ties go to the largest instance). Service is typically back in <b>under 60 s, often under 30 s</b>. With no replica, Aurora recreates the writer, typically in under 10 minutes.</li>
+    <li><b>Endpoints</b>: the <b>cluster endpoint</b> always points at the writer; the <b>reader endpoint</b> balances connections across replicas; <b>custom endpoints</b> group a subset (for example large replicas for reports); instance endpoints are for diagnosis.</li>
+  </ul>
+  <div class="anim" id="a-d3s12-quorum"></div>
+
+  <h3>Aurora Serverless v2: capacity that follows the load</h3>
+  <ul>
+    <li>Capacity is set as a range of <b>Aurora capacity units</b> (ACUs; about 2 GiB of memory each, with matching CPU and network). Each writer or reader scales in steps as small as 0.5 ACU <b>without dropping connections</b>.</li>
+    <li><span class="chip v">Nov 2024</span> A minimum of <b>0 ACUs</b> lets an idle instance <b>auto-pause</b> and resume on the next connection: dev, test and rarely used databases.</li>
+    <li>HA detail: readers in promotion tiers <b>0 and 1 track the writer's capacity</b>, so a failover target is never undersized; tiers 2-15 scale on their own load. Provisioned and Serverless instances can mix in one cluster.</li>
+    <li><span class="chip leg">Legacy</span> Aurora Serverless v1 reached end of life on 31 Mar 2025.</li>
+  </ul>
+
+  <h3>Aurora Global Database: one writer Region, up to 10 read Regions</h3>
+  <ul>
+    <li>A primary cluster in one Region and up to <b>10 secondary Regions</b> <span class="chip chg">Changed May 2025</span> (before: 5). Replication happens at the <b>storage layer</b>, so it does not load the primary's instances; typical lag is <b>under 1 second</b>. Each secondary cluster can hold up to 16 replicas.</li>
+    <li><b>Headless secondary</b>: a secondary with storage but no instances, a cheaper DR copy. Add an instance before a switchover (Aurora PostgreSQL can fail over to it and add the instance afterwards).</li>
+    <li><b>Write forwarding</b> (off by default): apps in a secondary Region send writes through it to the primary, which commits and replicates them back. A session chooses read consistency: <b>EVENTUAL</b>, <b>SESSION</b> (sees its own writes) or <b>GLOBAL</b> (waits until fully caught up). It is still one writer.</li>
+    <li>The <b>global writer endpoint</b> always points at the current primary cluster, so connection strings survive a Region change.</li>
+  </ul>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Switchover (formerly "managed planned failover")</th><th>Managed failover</th></tr>
+    <tr><td>Use for</td><td>Planned moves: Region rotation, follow-the-sun writes, failing back after a disaster</td><td>Unplanned outage of the primary Region</td></tr>
+    <tr><td>Mechanism</td><td>Waits until the target is <b>fully synchronized</b>, makes the old primary read-only, then promotes the target</td><td><b>Does not wait</b>; promotes the target with what it has, and tries to <b>fence</b> writes on the old primary (best effort)</td></tr>
+    <tr><td>RPO</td><td><b>0</b></td><td>Replication lag at the moment of failure, typically <b>seconds</b></td></tr>
+    <tr><td>Downtime</td><td>Short; typically under 30 s on recent engine versions</td><td>Typically a few minutes until the new writer is ready</td></tr>
+    <tr><td>Afterwards</td><td>Same topology, roles swapped</td><td>Old primary rejoins as a secondary when healthy; Aurora first tries to <b>snapshot its old volume</b> so lost writes can be recovered by hand; other secondaries are rebuilt</td></tr>
+  </table></div>
+  <p>Both need compatible engine versions in the clusters involved. To avoid <b>split brain</b> during a failover, stop writers first, connect through the global writer endpoint and keep DNS TTLs low (AWS suggests about 5 seconds).</p>
+  <div class="anim" id="a-d3s12-global"></div>
+  <div class="callout first"><b class="h">First look: picking the DR strategy</b>Choosing between backup and restore, pilot light, warm standby and multi-site, and orchestrating a whole Region move with ARC Region switch, is <b>Day 5, DR strategies</b> and <b>Day 5, Multi-Region recovery tooling</b>. Here you learn the database mechanics those strategies rely on.</div>
+
+  <h3>Blue/Green Deployments: upgrades with about a minute of downtime</h3>
+  <ul>
+    <li>RDS copies the production (<b>blue</b>) topology into a <b>green</b> environment and keeps it <b>in sync by replication</b>. You upgrade the major or minor engine version, change parameters or instance classes in green and test it (keep it read-only).</li>
+    <li><b>Switchover</b> runs built-in guardrails, then swaps <b>names and endpoints</b>, so the application needs no change; it typically takes <b>under a minute with no data loss</b>. The old blue copy is kept, renamed with <code>-old1</code>.</li>
+    <li>Supported for RDS for MySQL, MariaDB and PostgreSQL, and for Aurora MySQL, Aurora PostgreSQL and Aurora Global Database. RDS Proxy and the AWS smart drivers shorten the switch further. One catch: RDS-managed master passwords in Secrets Manager are not supported with Blue/Green Deployments.</li>
+  </ul>
+  <p><b>Cost angle:</b> standbys, replicas and secondary clusters are billed as full instances; headless secondaries and Serverless readers are the levers (Day 4 for reservations).</p>
+
+  <div data-opt="Deep dive: what really decides failover time">
+    <ul>
+      <li><b>DNS caching.</b> RDS and Aurora fail over by changing what an endpoint name resolves to. A client that caches DNS for minutes keeps hitting the old host. Keep JVM and OS DNS TTLs short, or use RDS Proxy or the AWS JDBC (and other) wrappers, which learn the cluster topology and reconnect without waiting for DNS.</li>
+      <li><b>Replica lag in Multi-AZ DB clusters.</b> A reader must apply pending changes before promotion. For RDS for MySQL both remaining readers apply their backlog; for RDS for PostgreSQL the reader with the lowest lag does. Heavy batch writes therefore lengthen failover; alarm on the ReplicaLag metric.</li>
+      <li><b>Aurora tier choice.</b> Put at least one replica of the <b>same instance class</b> as the writer in tier 0 in another AZ. A small reader in tier 0 fails over quickly and then falls over under the writer's load.</li>
+      <li><b>Aurora MySQL restarts.</b> During a failover Aurora MySQL restarts only the writer and the promoted replica; other readers keep serving through the reader endpoint.</li>
+      <li><b>Global Database RPO controls.</b> Aurora PostgreSQL can cap RPO with the <code>rds.global_db_rpo</code> parameter, at the cost of possibly delaying commits on the primary when lag grows. When managed failover is impossible (for example incompatible versions), the fallback is a <b>manual failover</b>: detach a secondary, promote it, then rebuild the global database.</li> Watch <code>AuroraGlobalDBRPOLag</code> in each secondary: it is your live RPO for a failover and drives how long a switchover waits before it can start.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>For a new relational workload that must survive an AZ, start with Aurora and two replicas in other AZs (tier 0 the same size as the writer), connect through the cluster and reader endpoints, and add RDS Proxy when clients open many short connections. Add Global Database only when a Regional RPO in seconds and an RTO in minutes are actually required; use switchover for every planned move.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"The Multi-AZ standby can take my reporting queries." Not for a Multi-AZ DB instance: the standby serves no reads. Use a Multi-AZ DB cluster or read replicas.</li>
+    <li>"RDS read replicas fail over automatically." Promotion is manual and the endpoint changes. In Aurora, by contrast, replicas are the automatic failover targets.</li>
+    <li>"Aurora Global Database failover never loses data." Only a <b>switchover</b> guarantees RPO 0; an unplanned failover loses what had not replicated.</li>
+    <li>"Write forwarding makes Global Database multi-writer." Every forwarded write still commits on the single primary cluster.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "readable standbys", "failover under 35 seconds" point to <b>Multi-AZ DB cluster</b>; "too many connections", "Lambda", "preserve connections during failover" to <b>RDS Proxy</b>; "sub-second cross-Region reads", "RPO of seconds, RTO of minutes" to <b>Aurora Global Database</b>; "planned Region move without data loss" to <b>switchover</b>; "Region outage" to <b>failover</b>; "major version upgrade with minimal downtime" to <b>Blue/Green Deployments</b>; "intermittent", "idle most of the day" to <b>Serverless v2 with 0 ACU minimum</b>.</li>
+    <li><b>Usual distractors:</b> read replicas for automatic HA; a Multi-AZ standby for reads; cross-Region read replicas when the stem asks for an RTO of about a minute; DMS or custom replication where Global Database is native; "5 secondary Regions" as a limit.</li>
+    <li><b>Deciding detail:</b> synchronous or not (RPO), readable or not (read scale), and who moves the endpoint (RTO).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Multi-AZ DB cluster or Aurora?</dt><dd>Both give readable standbys and fast failover. The Multi-AZ DB cluster keeps community MySQL or PostgreSQL with engine replication and exactly two readers; Aurora gives shared six-copy storage, up to 15 replicas, Serverless and Global Database.</dd>
+    <dt>Why does Global Database have lower lag than a cross-Region read replica?</dt><dd>It replicates at the storage layer instead of through the engine's own replication on the instances, so AWS describes it as having no impact on database performance, with lag typically under 1 second.</dd>
+    <dt>How do I fail back after an unplanned failover?</dt><dd>Once the old Region has rejoined as a secondary and caught up, run a <b>switchover</b> back: it is the zero-data-loss way home. Recover any writes stranded at failure time from the snapshot Aurora took of the old volume.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="kVVdHezNTpw" data-title="AWS re:Invent 2024 - Deep dive into Amazon Aurora and its innovations (DAT405)" data-why="A 400-level talk on how Aurora storage, replicas and Global Database work under the hood; recorded Dec 2024, before Global Database went from 5 to 10 secondary Regions." data-min="60" data-src="AWS Events"></div>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds why an Aurora failover is faster than an RDS Multi-AZ DB instance failover, and when an Aurora Global Database failover can lose data.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>An RDS Multi-AZ DB instance keeps a synchronous standby that serves no reads; on failure RDS moves the DNS name to the standby, which typically takes 60 to 120 seconds. Aurora separates compute from storage: every instance reads one cluster volume kept as six copies across three AZs, writes are durable at four of six, so a replica already sees all committed data. Failover just promotes the replica with the best tier and moves the cluster endpoint, typically under 60 seconds and often under 30. Global Database copies storage to other Regions asynchronously with typical lag under a second. A switchover waits for the target to be in sync, so RPO is zero. A failover after a Regional outage promotes the secondary without waiting, so the writes still in that lag window, usually seconds, are lost from the live database, though Aurora tries to snapshot the old volume so you can recover them.</div></div>
+  <div class="quiz" data-q="d3s12"></div>
+</section>

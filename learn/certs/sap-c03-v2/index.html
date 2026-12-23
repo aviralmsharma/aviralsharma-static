@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SAP-C03 study guide</title>
+<script>try{var s=JSON.parse(localStorage.getItem("sapc03-guide-v1:prefs")||"{}");document.documentElement.setAttribute("data-theme",s.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));document.documentElement.setAttribute("data-skin",s.skin==="classic"?"classic":"aws");}catch(e){}</script>
+<style>
+/* Shared look for the standalone pages (mock exam, revision sheet): same tokens and AWS 2026 skin as the day pages */
+:root{--fs:16px;--bg:#fff;--card:#fff;--ink:#0f141a;--muted:#5f6b7a;--line:#e9ebed;--line2:#c6c6cd;--soft:#f9f9fa;--soft2:#fbfbfc;--chipbg:#f3f3f7;--zebra:#f9f9fa;--accent:#006ce0;--ok:#00802f;--okbg:#effff1;--bad:#db0000;--badbg:#fff5f5;--warn:#855900;--warnbg:#fffef0;--tint-y:#fff1c9;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+html[data-theme=dark]{--bg:#000;--card:#000;--ink:#dedee3;--muted:#a4a4ad;--line:#232b37;--line2:#3b4452;--soft:#0b0d10;--soft2:#07080a;--chipbg:#161d26;--zebra:#0b0f14;--accent:#42b4ff;--ok:#2bb534;--okbg:#001a02;--bad:#ff7a7a;--badbg:#1f0000;--warn:#ffe347;--warnbg:#191100;--tint-y:#372e12;color-scheme:dark}
+html[data-skin=classic]{--accent:#0972d3}
+*{box-sizing:border-box}
+html{font-size:var(--fs);scroll-padding-top:64px}
+body{margin:0;padding-top:48px;background:var(--bg);color:var(--ink);font-family:"Amazon Ember Display","Amazon Ember","Open Sans","Helvetica Neue",Roboto,Arial,sans-serif;line-height:1.6}
+html[data-skin=classic] body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.88em;background:var(--chipbg);border-radius:4px;padding:.05em .35em;overflow-wrap:anywhere}
+#topbar{display:flex;align-items:center;gap:10px;position:fixed;top:0;left:0;right:0;height:48px;z-index:70;background:#0f141a;color:#fff;padding:0 14px;font-size:.88rem;white-space:nowrap}
+html[data-theme=dark] #topbar{background:#000;border-bottom:1px solid #232b37}
+#topbar .tiles{display:inline-flex;gap:3px;flex:none}
+#topbar .tiles i{width:14px;height:14px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center}
+#topbar .tiles i::after{content:"";width:6px;height:6px;border-radius:50%;background:#0f141a}
+#topbar .tsub{color:#b4b4bb;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#topbar .sp{flex:1}
+#topbar a,#topbar button{color:#fff;background:none;border:1px solid #424650;border-radius:8px;padding:3px 10px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;text-decoration:none;white-space:nowrap}
+#topbar a:hover,#topbar button:hover{background:#232b37}
+#topbar .clock{font-family:var(--mono);font-weight:700;border:1px solid #424650;border-radius:8px;padding:3px 10px}
+#topbar .clock.low{border-color:#ff7a7a;color:#ff7a7a}
+@media (max-width:700px){#topbar .tsub,#topbar .tiles,#topbar .lbl{display:none}}
+#topbar > b{overflow:hidden;text-overflow:ellipsis;min-width:0}
+#topbar > a,#topbar > button,#topbar .clock{flex:none}
+@media (max-width:520px){#topbar{gap:6px;padding:0 10px}#topbar .wide{display:none}}
+main{max-width:1000px;margin:0 auto;padding:22px 22px 80px;min-width:0}
+@media (max-width:700px){main{padding:12px 10px 80px}}
+h1{font-size:1.6rem;margin:6px 0 8px}
+h2{font-size:1.3rem;margin:0 0 10px}
+h3{font-size:1.05rem;margin:18px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 22px;margin:0 0 18px;box-shadow:0 1px 1px rgba(0,7,22,.05),0 0 1px rgba(0,7,22,.12);min-width:0}
+html[data-theme=dark] .card{box-shadow:none}
+@media (max-width:1100px){.card{border:0;border-radius:0;box-shadow:none;padding:14px 4px;border-bottom:1px solid var(--line)}}
+.small{font-size:.86rem;color:var(--muted)}
+.btn{font:inherit;font-size:.88rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 14px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block}
+.btn:hover{background:var(--chipbg)}
+.btn.pri{background:#0f141a;border-color:#0f141a;color:#fff}
+html[data-theme=dark] .btn.pri{background:#fff;border-color:#fff;color:#0f141a}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.sm{font-size:.8rem;padding:3px 10px}
+@media (pointer:coarse){.btn{min-height:40px}}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tw{overflow-x:auto;margin:10px 0}
+table.t{border-collapse:collapse;width:100%;font-size:.9rem}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top;overflow-wrap:break-word}
+table.t th{background:var(--card);border-bottom:1px solid var(--line2);font-weight:700}
+table.t tr:nth-child(even) td{background:var(--zebra)}
+@media (max-width:520px){table.t{font-size:.82rem}table.t th,table.t td{padding:6px 6px}}
+.chip{display:inline-block;font-size:.72rem;font-weight:700;border-radius:4px;padding:1px 7px;white-space:nowrap;vertical-align:1px;background:var(--chipbg);color:var(--muted)}
+.chip.new{background:#e3f6ec;color:#0c6b40}.chip.chg{background:#fff1c9;color:#7a5200}.chip.leg{background:#eceef3;color:#5a6478;text-decoration:line-through}
+html[data-theme=dark] .chip.new{background:#133528;color:#6fe3ab}
+html[data-theme=dark] .chip.chg{background:#372e12;color:#ffd166}
+html[data-theme=dark] .chip.leg{background:#171e2c;color:#8d98b3}
+.callout{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.callout b.h{display:block;margin-bottom:4px}
+.callout ul{margin:.3em 0 0;padding-left:1.2em}
+.callout.tip{background:#f0fbff;border-color:#b8e7ff}
+.callout.mis{background:#fff5f5;border-color:#ffd6d6}
+.callout.mis b.h{color:var(--bad)}
+.callout.lens{background:#effff1;border-color:#b9e8be}
+html[data-theme=dark] .callout.tip{background:#001129;border-color:#0b3a66}
+html[data-theme=dark] .callout.mis{background:#1f0000;border-color:#5c1a1a}
+html[data-theme=dark] .callout.lens{background:#001a02;border-color:#16451c}
+abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;cursor:help}
+/* questions */
+.qcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0;min-width:0}
+.qq{font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
+.qn{color:var(--accent);margin-right:4px}
+.qmulti{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 8px;border-radius:10px;background:var(--tint-y);color:var(--warn);white-space:nowrap}
+.qtags{display:flex;gap:4px;flex-wrap:wrap;margin:-2px 0 8px}
+.qk{font-family:var(--mono);font-size:.68rem;padding:0 6px;border-radius:4px;background:var(--chipbg);color:var(--muted)}
+.opt{display:block;width:100%;text-align:left;font:inherit;font-size:.93rem;color:var(--ink);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:9px 12px;margin:6px 0;cursor:pointer;overflow-wrap:anywhere}
+.opt:hover:not(:disabled){background:var(--soft);border-color:var(--accent)}
+.opt.sel{outline:2px solid var(--accent);outline-offset:1px}
+.opt:disabled{cursor:default;opacity:1;color:var(--ink)}
+.opt.ok{background:var(--okbg);border-color:#7fd0ad;font-weight:600}
+.opt.bad{background:var(--badbg);border-color:#ef9aa3}
+.opt .owhy{display:block;margin-top:5px;padding-top:5px;border-top:1px dashed var(--line2);font-size:.87rem;font-weight:400;line-height:1.45;color:var(--ink)}
+.opt .owhy i{font-style:normal;font-weight:700;margin-right:6px}
+.opt .owhy i.y{color:var(--ok)}.opt .owhy i.n{color:var(--bad)}
+.qexp{font-size:.9rem;margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--soft);border:1px solid var(--line2)}
+@media (pointer:coarse){.opt{min-height:44px;padding:11px 14px}}
+/* settings dialog */
+#setbk{position:fixed;inset:0;background:rgba(0,7,22,.5);z-index:9500;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px}
+#setbk[hidden]{display:none}
+#setdlg{width:400px;max-width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:.92rem}
+.sethd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+#setdlg button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+@media print{#topbar,#setbk,.noprint{display:none!important}body{padding-top:0}.card{border:0;box-shadow:none;padding:6px 0}}
+
+/* ===== seasons and episodes (home page and the episode picker) ===== */
+.seasons{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+.season{position:relative;overflow:hidden;font:inherit;text-align:left;cursor:pointer;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:10px;padding:6px 14px 8px;display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.season b{font-size:.92rem;white-space:nowrap}
+.season span{font-size:.72rem;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.season i{position:absolute;left:0;bottom:0;height:3px;background:var(--ok)}
+.season:hover{background:var(--chipbg)}
+.season.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.shead{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin:0 0 6px}
+.shead h2{margin:0;font-size:1.2rem}
+.shead .small{flex:1;min-width:0}
+.sst{font-size:.78rem;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.eps{display:flex;flex-direction:column}
+.epart{font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:12px 0 2px 4px}
+.ep{display:grid;grid-template-columns:2.6em minmax(0,1fr) auto 3.4em 3.2em 1.3em;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:.94rem;line-height:1.3}
+.ep:hover{background:var(--chipbg)}
+.ep .en{font-size:1.25rem;font-weight:300;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+.ep .eb{min-width:0;display:flex;flex-direction:column;gap:4px}
+.ep .et{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep .ebar{height:3px;border-radius:2px;background:transparent;overflow:hidden;max-width:220px}
+.ep .ebar i{display:block;height:100%;background:#e50914;border-radius:2px}
+.ep .ebar:has(i[style="width:0%"]){visibility:hidden}
+.ep .eq{font-family:var(--mono);font-size:.74rem;text-align:right;color:var(--muted)}
+.ep .eq.ok{color:var(--ok)}.ep .eq.bad{color:var(--bad)}
+.ep .ed{font-family:var(--mono);font-size:.8rem;color:var(--muted);text-align:right}
+.ep .ek{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line2);justify-self:end;display:flex;align-items:center;justify-content:center;font-size:.66rem;font-weight:700;color:#fff}
+.ep.done .ek{background:var(--ok);border-color:var(--ok)}
+.ep.done .et{color:var(--muted)}
+.ep.up{background:var(--chipbg)}
+.ep.up .en{color:var(--ink);font-weight:600}
+.ep.up .et{font-weight:700}
+.ep.cur{box-shadow:inset 3px 0 0 var(--ink)}
+.ep .lv{font-size:.62rem;font-weight:700;border-radius:4px;padding:0 5px;color:#fff;white-space:nowrap;font-family:var(--mono);line-height:1.6}
+.ep .lv.l100{background:#159a5a}.ep .lv.l200{background:#2d6be0}.ep .lv.l300{background:#8a3ffc}.ep .lv.l400{background:#e2680a}.ep .lv.lt{background:#5f6b7a}.ep .lv.ex{background:#0f141a}
+html[data-theme=dark] .ep .lv.ex{background:#424650}
+@media (max-width:700px){
+  .ep{grid-template-columns:2.2em minmax(0,1fr) 3em 1.3em;gap:8px;padding:6px 4px}
+  .ep .lv,.ep .eq{display:none}
+  .ep .et{white-space:normal;overflow-wrap:anywhere}
+  .season{padding:5px 10px 7px}
+}
+a.ep,a.ep:hover{color:var(--ink)!important;text-decoration:none!important}
+.upnext a.btn,#epdlg a.btn{color:var(--ink)!important;text-decoration:none!important}
+
+main{max-width:920px}
+.hero{display:flex;align-items:center;gap:16px 24px;flex-wrap:wrap}
+.hero .ht{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.hero .kick{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.hero .hn{font-size:1.45rem;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.hero .hbar{height:4px;border-radius:2px;background:var(--chipbg);overflow:hidden;max-width:320px;margin:6px 0 2px}
+.hero .hbar i{display:block;height:100%;background:#e50914}
+.hero .btn.pri{font-size:1rem;padding:9px 22px}
+.totals{display:flex;gap:6px 22px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.totals div{display:flex;flex-direction:column;min-width:0}
+.totals b{font-size:1.25rem;font-weight:400}
+.totals span{font-size:.76rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<header id="topbar"><span class="tiles" aria-hidden="true"><i style="background:#ff9900"></i><i style="background:#ff5ca8"></i><i style="background:#3c6df0"></i><i style="background:#9fd356"></i></span><b>SAP-C03 study guide</b><span class="tsub">5 seasons, one episode per topic</span><span class="sp"></span><a class="wide" href="mock.html">Mock exam</a><a class="wide" href="revision.html">Revision</a><button id="setbtn" type="button" title="Settings: theme, look, text size">&#9881;<span class="lbl"> Settings</span></button></header>
+<div id="setbk" hidden><div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="seth">
+  <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button">Close</button></div>
+  <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
+  <div class="setrow"><span>Look</span><button id="skn" type="button"></button></div>
+  <div class="setrow"><span>Page text</span><span><button id="fsm" type="button">A-</button> <b id="fsv"></b> <button id="fsp" type="button">A+</button></span></div>
+</div></div>
+<main>
+<div class="card" id="hero"></div>
+<div class="card" id="season"></div>
+<div class="card"><h2>Specials</h2><div class="eps">
+  <a class="ep" href="mock.html" title="75 questions in 180 minutes, weighted by exam domain"><span class="en">&#9733;</span><span class="eb"><span class="et">Mock exam: 75 questions, weighted like the real exam</span><span class="ebar"><i style="width:0%"></i></span></span><span class="lv ex">EXAM</span><span class="eq"></span><span class="ed">180m</span><span class="ek"></span></a>
+  <a class="ep" href="revision.html" title="The deciding details, numbers and traps from all five seasons"><span class="en">&#9733;</span><span class="eb"><span class="et">Revision sheet: the night before</span><span class="ebar"><i style="width:0%"></i></span></span><span class="lv lt">GO</span><span class="eq"></span><span class="ed">20m</span><span class="ek"></span></a>
+</div></div>
+<div class="card"><h2>Progress backup</h2>
+  <p class="small">Progress lives in this browser's storage (Edge or Chrome share it across these local pages). Export it to a file to keep a copy or move it.</p>
+  <div class="row"><button class="btn sm" id="exp">Export progress</button><label class="btn sm">Import progress<input type="file" id="imp" accept=".json" hidden></label><button class="btn sm" id="v1" title="Copies finished sections, quiz scores, day exam scores and section times from the 5-day version (sap-c03) into these episodes. Never lowers a score here.">Copy progress from the 5-day version</button></div>
+</div>
+</main>
+<p class="small" style="text-align:center">Feedback? Route request to @aviaws</p>
+<script>
+'use strict';
+var DAYS = [
+{"id":"day1","n":1,"file":"day-1.html","title":"Day 1 - Foundations","subtitle":"Accounts and guardrails, identity and access, VPC networking","breakMin":60,"examMin":30,
+ "sections":[
+  {"id":"d1s00","g":"Start","t":"How the exam and this guide work","lv":"lt","min":20,"k":[]},
+  {"id":"d1s01","g":"Part A - Multi-account governance","t":"Accounts, Organizations and OUs","lv":"l100","min":15,"k":["2.3.1"]},
+  {"id":"d1s02","g":"Part A - Multi-account governance","t":"Service control policies end to end","lv":"l200","min":20,"k":["2.3.4"]},
+  {"id":"d1s03","g":"Part A - Multi-account governance","t":"RCPs, declarative and other org policies","lv":"l300","min":25,"k":["2.3.4","3.3.3"]},
+  {"id":"d1s04","g":"Part A - Multi-account governance","t":"Control Tower, landing zones, account vending","lv":"l200","min":20,"k":["2.3.1"]},
+  {"id":"d1s05","g":"Part A - Multi-account governance","t":"Sharing across accounts: RAM and VPC sharing","lv":"l300","min":20,"k":["2.3.3"]},
+  {"id":"d1s06","g":"Part A - Multi-account governance","t":"Designing the organization","lv":"l400","min":20,"k":["2.3.1","2.3.4"]},
+  {"id":"d1s07","g":"Part B - Identity and access","t":"IAM policy evaluation logic","lv":"l200","min":25,"k":["2.1.3"]},
+  {"id":"d1s08","g":"Part B - Identity and access","t":"Cross-account access, external ID, ABAC","lv":"l300","min":25,"k":["2.1.3"]},
+  {"id":"d1s09","g":"Part B - Identity and access","t":"Workforce identity: Identity Center, SAML, OIDC, SCIM","lv":"l200","min":20,"k":["2.1.1"]},
+  {"id":"d1s10","g":"Part B - Identity and access","t":"App and workload identity: Cognito, Pod Identity, Roles Anywhere","lv":"l300","min":20,"k":["2.1.2","2.1.5"]},
+  {"id":"d1s11","g":"Part B - Identity and access","t":"Data perimeters and external access checks","lv":"l400","min":20,"k":["2.1.4"]},
+  {"id":"d1s12","g":"Part C - VPC networking","t":"VPC building blocks","lv":"l100","min":20,"k":["1.4.2","1.4.3"]},
+  {"id":"d1s13","g":"Part C - VPC networking","t":"IP planning and segmentation with IPAM","lv":"l200","min":20,"k":["1.4.2"]},
+  {"id":"d1s14","g":"Part C - VPC networking","t":"Connecting VPCs: peering, TGW, PrivateLink, Lattice, Cloud WAN","lv":"l300","min":25,"k":["1.4.1","2.3.3"]},
+  {"id":"d1s15","g":"Part C - VPC networking","t":"IPv6 and dual-stack migration","lv":"l300","min":20,"k":["1.4.4"]},
+  {"id":"d1s16","g":"Part C - VPC networking","t":"Inspection architectures","lv":"l400","min":25,"k":["1.4.3"]},
+  {"id":"exam","g":"End of day","t":"Day exam","lv":"ex","min":30,"k":[]}
+ ]},
+{"id":"day2","n":2,"file":"day-2.html","title":"Day 2 - Hybrid, security operations, storage","subtitle":"Hybrid and edge networking, encryption and detection, compliance, storage","breakMin":60,"examMin":30,
+ "sections":[
+  {"id":"d2s01","g":"Part A - Hybrid and edge networking","t":"Direct Connect","lv":"l200","min":20,"k":["1.3.1"]},
+  {"id":"d2s02","g":"Part A - Hybrid and edge networking","t":"Resilient hybrid connectivity","lv":"l300","min":20,"k":["1.3.1"]},
+  {"id":"d2s03","g":"Part A - Hybrid and edge networking","t":"Hybrid DNS","lv":"l300","min":20,"k":["1.3.4"]},
+  {"id":"d2s04","g":"Part A - Hybrid and edge networking","t":"Global traffic routing","lv":"l300","min":20,"k":["1.4.5"]},
+  {"id":"d2s05","g":"Part A - Hybrid and edge networking","t":"Edge compute: CloudFront Functions and Lambda@Edge","lv":"l300","min":15,"k":["1.1.11"]},
+  {"id":"d2s06","g":"Part A - Hybrid and edge networking","t":"Hybrid compute and data sync","lv":"l300","min":20,"k":["1.3.5","1.3.2"]},
+  {"id":"d2s07","g":"Part B - Encryption and security operations","t":"KMS in depth","lv":"l200","min":25,"k":["2.2.1"]},
+  {"id":"d2s08","g":"Part B - Encryption and security operations","t":"Certificates, TLS and HSMs","lv":"l300","min":15,"k":["2.2.2","2.2.3"]},
+  {"id":"d2s09","g":"Part B - Encryption and security operations","t":"Post-quantum cryptography","lv":"l300","min":15,"k":["2.2.4"]},
+  {"id":"d2s10","g":"Part B - Encryption and security operations","t":"Central logging and detection","lv":"l300","min":25,"k":["2.3.2"]},
+  {"id":"d2s11","g":"Part B - Encryption and security operations","t":"Automated compliance","lv":"l300","min":25,"k":["2.3.5"]},
+  {"id":"d2s12","g":"Part C - Compliance and storage","t":"Data protection, sovereignty and residency","lv":"l300","min":20,"k":["2.4.1","2.4.2","2.4.4"]},
+  {"id":"d2s13","g":"Part C - Compliance and storage","t":"Audit trails, evidence and threat modeling","lv":"l300","min":20,"k":["2.4.3","2.4.5","2.4.6"]},
+  {"id":"d2s14","g":"Part C - Compliance and storage","t":"Vulnerability scanning and patching","lv":"l200","min":20,"k":["2.3.6"]},
+  {"id":"d2s15","g":"Part C - Compliance and storage","t":"Storage by access pattern","lv":"l200","min":25,"k":["1.5.5"]},
+  {"id":"d2s16","g":"Part C - Compliance and storage","t":"S3 at scale","lv":"l400","min":15,"k":["1.5.5"]},
+  {"id":"exam","g":"End of day","t":"Day exam","lv":"ex","min":30,"k":[]}
+ ]},
+{"id":"day3","n":3,"file":"day-3.html","title":"Day 3 - Compute, events, data","subtitle":"Containers and serverless, event-driven design, databases and analytics, multi-tenancy","breakMin":60,"examMin":30,
+ "sections":[
+  {"id":"d3s01","g":"Part A - Compute and containers","t":"Compute selection","lv":"l200","min":15,"k":["1.1.6","1.1.2"]},
+  {"id":"d3s02","g":"Part A - Compute and containers","t":"Container platforms and scaling","lv":"l300","min":20,"k":["1.1.6","1.1.9"]},
+  {"id":"d3s03","g":"Part A - Compute and containers","t":"Ingress patterns","lv":"l300","min":20,"k":["1.1.10"]},
+  {"id":"d3s04","g":"Part A - Compute and containers","t":"Service-to-service networking","lv":"l300","min":20,"k":["1.1.7"]},
+  {"id":"d3s05","g":"Part A - Compute and containers","t":"Container image supply chain","lv":"l300","min":15,"k":["1.1.8"]},
+  {"id":"d3s06","g":"Part B - Event-driven and serverless","t":"Messaging semantics","lv":"l200","min":25,"k":["1.1.1"]},
+  {"id":"d3s07","g":"Part B - Event-driven and serverless","t":"Event routing across accounts and Regions","lv":"l300","min":15,"k":["1.1.5"]},
+  {"id":"d3s08","g":"Part B - Event-driven and serverless","t":"Durable workflows: Step Functions and durable Lambda","lv":"l300","min":25,"k":["1.1.4"]},
+  {"id":"d3s09","g":"Part B - Event-driven and serverless","t":"Stateless apps and real time","lv":"l300","min":15,"k":["1.1.2","1.1.12"]},
+  {"id":"d3s10","g":"Part B - Event-driven and serverless","t":"Integrating legacy systems","lv":"l300","min":15,"k":["1.3.3"]},
+  {"id":"d3s11","g":"Part C - Databases and analytics","t":"Choosing a database","lv":"l200","min":20,"k":["1.5.3"]},
+  {"id":"d3s12","g":"Part C - Databases and analytics","t":"Relational HA and Aurora Global Database","lv":"l300","min":25,"k":["1.5.4"]},
+  {"id":"d3s13","g":"Part C - Databases and analytics","t":"NoSQL at global scale","lv":"l300","min":20,"k":["1.5.4"]},
+  {"id":"d3s14","g":"Part C - Databases and analytics","t":"Caching","lv":"l300","min":15,"k":["1.5.6"]},
+  {"id":"d3s15","g":"Part C - Databases and analytics","t":"Data lake and lakehouse","lv":"l200","min":25,"k":["1.5.1"]},
+  {"id":"d3s16","g":"Part C - Databases and analytics","t":"Streaming and batch pipelines","lv":"l300","min":20,"k":["1.5.2","1.1.3"]},
+  {"id":"d3s17","g":"Part C - Databases and analytics","t":"Sharing data across accounts and partners","lv":"l300","min":20,"k":["1.5.7"]},
+  {"id":"d3s18","g":"Part D - Capstone","t":"Multi-tenant SaaS isolation","lv":"l400","min":25,"k":["1.1.13"]},
+  {"id":"exam","g":"End of day","t":"Day exam","lv":"ex","min":30,"k":[]}
+ ]},
+{"id":"day4","n":4,"file":"day-4.html","title":"Day 4 - Generative AI and cost","subtitle":"Bedrock, RAG, agents, responsible AI, AI operations, cost optimization","breakMin":60,"examMin":30,
+ "sections":[
+  {"id":"d4s01","g":"Part A - Generative AI architecture","t":"Bedrock primer: APIs, tiers, quotas, inference profiles","lv":"l100","min":25,"k":["1.2.1"]},
+  {"id":"d4s02","g":"Part A - Generative AI architecture","t":"GenAI across many accounts","lv":"l300","min":20,"k":["1.2.1"]},
+  {"id":"d4s03","g":"Part A - Generative AI architecture","t":"RAG architectures","lv":"l300","min":35,"k":["1.2.4"]},
+  {"id":"d4s04","g":"Part A - Generative AI architecture","t":"Agents with AgentCore","lv":"l300","min":25,"k":["1.2.2"]},
+  {"id":"d4s05","g":"Part A - Generative AI architecture","t":"ML inference with SageMaker AI","lv":"l300","min":15,"k":["1.2.3"]},
+  {"id":"d4s06","g":"Part B - Responsible AI and AI operations","t":"Guardrails","lv":"l300","min":25,"k":["2.5.1"]},
+  {"id":"d4s07","g":"Part B - Responsible AI and AI operations","t":"Securing agents and human approval","lv":"l300","min":20,"k":["2.5.2","2.5.3"]},
+  {"id":"d4s08","g":"Part B - Responsible AI and AI operations","t":"AI audit trails and residency","lv":"l300","min":20,"k":["2.3.2","2.4.3"]},
+  {"id":"d4s09","g":"Part B - Responsible AI and AI operations","t":"AI cost and chargeback","lv":"l300","min":20,"k":["3.1.4","3.2.5","3.3.4"]},
+  {"id":"d4s10","g":"Part B - Responsible AI and AI operations","t":"Evaluating and monitoring AI","lv":"l300","min":15,"k":["5.2.4","5.3.5"]},
+  {"id":"d4s11","g":"Part C - Cost optimization","t":"Purchase options","lv":"l200","min":20,"k":["3.1.1"]},
+  {"id":"d4s12","g":"Part C - Cost optimization","t":"Cost-aware design and rightsizing","lv":"l300","min":20,"k":["3.1.2","3.1.3"]},
+  {"id":"d4s13","g":"Part C - Cost optimization","t":"Data transfer and network cost","lv":"l300","min":25,"k":["3.2.1","3.2.2","3.2.3","3.2.4"]},
+  {"id":"d4s14","g":"Part C - Cost optimization","t":"Cost visibility and allocation","lv":"l300","min":20,"k":["3.3.1","3.3.2","3.3.3","3.3.4","3.3.5"]},
+  {"id":"d4s15","g":"Part C - Cost optimization","t":"Storage, database and observability cost","lv":"l300","min":25,"k":["3.4.1","3.4.2","3.4.3","3.4.4","3.4.5"]},
+  {"id":"exam","g":"End of day","t":"Day exam","lv":"ex","min":30,"k":[]}
+ ]},
+{"id":"day5","n":5,"file":"day-5.html","title":"Day 5 - Migration, resilience, operations","subtitle":"Migration and modernization, DR and continuity, IaC and pipelines, observability","breakMin":60,"examMin":30,
+ "sections":[
+  {"id":"d5s01","g":"Part A - Migration and modernization","t":"Strategy, assessment and waves","lv":"l200","min":20,"k":["4.1.1"]},
+  {"id":"d5s02","g":"Part A - Migration and modernization","t":"Rehost and data migration","lv":"l300","min":20,"k":["4.1.2","4.1.3"]},
+  {"id":"d5s03","g":"Part A - Migration and modernization","t":"Replatform and refactor","lv":"l300","min":20,"k":["4.1.4","4.1.5"]},
+  {"id":"d5s04","g":"Part A - Migration and modernization","t":"Legacy and mainframe modernization","lv":"l300","min":15,"k":["4.1.6"]},
+  {"id":"d5s05","g":"Part B - DR and business continuity","t":"DR strategies","lv":"l200","min":15,"k":["4.2.1"]},
+  {"id":"d5s06","g":"Part B - DR and business continuity","t":"Multi-Region recovery tooling","lv":"l300","min":20,"k":["4.2.2","4.2.3","4.2.4"]},
+  {"id":"d5s07","g":"Part B - DR and business continuity","t":"Containers across clusters and Regions","lv":"l300","min":15,"k":["4.2.6"]},
+  {"id":"d5s08","g":"Part B - DR and business continuity","t":"Backup governance and ransomware protection","lv":"l300","min":20,"k":["4.3.1","4.3.4"]},
+  {"id":"d5s09","g":"Part B - DR and business continuity","t":"Resilience engineering and chaos tests","lv":"l400","min":25,"k":["4.2.5","4.3.2","4.3.3","4.3.5"]},
+  {"id":"d5s10","g":"Part C - IaC and CI/CD","t":"CloudFormation and CDK","lv":"l200","min":25,"k":["5.1.1","5.1.4"]},
+  {"id":"d5s11","g":"Part C - IaC and CI/CD","t":"Policy as code and secrets","lv":"l300","min":15,"k":["5.1.2","5.1.3"]},
+  {"id":"d5s12","g":"Part C - IaC and CI/CD","t":"Pipelines across accounts and Regions","lv":"l300","min":20,"k":["5.2.1","5.2.3"]},
+  {"id":"d5s13","g":"Part C - IaC and CI/CD","t":"DevSecOps and deployment strategies","lv":"l300","min":20,"k":["5.2.2","5.2.5"]},
+  {"id":"d5s14","g":"Part D - Observability and operations","t":"Metrics, logs and traces","lv":"l200","min":20,"k":["5.3.1","5.3.2"]},
+  {"id":"d5s15","g":"Part D - Observability and operations","t":"Multi-account observability","lv":"l300","min":15,"k":["5.3.3"]},
+  {"id":"d5s16","g":"Part D - Observability and operations","t":"Alerting, user experience and SLOs","lv":"l300","min":20,"k":["5.3.4","5.3.6","5.3.7"]},
+  {"id":"d5s17","g":"Part D - Observability and operations","t":"Operational automation","lv":"l300","min":20,"k":["5.4.1","5.4.5"]},
+  {"id":"d5s18","g":"Part D - Observability and operations","t":"Safe remediation and self-healing","lv":"l400","min":20,"k":["5.4.2","5.4.3","5.4.4"]},
+  {"id":"exam","g":"End of day","t":"Day exam","lv":"ex","min":30,"k":[]}
+ ]}
+];
+var BOOK = [{"key":"d1s00","sec":"d1s00","sn":1,"en":1,"t":"How the exam and this guide work","g":"Start","lv":"lt","min":20,"file":"season1/e01-how-the-exam-and-this-guide-work.html","exam":false},{"key":"d1s01","sec":"d1s01","sn":1,"en":2,"t":"Accounts, Organizations and OUs","g":"Part A - Multi-account governance","lv":"l100","min":15,"file":"season1/e02-accounts-organizations-and-ous.html","exam":false},{"key":"d1s02","sec":"d1s02","sn":1,"en":3,"t":"Service control policies end to end","g":"Part A - Multi-account governance","lv":"l200","min":20,"file":"season1/e03-service-control-policies-end-to-end.html","exam":false},{"key":"d1s03","sec":"d1s03","sn":1,"en":4,"t":"RCPs, declarative and other org policies","g":"Part A - Multi-account governance","lv":"l300","min":25,"file":"season1/e04-rcps-declarative-and-other-org-policies.html","exam":false},{"key":"d1s04","sec":"d1s04","sn":1,"en":5,"t":"Control Tower, landing zones, account vending","g":"Part A - Multi-account governance","lv":"l200","min":20,"file":"season1/e05-control-tower-landing-zones-account-vending.html","exam":false},{"key":"d1s05","sec":"d1s05","sn":1,"en":6,"t":"Sharing across accounts: RAM and VPC sharing","g":"Part A - Multi-account governance","lv":"l300","min":20,"file":"season1/e06-sharing-across-accounts-ram-and-vpc-sharing.html","exam":false},{"key":"d1s06","sec":"d1s06","sn":1,"en":7,"t":"Designing the organization","g":"Part A - Multi-account governance","lv":"l400","min":20,"file":"season1/e07-designing-the-organization.html","exam":false},{"key":"d1s07","sec":"d1s07","sn":1,"en":8,"t":"IAM policy evaluation logic","g":"Part B - Identity and access","lv":"l200","min":25,"file":"season1/e08-iam-policy-evaluation-logic.html","exam":false},{"key":"d1s08","sec":"d1s08","sn":1,"en":9,"t":"Cross-account access, external ID, ABAC","g":"Part B - Identity and access","lv":"l300","min":25,"file":"season1/e09-cross-account-access-external-id-abac.html","exam":false},{"key":"d1s09","sec":"d1s09","sn":1,"en":10,"t":"Workforce identity: Identity Center, SAML, OIDC, SCIM","g":"Part B - Identity and access","lv":"l200","min":20,"file":"season1/e10-workforce-identity-identity-center-saml-oidc-scim.html","exam":false},{"key":"d1s10","sec":"d1s10","sn":1,"en":11,"t":"App and workload identity: Cognito, Pod Identity, Roles Anywhere","g":"Part B - Identity and access","lv":"l300","min":20,"file":"season1/e11-app-and-workload-identity-cognito-pod-identity-roles.html","exam":false},{"key":"d1s11","sec":"d1s11","sn":1,"en":12,"t":"Data perimeters and external access checks","g":"Part B - Identity and access","lv":"l400","min":20,"file":"season1/e12-data-perimeters-and-external-access-checks.html","exam":false},{"key":"d1s12","sec":"d1s12","sn":1,"en":13,"t":"VPC building blocks","g":"Part C - VPC networking","lv":"l100","min":20,"file":"season1/e13-vpc-building-blocks.html","exam":false},{"key":"d1s13","sec":"d1s13","sn":1,"en":14,"t":"IP planning and segmentation with IPAM","g":"Part C - VPC networking","lv":"l200","min":20,"file":"season1/e14-ip-planning-and-segmentation-with-ipam.html","exam":false},{"key":"d1s14","sec":"d1s14","sn":1,"en":15,"t":"Connecting VPCs: peering, TGW, PrivateLink, Lattice, Cloud WAN","g":"Part C - VPC networking","lv":"l300","min":25,"file":"season1/e15-connecting-vpcs-peering-tgw-privatelink-lattice-cloud-wan.html","exam":false},{"key":"d1s15","sec":"d1s15","sn":1,"en":16,"t":"IPv6 and dual-stack migration","g":"Part C - VPC networking","lv":"l300","min":20,"file":"season1/e16-ipv6-and-dual-stack-migration.html","exam":false},{"key":"d1s16","sec":"d1s16","sn":1,"en":17,"t":"Inspection architectures","g":"Part C - VPC networking","lv":"l400","min":25,"file":"season1/e17-inspection-architectures.html","exam":false},{"key":"day1-exam","sec":"exam","sn":1,"en":18,"t":"Season finale: exam","g":"End of day","lv":"ex","min":30,"file":"season1/e18-season-finale.html","exam":true},{"key":"d2s01","sec":"d2s01","sn":2,"en":1,"t":"Direct Connect","g":"Part A - Hybrid and edge networking","lv":"l200","min":20,"file":"season2/e01-direct-connect.html","exam":false},{"key":"d2s02","sec":"d2s02","sn":2,"en":2,"t":"Resilient hybrid connectivity","g":"Part A - Hybrid and edge networking","lv":"l300","min":20,"file":"season2/e02-resilient-hybrid-connectivity.html","exam":false},{"key":"d2s03","sec":"d2s03","sn":2,"en":3,"t":"Hybrid DNS","g":"Part A - Hybrid and edge networking","lv":"l300","min":20,"file":"season2/e03-hybrid-dns.html","exam":false},{"key":"d2s04","sec":"d2s04","sn":2,"en":4,"t":"Global traffic routing","g":"Part A - Hybrid and edge networking","lv":"l300","min":20,"file":"season2/e04-global-traffic-routing.html","exam":false},{"key":"d2s05","sec":"d2s05","sn":2,"en":5,"t":"Edge compute: CloudFront Functions and Lambda@Edge","g":"Part A - Hybrid and edge networking","lv":"l300","min":15,"file":"season2/e05-edge-compute-cloudfront-functions-and-lambda-edge.html","exam":false},{"key":"d2s06","sec":"d2s06","sn":2,"en":6,"t":"Hybrid compute and data sync","g":"Part A - Hybrid and edge networking","lv":"l300","min":20,"file":"season2/e06-hybrid-compute-and-data-sync.html","exam":false},{"key":"d2s07","sec":"d2s07","sn":2,"en":7,"t":"KMS in depth","g":"Part B - Encryption and security operations","lv":"l200","min":25,"file":"season2/e07-kms-in-depth.html","exam":false},{"key":"d2s08","sec":"d2s08","sn":2,"en":8,"t":"Certificates, TLS and HSMs","g":"Part B - Encryption and security operations","lv":"l300","min":15,"file":"season2/e08-certificates-tls-and-hsms.html","exam":false},{"key":"d2s09","sec":"d2s09","sn":2,"en":9,"t":"Post-quantum cryptography","g":"Part B - Encryption and security operations","lv":"l300","min":15,"file":"season2/e09-post-quantum-cryptography.html","exam":false},{"key":"d2s10","sec":"d2s10","sn":2,"en":10,"t":"Central logging and detection","g":"Part B - Encryption and security operations","lv":"l300","min":25,"file":"season2/e10-central-logging-and-detection.html","exam":false},{"key":"d2s11","sec":"d2s11","sn":2,"en":11,"t":"Automated compliance","g":"Part B - Encryption and security operations","lv":"l300","min":25,"file":"season2/e11-automated-compliance.html","exam":false},{"key":"d2s12","sec":"d2s12","sn":2,"en":12,"t":"Data protection, sovereignty and residency","g":"Part C - Compliance and storage","lv":"l300","min":20,"file":"season2/e12-data-protection-sovereignty-and-residency.html","exam":false},{"key":"d2s13","sec":"d2s13","sn":2,"en":13,"t":"Audit trails, evidence and threat modeling","g":"Part C - Compliance and storage","lv":"l300","min":20,"file":"season2/e13-audit-trails-evidence-and-threat-modeling.html","exam":false},{"key":"d2s14","sec":"d2s14","sn":2,"en":14,"t":"Vulnerability scanning and patching","g":"Part C - Compliance and storage","lv":"l200","min":20,"file":"season2/e14-vulnerability-scanning-and-patching.html","exam":false},{"key":"d2s15","sec":"d2s15","sn":2,"en":15,"t":"Storage by access pattern","g":"Part C - Compliance and storage","lv":"l200","min":25,"file":"season2/e15-storage-by-access-pattern.html","exam":false},{"key":"d2s16","sec":"d2s16","sn":2,"en":16,"t":"S3 at scale","g":"Part C - Compliance and storage","lv":"l400","min":15,"file":"season2/e16-s3-at-scale.html","exam":false},{"key":"day2-exam","sec":"exam","sn":2,"en":17,"t":"Season finale: exam","g":"End of day","lv":"ex","min":30,"file":"season2/e17-season-finale.html","exam":true},{"key":"d3s01","sec":"d3s01","sn":3,"en":1,"t":"Compute selection","g":"Part A - Compute and containers","lv":"l200","min":15,"file":"season3/e01-compute-selection.html","exam":false},{"key":"d3s02","sec":"d3s02","sn":3,"en":2,"t":"Container platforms and scaling","g":"Part A - Compute and containers","lv":"l300","min":20,"file":"season3/e02-container-platforms-and-scaling.html","exam":false},{"key":"d3s03","sec":"d3s03","sn":3,"en":3,"t":"Ingress patterns","g":"Part A - Compute and containers","lv":"l300","min":20,"file":"season3/e03-ingress-patterns.html","exam":false},{"key":"d3s04","sec":"d3s04","sn":3,"en":4,"t":"Service-to-service networking","g":"Part A - Compute and containers","lv":"l300","min":20,"file":"season3/e04-service-to-service-networking.html","exam":false},{"key":"d3s05","sec":"d3s05","sn":3,"en":5,"t":"Container image supply chain","g":"Part A - Compute and containers","lv":"l300","min":15,"file":"season3/e05-container-image-supply-chain.html","exam":false},{"key":"d3s06","sec":"d3s06","sn":3,"en":6,"t":"Messaging semantics","g":"Part B - Event-driven and serverless","lv":"l200","min":25,"file":"season3/e06-messaging-semantics.html","exam":false},{"key":"d3s07","sec":"d3s07","sn":3,"en":7,"t":"Event routing across accounts and Regions","g":"Part B - Event-driven and serverless","lv":"l300","min":15,"file":"season3/e07-event-routing-across-accounts-and-regions.html","exam":false},{"key":"d3s08","sec":"d3s08","sn":3,"en":8,"t":"Durable workflows: Step Functions and durable Lambda","g":"Part B - Event-driven and serverless","lv":"l300","min":25,"file":"season3/e08-durable-workflows-step-functions-and-durable-lambda.html","exam":false},{"key":"d3s09","sec":"d3s09","sn":3,"en":9,"t":"Stateless apps and real time","g":"Part B - Event-driven and serverless","lv":"l300","min":15,"file":"season3/e09-stateless-apps-and-real-time.html","exam":false},{"key":"d3s10","sec":"d3s10","sn":3,"en":10,"t":"Integrating legacy systems","g":"Part B - Event-driven and serverless","lv":"l300","min":15,"file":"season3/e10-integrating-legacy-systems.html","exam":false},{"key":"d3s11","sec":"d3s11","sn":3,"en":11,"t":"Choosing a database","g":"Part C - Databases and analytics","lv":"l200","min":20,"file":"season3/e11-choosing-a-database.html","exam":false},{"key":"d3s12","sec":"d3s12","sn":3,"en":12,"t":"Relational HA and Aurora Global Database","g":"Part C - Databases and analytics","lv":"l300","min":25,"file":"season3/e12-relational-ha-and-aurora-global-database.html","exam":false},{"key":"d3s13","sec":"d3s13","sn":3,"en":13,"t":"NoSQL at global scale","g":"Part C - Databases and analytics","lv":"l300","min":20,"file":"season3/e13-nosql-at-global-scale.html","exam":false},{"key":"d3s14","sec":"d3s14","sn":3,"en":14,"t":"Caching","g":"Part C - Databases and analytics","lv":"l300","min":15,"file":"season3/e14-caching.html","exam":false},{"key":"d3s15","sec":"d3s15","sn":3,"en":15,"t":"Data lake and lakehouse","g":"Part C - Databases and analytics","lv":"l200","min":25,"file":"season3/e15-data-lake-and-lakehouse.html","exam":false},{"key":"d3s16","sec":"d3s16","sn":3,"en":16,"t":"Streaming and batch pipelines","g":"Part C - Databases and analytics","lv":"l300","min":20,"file":"season3/e16-streaming-and-batch-pipelines.html","exam":false},{"key":"d3s17","sec":"d3s17","sn":3,"en":17,"t":"Sharing data across accounts and partners","g":"Part C - Databases and analytics","lv":"l300","min":20,"file":"season3/e17-sharing-data-across-accounts-and-partners.html","exam":false},{"key":"d3s18","sec":"d3s18","sn":3,"en":18,"t":"Multi-tenant SaaS isolation","g":"Part D - Capstone","lv":"l400","min":25,"file":"season3/e18-multi-tenant-saas-isolation.html","exam":false},{"key":"day3-exam","sec":"exam","sn":3,"en":19,"t":"Season finale: exam","g":"End of day","lv":"ex","min":30,"file":"season3/e19-season-finale.html","exam":true},{"key":"d4s01","sec":"d4s01","sn":4,"en":1,"t":"Bedrock primer: APIs, tiers, quotas, inference profiles","g":"Part A - Generative AI architecture","lv":"l100","min":25,"file":"season4/e01-bedrock-primer-apis-tiers-quotas-inference-profiles.html","exam":false},{"key":"d4s02","sec":"d4s02","sn":4,"en":2,"t":"GenAI across many accounts","g":"Part A - Generative AI architecture","lv":"l300","min":20,"file":"season4/e02-genai-across-many-accounts.html","exam":false},{"key":"d4s03","sec":"d4s03","sn":4,"en":3,"t":"RAG architectures","g":"Part A - Generative AI architecture","lv":"l300","min":35,"file":"season4/e03-rag-architectures.html","exam":false},{"key":"d4s04","sec":"d4s04","sn":4,"en":4,"t":"Agents with AgentCore","g":"Part A - Generative AI architecture","lv":"l300","min":25,"file":"season4/e04-agents-with-agentcore.html","exam":false},{"key":"d4s05","sec":"d4s05","sn":4,"en":5,"t":"ML inference with SageMaker AI","g":"Part A - Generative AI architecture","lv":"l300","min":15,"file":"season4/e05-ml-inference-with-sagemaker-ai.html","exam":false},{"key":"d4s06","sec":"d4s06","sn":4,"en":6,"t":"Guardrails","g":"Part B - Responsible AI and AI operations","lv":"l300","min":25,"file":"season4/e06-guardrails.html","exam":false},{"key":"d4s07","sec":"d4s07","sn":4,"en":7,"t":"Securing agents and human approval","g":"Part B - Responsible AI and AI operations","lv":"l300","min":20,"file":"season4/e07-securing-agents-and-human-approval.html","exam":false},{"key":"d4s08","sec":"d4s08","sn":4,"en":8,"t":"AI audit trails and residency","g":"Part B - Responsible AI and AI operations","lv":"l300","min":20,"file":"season4/e08-ai-audit-trails-and-residency.html","exam":false},{"key":"d4s09","sec":"d4s09","sn":4,"en":9,"t":"AI cost and chargeback","g":"Part B - Responsible AI and AI operations","lv":"l300","min":20,"file":"season4/e09-ai-cost-and-chargeback.html","exam":false},{"key":"d4s10","sec":"d4s10","sn":4,"en":10,"t":"Evaluating and monitoring AI","g":"Part B - Responsible AI and AI operations","lv":"l300","min":15,"file":"season4/e10-evaluating-and-monitoring-ai.html","exam":false},{"key":"d4s11","sec":"d4s11","sn":4,"en":11,"t":"Purchase options","g":"Part C - Cost optimization","lv":"l200","min":20,"file":"season4/e11-purchase-options.html","exam":false},{"key":"d4s12","sec":"d4s12","sn":4,"en":12,"t":"Cost-aware design and rightsizing","g":"Part C - Cost optimization","lv":"l300","min":20,"file":"season4/e12-cost-aware-design-and-rightsizing.html","exam":false},{"key":"d4s13","sec":"d4s13","sn":4,"en":13,"t":"Data transfer and network cost","g":"Part C - Cost optimization","lv":"l300","min":25,"file":"season4/e13-data-transfer-and-network-cost.html","exam":false},{"key":"d4s14","sec":"d4s14","sn":4,"en":14,"t":"Cost visibility and allocation","g":"Part C - Cost optimization","lv":"l300","min":20,"file":"season4/e14-cost-visibility-and-allocation.html","exam":false},{"key":"d4s15","sec":"d4s15","sn":4,"en":15,"t":"Storage, database and observability cost","g":"Part C - Cost optimization","lv":"l300","min":25,"file":"season4/e15-storage-database-and-observability-cost.html","exam":false},{"key":"day4-exam","sec":"exam","sn":4,"en":16,"t":"Season finale: exam","g":"End of day","lv":"ex","min":30,"file":"season4/e16-season-finale.html","exam":true},{"key":"d5s01","sec":"d5s01","sn":5,"en":1,"t":"Strategy, assessment and waves","g":"Part A - Migration and modernization","lv":"l200","min":20,"file":"season5/e01-strategy-assessment-and-waves.html","exam":false},{"key":"d5s02","sec":"d5s02","sn":5,"en":2,"t":"Rehost and data migration","g":"Part A - Migration and modernization","lv":"l300","min":20,"file":"season5/e02-rehost-and-data-migration.html","exam":false},{"key":"d5s03","sec":"d5s03","sn":5,"en":3,"t":"Replatform and refactor","g":"Part A - Migration and modernization","lv":"l300","min":20,"file":"season5/e03-replatform-and-refactor.html","exam":false},{"key":"d5s04","sec":"d5s04","sn":5,"en":4,"t":"Legacy and mainframe modernization","g":"Part A - Migration and modernization","lv":"l300","min":15,"file":"season5/e04-legacy-and-mainframe-modernization.html","exam":false},{"key":"d5s05","sec":"d5s05","sn":5,"en":5,"t":"DR strategies","g":"Part B - DR and business continuity","lv":"l200","min":15,"file":"season5/e05-dr-strategies.html","exam":false},{"key":"d5s06","sec":"d5s06","sn":5,"en":6,"t":"Multi-Region recovery tooling","g":"Part B - DR and business continuity","lv":"l300","min":20,"file":"season5/e06-multi-region-recovery-tooling.html","exam":false},{"key":"d5s07","sec":"d5s07","sn":5,"en":7,"t":"Containers across clusters and Regions","g":"Part B - DR and business continuity","lv":"l300","min":15,"file":"season5/e07-containers-across-clusters-and-regions.html","exam":false},{"key":"d5s08","sec":"d5s08","sn":5,"en":8,"t":"Backup governance and ransomware protection","g":"Part B - DR and business continuity","lv":"l300","min":20,"file":"season5/e08-backup-governance-and-ransomware-protection.html","exam":false},{"key":"d5s09","sec":"d5s09","sn":5,"en":9,"t":"Resilience engineering and chaos tests","g":"Part B - DR and business continuity","lv":"l400","min":25,"file":"season5/e09-resilience-engineering-and-chaos-tests.html","exam":false},{"key":"d5s10","sec":"d5s10","sn":5,"en":10,"t":"CloudFormation and CDK","g":"Part C - IaC and CI/CD","lv":"l200","min":25,"file":"season5/e10-cloudformation-and-cdk.html","exam":false},{"key":"d5s11","sec":"d5s11","sn":5,"en":11,"t":"Policy as code and secrets","g":"Part C - IaC and CI/CD","lv":"l300","min":15,"file":"season5/e11-policy-as-code-and-secrets.html","exam":false},{"key":"d5s12","sec":"d5s12","sn":5,"en":12,"t":"Pipelines across accounts and Regions","g":"Part C - IaC and CI/CD","lv":"l300","min":20,"file":"season5/e12-pipelines-across-accounts-and-regions.html","exam":false},{"key":"d5s13","sec":"d5s13","sn":5,"en":13,"t":"DevSecOps and deployment strategies","g":"Part C - IaC and CI/CD","lv":"l300","min":20,"file":"season5/e13-devsecops-and-deployment-strategies.html","exam":false},{"key":"d5s14","sec":"d5s14","sn":5,"en":14,"t":"Metrics, logs and traces","g":"Part D - Observability and operations","lv":"l200","min":20,"file":"season5/e14-metrics-logs-and-traces.html","exam":false},{"key":"d5s15","sec":"d5s15","sn":5,"en":15,"t":"Multi-account observability","g":"Part D - Observability and operations","lv":"l300","min":15,"file":"season5/e15-multi-account-observability.html","exam":false},{"key":"d5s16","sec":"d5s16","sn":5,"en":16,"t":"Alerting, user experience and SLOs","g":"Part D - Observability and operations","lv":"l300","min":20,"file":"season5/e16-alerting-user-experience-and-slos.html","exam":false},{"key":"d5s17","sec":"d5s17","sn":5,"en":17,"t":"Operational automation","g":"Part D - Observability and operations","lv":"l300","min":20,"file":"season5/e17-operational-automation.html","exam":false},{"key":"d5s18","sec":"d5s18","sn":5,"en":18,"t":"Safe remediation and self-healing","g":"Part D - Observability and operations","lv":"l400","min":20,"file":"season5/e18-safe-remediation-and-self-healing.html","exam":false},{"key":"day5-exam","sec":"exam","sn":5,"en":19,"t":"Season finale: exam","g":"End of day","lv":"ex","min":30,"file":"season5/e19-season-finale.html","exam":true}];
+/* Shared prefs (theme, look, text size) and the settings dialog for standalone pages */
+var ROOT = 'sapc03-guide-v2', PREFKEY = 'sapc03-guide-v1:prefs';
+function lsGet(k){ try { return JSON.parse(localStorage.getItem(k)) || {}; } catch(e){ return {}; } }
+function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+var prefs = lsGet(PREFKEY);
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function $(s, r){ return (r || document).querySelector(s); }
+function $$(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function applyPrefs(){
+  var de = document.documentElement;
+  de.setAttribute('data-theme', prefs.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  de.setAttribute('data-skin', prefs.skin === 'classic' ? 'classic' : 'aws');
+  de.style.setProperty('--fs', (prefs.fs || 16) + 'px');
+  if ($('#thm')) $('#thm').textContent = de.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark';
+  if ($('#skn')) $('#skn').textContent = prefs.skin === 'classic' ? 'Classic (switch to AWS 2026)' : 'AWS 2026 (switch to classic)';
+  if ($('#fsv')) $('#fsv').textContent = (prefs.fs || 16) + 'px';
+}
+function savePrefs(){ var all = lsGet(PREFKEY); ['theme', 'skin', 'fs'].forEach(function(k){ all[k] = prefs[k]; }); lsSet(PREFKEY, all); }
+applyPrefs();
+(function(){
+  var bk = $('#setbk'); if (!bk) return;
+  $('#thm').onclick = function(){ prefs.theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; savePrefs(); applyPrefs(); };
+  $('#skn').onclick = function(){ prefs.skin = prefs.skin === 'classic' ? 'aws' : 'classic'; savePrefs(); applyPrefs(); };
+  $('#fsm').onclick = function(){ prefs.fs = Math.max(13, (prefs.fs || 16) - 1); savePrefs(); applyPrefs(); };
+  $('#fsp').onclick = function(){ prefs.fs = Math.min(22, (prefs.fs || 16) + 1); savePrefs(); applyPrefs(); };
+  $('#setbtn').onclick = function(){ bk.hidden = false; $('#setx').focus(); };
+  $('#setx').onclick = function(){ bk.hidden = true; };
+  bk.addEventListener('click', function(e){ if (e.target === bk) bk.hidden = true; });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') bk.hidden = true; });
+})();
+
+/* ===================== SEASONS AND EPISODES (shared by the home page and the episode picker) =====================
+   DAYS = the seasons (days.json), BOOK = every episode in order: {key, sec, sn, en, t, g, lv, min, file, exam}.
+   Progress per episode: localStorage sapc03-guide-v2:<key> (read = finished, q = best quiz score, tm = study time).
+   sapc03-guide-v2:book = {last, lastAt, pos:{key:{y, p}}, season} = where you are and how far into each episode. */
+var EP = (function(){
+  var R = 'sapc03-guide-v2', BK = R + ':book';
+  function get(k){ try { return JSON.parse(localStorage.getItem(k)) || {}; } catch(e){ return {}; } }
+  function put(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+  function e(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function st(c){ return get(R + ':' + c.key); }
+  function done(c){ var s = st(c); return !!(s.read && s.read[c.sec]); }
+  function book(){ return get(BK); }
+  function prog(c){ if (done(c)) return 1; var p = (book().pos || {})[c.key]; return p && p.p ? Math.min(0.99, p.p) : 0; }
+  function hm(m){ m = Math.round(m); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + ('0' + m % 60).slice(-2) + 'm'; }
+  function code(c){ return 'S' + c.sn + ':E' + c.en; }
+  function name(d){ return d.title.replace(/^Day \d+ - /, ''); }
+  function eps(sn){ return BOOK.filter(function(c){ return c.sn === sn; }); }
+  function lvl(lv){ return lv === 'lt' ? 'GO' : lv === 'ex' ? 'EXAM' : 'L' + lv.slice(1); }
+  /* up next: the episode you were in if unfinished, else the first unfinished one after it, else the first unfinished one */
+  function nextUp(){
+    var b = book(), i = -1, k;
+    BOOK.forEach(function(c, n){ if (c.key === b.last) i = n; });
+    if (i >= 0 && !done(BOOK[i])) return {c:BOOK[i], how:'resume'};
+    for (k = i + 1; k < BOOK.length; k++) if (!done(BOOK[k])) return {c:BOOK[k], how:i >= 0 ? 'next' : 'start'};
+    for (k = 0; k < BOOK.length; k++) if (!done(BOOK[k])) return {c:BOOK[k], how:'gap'};
+    return null;
+  }
+  function seasonStats(sn){
+    var l = eps(sn), d = l.filter(done).length, min = l.reduce(function(a, c){ return a + c.min; }, 0);
+    var left = l.reduce(function(a, c){ return a + c.min * (1 - prog(c)); }, 0);
+    return {n:l.length, done:d, min:min, left:left};
+  }
+  /* season pills: Season 1 ... Season 5 with episode count and length */
+  function pills(sel){
+    return '<div class="seasons" role="tablist">' + DAYS.map(function(d){
+      var s = seasonStats(d.n);
+      return '<button type="button" role="tab" class="season' + (d.n === sel ? ' on' : '') + (s.done === s.n ? ' all' : '') + '" data-sn="' + d.n + '" aria-selected="' + (d.n === sel) + '" title="' + e(name(d) + ': ' + d.subtitle) + '">' +
+        '<b>Season ' + d.n + '</b><span>' + s.done + '/' + s.n + ' &middot; ' + hm(s.min) + '</span><i style="width:' + (100 * s.done / s.n).toFixed(0) + '%"></i></button>';
+    }).join('') + '</div>';
+  }
+  /* one season: heading, then one row per episode, grouped by part */
+  function list(sn, rel, cur){
+    var d = DAYS[sn - 1], s = seasonStats(sn), up = nextUp(), lastG = null;
+    var html = '<div class="shead"><h2>Season ' + sn + ': ' + e(name(d)) + '</h2><span class="small">' + e(d.subtitle) + '</span><span class="sst">' + s.n + ' episodes &middot; ' + hm(s.min) + (s.done && s.done < s.n ? ' &middot; ' + hm(s.left) + ' left' : '') + (s.done === s.n ? ' &middot; finished' : '') + '</span></div><div class="eps">';
+    eps(sn).forEach(function(c){
+      if (c.g !== lastG && c.g !== 'Start' && c.g !== 'End of day') { lastG = c.g; html += '<div class="epart">' + e(c.g.replace(/^Part ([A-Z]) - /, 'Part $1: ')) + '</div>'; }
+      else if (c.g !== lastG) lastG = c.g;
+      var sx = st(c), r = sx.q && sx.q[c.sec], isD = !!(sx.read && sx.read[c.sec]), p = prog(c);
+      var q = r ? '<span class="eq ' + (r.c / r.t >= (c.exam ? 0.85 : 0.8) ? 'ok' : 'bad') + '" title="Best quiz score">' + r.c + '/' + r.t + '</span>' : '<span class="eq"></span>';
+      html += '<a class="ep' + (isD ? ' done' : '') + (up && up.c.key === c.key ? ' up' : '') + (cur === c.key ? ' cur' : '') + '" href="' + rel + c.file + '" title="' + e(code(c) + ' ' + c.t + ' - ' + c.min + ' min' + (isD ? ' - finished' : p ? ' - ' + Math.round(p * 100) + '% in' : '')) + '">' +
+        '<span class="en">' + (c.exam ? '&#9733;' : c.en) + '</span><span class="eb"><span class="et">' + e(c.t) + '</span><span class="ebar"><i style="width:' + (isD ? 0 : p * 100).toFixed(0) + '%"></i></span></span>' +
+        '<span class="lv ' + c.lv + '">' + lvl(c.lv) + '</span>' + q + '<span class="ed">' + c.min + 'm</span><span class="ek" aria-label="' + (isD ? 'finished' : 'not finished') + '">' + (isD ? '&#10003;' : '') + '</span></a>';
+    });
+    return html + '</div>';
+  }
+  return {get:get, put:put, st:st, done:done, book:book, prog:prog, hm:hm, code:code, name:name, eps:eps, nextUp:nextUp, seasonStats:seasonStats, pills:pills, list:list, esc:e, BK:BK, R:R};
+})();
+
+/* ---------- acronym tooltips ----------
+   Every occurrence of a known acronym (also its plural with s) in the page text gets a dotted
+   underline and a tooltip: full form - one-line definition. Add new acronyms here (all days share it). */
+var ABBR = {
+  'ABAC':'Attribute-based access control - access decided by matching tags on the principal and on the resource, so one policy scales across many projects.',
+  'ACL':'Access control list - a list of grants; in S3 a legacy cross-account grant, in a VPC see network ACL.',
+  'NACL':'Network access control list - stateless allow and deny rules applied at the subnet boundary, evaluated in rule-number order.',
+  'ACM':'AWS Certificate Manager - issues, imports, stores and renews TLS certificates for AWS services.',
+  'AD':'Active Directory - Microsoft directory service for users, groups and computers.',
+  'AFT':'Account Factory for Terraform - Control Tower account vending driven by a Terraform pipeline.',
+  'AI':'Artificial intelligence.',
+  'ALB':'Application Load Balancer - layer 7 HTTP/HTTPS load balancer with host, path and header routing.',
+  'AMI':'Amazon Machine Image - the template an EC2 instance is launched from.',
+  'API':'Application programming interface - the calls a service accepts.',
+  'ARN':'Amazon Resource Name - the globally unique identifier of an AWS resource, used in policies.',
+  'AZ':'Availability Zone - one or more isolated data centres inside a Region, with separate power and networking.',
+  'BGP':'Border Gateway Protocol - the routing protocol that exchanges routes over Direct Connect and VPN.',
+  'BYOIP':'Bring your own IP - use public address ranges you own inside AWS.',
+  'CA':'Certificate authority - the entity that signs and issues certificates.',
+  'CDC':'Change data capture - continuous replication of database changes after the initial load.',
+  'CDK':'AWS Cloud Development Kit - define infrastructure in a programming language; it synthesizes CloudFormation templates.',
+  'CDN':'Content delivery network - edge caches close to users (CloudFront on AWS).',
+  'CI/CD':'Continuous integration and continuous delivery - automated build, test and deploy pipelines.',
+  'CIDR':'Classless Inter-Domain Routing - IP range notation such as 10.0.0.0/16 (the /16 is the prefix length).',
+  'CLI':'Command line interface - the aws command.',
+  'CMK':'Customer managed key - a KMS key that you create, own and control (policy, rotation, deletion).',
+  'CRL':'Certificate revocation list - a signed list of certificates that are no longer trusted.',
+  'CSPM':'Cloud security posture management - automated checks of resources against security best practices (Security Hub CSPM).',
+  'DDoS':'Distributed denial of service - an attack that floods a target from many sources.',
+  'DLQ':'Dead-letter queue - where messages or events go after failing processing too many times.',
+  'DMS':'AWS Database Migration Service - migrates and continuously replicates databases.',
+  'DNS':'Domain Name System - translates names into IP addresses.',
+  'DR':'Disaster recovery - restoring a workload after a major failure, measured by RTO and RPO.',
+  'DX':'AWS Direct Connect - a private, dedicated network connection from your site to AWS.',
+  'EBS':'Amazon Elastic Block Store - block storage volumes attached to EC2 instances in one AZ.',
+  'EC2':'Amazon Elastic Compute Cloud - virtual servers (instances).',
+  'ECMP':'Equal-cost multi-path routing - spreads traffic across several paths of the same cost (for example several VPN tunnels on a Transit Gateway).',
+  'ECR':'Amazon Elastic Container Registry - stores and scans container images.',
+  'ECS':'Amazon Elastic Container Service - AWS-native container orchestration.',
+  'EFS':'Amazon Elastic File System - managed NFS file system for Linux, across AZs.',
+  'EIP':'Elastic IP address - a static public IPv4 address you allocate to your account.',
+  'EKS':'Amazon Elastic Kubernetes Service - managed Kubernetes.',
+  'ENI':'Elastic network interface - a virtual network card in a subnet with its own IPs and security groups.',
+  'GENEVE':'Generic Network Virtualization Encapsulation - the tunnel protocol Gateway Load Balancer uses to reach appliances (UDP 6081).',
+  'GWLB':'Gateway Load Balancer - sends traffic transparently through fleets of third-party virtual appliances.',
+  'HA':'High availability - the workload keeps serving when a component or an AZ fails.',
+  'HSM':'Hardware security module - tamper-resistant hardware that generates and stores keys (CloudHSM is single-tenant).',
+  'IaC':'Infrastructure as code - infrastructure defined in templates or code and deployed by tools such as CloudFormation.',
+  'IAM':'AWS Identity and Access Management - users, roles and policies that control access to AWS.',
+  'IdP':'Identity provider - the system that authenticates users and asserts who they are (for example Okta or Microsoft Entra ID).',
+  'IGW':'Internet gateway - the VPC component that connects public subnets to the internet.',
+  'IMDSv2':'Instance Metadata Service version 2 - session-token protected access to EC2 instance metadata and credentials.',
+  'IPAM':'Amazon VPC IP Address Manager - plans, allocates and monitors IP address space across accounts and Regions.',
+  'IRSA':'IAM roles for service accounts - the older EKS way to give pods IAM roles, through a per-cluster OIDC provider.',
+  'JWT':'JSON Web Token - a signed token carrying claims, used by OIDC and OAuth 2.0.',
+  'KMS':'AWS Key Management Service - creates and controls encryption keys; keys never leave its HSMs unencrypted.',
+  'LLM':'Large language model - a foundation model trained on text that generates text.',
+  'MFA':'Multi-factor authentication - a second proof of identity on top of a password.',
+  'MGN':'AWS Transform MGN (formerly AWS Application Migration Service) - block-level server replication for rehosting.',
+  'NAT':'Network address translation - lets private addresses reach other networks behind a shared address.',
+  'NLB':'Network Load Balancer - layer 4 TCP/UDP/TLS load balancer with static IPs and very high throughput.',
+  'OAuth':'Open authorization standard (OAuth 2.0) - delegated authorization with access tokens.',
+  'OCSF':'Open Cybersecurity Schema Framework - the common schema Amazon Security Lake converts security data into.',
+  'OIDC':'OpenID Connect - an identity layer on OAuth 2.0 used for federated sign-in with JSON tokens.',
+  'OU':'Organizational unit - a container of accounts inside AWS Organizations; policies attached to it apply to all accounts below.',
+  'PCI':'Payment Card Industry - the PCI DSS security standard for card data.',
+  'PII':'Personally identifiable information - data that identifies a person.',
+  'PKCE':'Proof Key for Code Exchange - protects the OAuth authorization code flow for apps that cannot keep a secret.',
+  'PKI':'Public key infrastructure - the certificate authorities, certificates and policies that establish trust.',
+  'PQC':'Post-quantum cryptography - algorithms (such as ML-KEM and ML-DSA) designed to resist attacks by quantum computers.',
+  'RAG':'Retrieval-augmented generation - the model answers using documents retrieved for the question.',
+  'RAM':'AWS Resource Access Manager - shares resources such as subnets or Transit Gateways with other accounts or the organization.',
+  'RBAC':'Role-based access control - permissions attached to job roles.',
+  'RCP':'Resource control policy - an AWS Organizations policy that sets the maximum permissions on resources in member accounts, whoever calls them.',
+  'RDS':'Amazon Relational Database Service - managed relational databases.',
+  'RPO':'Recovery point objective - the maximum data loss you accept, measured in time.',
+  'RTO':'Recovery time objective - the maximum time to restore service after a failure.',
+  'S3':'Amazon Simple Storage Service - object storage.',
+  'SaaS':'Software as a service.',
+  'SAML':'Security Assertion Markup Language 2.0 - an XML-based standard for federated sign-in.',
+  'SCIM':'System for Cross-domain Identity Management - a standard to provision users and groups automatically from an IdP.',
+  'SCP':'Service control policy - an AWS Organizations policy that sets the maximum permissions for IAM users and roles in member accounts; it never grants.',
+  'SDK':'Software development kit.',
+  'SG':'Security group - a stateful, allow-only virtual firewall on a network interface.',
+  'SLA':'Service level agreement - the availability AWS commits to for a service.',
+  'SLO':'Service level objective - the reliability target you set for your own service.',
+  'SNS':'Amazon Simple Notification Service - pub/sub fan-out of messages.',
+  'SQS':'Amazon Simple Queue Service - managed message queues.',
+  'SSO':'Single sign-on - one sign-in for many applications and accounts.',
+  'STS':'AWS Security Token Service - issues temporary credentials (AssumeRole and federation).',
+  'TGW':'AWS Transit Gateway - a regional hub router that connects VPCs, VPNs and Direct Connect.',
+  'TLS':'Transport Layer Security - encryption in transit (HTTPS).',
+  'TTL':'Time to live - how long a record, cache entry or item stays valid.',
+  'VGW':'Virtual private gateway - the VPN and Direct Connect endpoint attached to a single VPC.',
+  'VIF':'Virtual interface - a logical connection over Direct Connect: private, public or transit.',
+  'VPC':'Amazon Virtual Private Cloud - your isolated network in an AWS Region.',
+  'VPCE':'VPC endpoint - private access from a VPC to an AWS or partner service without the internet.',
+  'VPN':'Virtual private network - encrypted IPsec tunnels over the internet.',
+  'WAF':'AWS WAF - web application firewall for HTTP requests to CloudFront, ALB, API Gateway and others.',
+  'XKS':'External key store - KMS keys backed by key material in an HSM you run outside AWS.',
+  'ACME':'Automatic Certificate Management Environment - a protocol for requesting and renewing certificates automatically.',
+  'AES':'Advanced Encryption Standard - the symmetric cipher used by KMS symmetric keys (AES-256-GCM).',
+  'ARC':'Amazon Application Recovery Controller - routing control, readiness, zonal shift and Region switch for failover.',
+  'AS2':'Applicability Statement 2 - signed, encrypted business-to-business file exchange over HTTP (Transfer Family supports it).',
+  'ASFF':'AWS Security Finding Format - the JSON schema for findings in Security Hub CSPM.',
+  'ASN':'Autonomous System Number - the number that identifies a network in BGP.',
+  'BAA':'Business Associate Addendum - the HIPAA contract you accept with AWS (in AWS Artifact) before storing health data.',
+  'BFD':'Bidirectional Forwarding Detection - detects a failed link in well under a second so BGP can fail over quickly.',
+  'CIS':'Center for Internet Security - publishes security hardening benchmarks (a Security Hub CSPM standard).',
+  'CISA':'Cybersecurity and Infrastructure Security Agency - US agency that keeps the catalog of known exploited vulnerabilities.',
+  'CNAME':'Canonical name record - a DNS alias to another name; not allowed at the zone apex (use a Route 53 alias record).',
+  'CNG':'Cryptography API: Next Generation - the Windows cryptography interface (CloudHSM provides a provider for it).',
+  'CNSA':'Commercial National Security Algorithm Suite - the NSA set of approved algorithms (CNSA 2.0 adds post-quantum ones).',
+  'CRR':'Cross-Region Replication - S3 copies new objects asynchronously to a bucket in another Region.',
+  'CRT':'AWS Common Runtime - the high-performance transfer library used by newer AWS SDKs and the CLI for S3.',
+  'CSP':'Content Security Policy - a browser security header that limits where scripts and content may load from.',
+  'CVE':'Common Vulnerabilities and Exposures - the public identifier for a known software vulnerability (for example CVE-2024-1234).',
+  'CVSS':'Common Vulnerability Scoring System - a 0-10 severity score for vulnerabilities.',
+  'DFS':'Distributed File System - Windows namespaces that join many SMB shares into one tree (FSx for Windows supports it).',
+  'DGA':'Domain generation algorithm - malware that invents many domain names to reach its command server.',
+  'DoH':'DNS over HTTPS - DNS queries sent encrypted inside HTTPS.',
+  'DSSE':'Dual-layer server-side encryption - S3 applies two independent layers of encryption with KMS keys.',
+  'DTO':'Data transfer out - traffic leaving AWS or a Region, billed per GB.',
+  'ECC':'Elliptic curve cryptography - public-key cryptography with smaller keys than RSA.',
+  'ECDH':'Elliptic-curve Diffie-Hellman - the classical key agreement used in TLS today.',
+  'EDNS0':'Extension mechanisms for DNS - lets a resolver pass extra data such as the client subnet.',
+  'EPSS':'Exploit Prediction Scoring System - the probability that a vulnerability will be exploited soon.',
+  'FIPS':'Federal Information Processing Standards - US government standards; FIPS 140-3 validates cryptographic modules.',
+  'FSBP':'AWS Foundational Security Best Practices - the baseline standard in Security Hub CSPM.',
+  'FTPS':'FTP over TLS - file transfer protocol with TLS encryption.',
+  'GA':'General availability - a feature is released for production use (not preview).',
+  'GCM':'Galois/Counter Mode - an AES mode that encrypts and authenticates data.',
+  'GDPR':'General Data Protection Regulation - the EU law on personal data protection.',
+  'GUID':'Globally unique identifier.',
+  'HDD':'Hard disk drive - magnetic storage (EBS st1 and sc1 are HDD-backed).',
+  'HDFS':'Hadoop Distributed File System.',
+  'HIPAA':'Health Insurance Portability and Accountability Act - the US law protecting health information.',
+  'HMAC':'Hash-based message authentication code - a keyed hash that proves a message was not changed (KMS has HMAC keys).',
+  'HPC':'High-performance computing - large parallel compute jobs (FSx for Lustre is the usual file system).',
+  'HSTS':'HTTP Strict Transport Security - a header telling browsers to use HTTPS only.',
+  'IOPS':'Input/output operations per second - a storage performance measure.',
+  'ISO':'International Organization for Standardization - publishes standards such as ISO 27001.',
+  'JCE':'Java Cryptography Extension - the Java cryptography interface (CloudHSM provides a provider for it).',
+  'KEM':'Key encapsulation mechanism - wraps a shared secret with a public key (ML-KEM is the post-quantum one).',
+  'LACP':'Link Aggregation Control Protocol - the protocol that bundles links into a LAG.',
+  'LAG':'Link aggregation group - several Direct Connect ports bundled into one logical connection.',
+  'MACsec':'IEEE 802.1AE MAC Security - layer 2 encryption on a single link (available on dedicated Direct Connect ports at certain speeds).',
+  'MED':'Multi-Exit Discriminator - a BGP attribute that suggests which entry point to prefer.',
+  'ML':'Machine learning.',
+  'ML-DSA':'Module-Lattice-Based Digital Signature Algorithm (NIST FIPS 204) - a post-quantum signature algorithm.',
+  'ML-KEM':'Module-Lattice-Based Key-Encapsulation Mechanism (NIST FIPS 203) - post-quantum key establishment.',
+  'MTU':'Maximum transmission unit - the largest packet size a link carries.',
+  'mTLS':'Mutual TLS - both client and server present certificates and verify each other.',
+  'NFS':'Network File System - the Unix and Linux file-sharing protocol (EFS, FSx for ONTAP and OpenZFS).',
+  'NIST':'National Institute of Standards and Technology - US standards body (SP 800-53 controls, post-quantum standards).',
+  'NTFS':'NT File System - the Windows file system and its permission model.',
+  'NTP':'Network Time Protocol.',
+  'NVD':'National Vulnerability Database - NIST database of CVEs with severity data.',
+  'OTel':'OpenTelemetry - the open standard for metrics, logs and traces.',
+  'PHI':'Protected health information - health data covered by HIPAA.',
+  'PHZ':'Private hosted zone - a Route 53 DNS zone visible only in the VPCs associated with it.',
+  'PKCS':'Public-Key Cryptography Standards - PKCS #11 is the standard HSM programming interface.',
+  'POP':'Point of presence - a CloudFront edge location.',
+  'POSIX':'Portable Operating System Interface - standard Unix file and permission semantics.',
+  'PPS':'Packets per second.',
+  'QPS':'Queries per second.',
+  'RSA':'Rivest-Shamir-Adleman - a widely used public-key algorithm (not quantum-safe).',
+  'RTC':'S3 Replication Time Control - replicates most objects within seconds and 99.99% within 15 minutes, with metrics.',
+  'SAST':'Static application security testing - scanning source code for flaws.',
+  'SBOM':'Software bill of materials - the list of components and versions inside software.',
+  'SCA':'Software composition analysis - scanning third-party dependencies for known vulnerabilities.',
+  'SFTP':'SSH File Transfer Protocol.',
+  'SIEM':'Security information and event management - a central tool that collects and correlates security logs and alerts.',
+  'SLH-DSA':'Stateless Hash-Based Digital Signature Algorithm (NIST FIPS 205) - a hash-based post-quantum signature.',
+  'SMB':'Server Message Block - the Windows file-sharing protocol (FSx for Windows File Server).',
+  'SOC':'System and Organization Controls - independent audit reports (SOC 1, 2, 3) available in AWS Artifact.',
+  'SRA':'AWS Security Reference Architecture - AWS guidance for security accounts and services in a multi-account setup.',
+  'SRR':'Same-Region Replication - S3 copies new objects asynchronously to another bucket in the same Region.',
+  'SSD':'Solid state drive - flash storage (EBS gp3 and io2 are SSD-backed).',
+  'SSE':'Server-side encryption - the service encrypts data at rest (for example SSE-S3, SSE-KMS).',
+  'SSM':'AWS Systems Manager (its old name was Simple Systems Manager, hence SSM).',
+  'STRIDE':'Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege - threat modeling categories.',
+  'iSCSI':'Internet Small Computer Systems Interface - block storage over an IP network (FSx for ONTAP, Volume Gateway).',
+  'ACID':'Atomicity, consistency, isolation, durability - the guarantees of a database transaction.',
+  'ACU':'Aurora capacity unit - Aurora Serverless v2 capacity, about 2 GiB of memory with matching CPU.',
+  'ALPN':'Application-Layer Protocol Negotiation - TLS extension that picks HTTP/1.1, HTTP/2 or gRPC.',
+  'AMQP':'Advanced Message Queuing Protocol - open messaging protocol (RabbitMQ, Amazon MQ).',
+  'ASG':'Auto Scaling group - a fleet of EC2 instances that EC2 Auto Scaling keeps at the desired size.',
+  'ASL':'Amazon States Language - the JSON language that defines Step Functions workflows.',
+  'BI':'Business intelligence - dashboards and reports on analytical data.',
+  'CNCF':'Cloud Native Computing Foundation - hosts Kubernetes and related open-source projects.',
+  'CPU':'Central processing unit.',
+  'CQL':'Cassandra Query Language - the query language of Apache Cassandra and Amazon Keyspaces.',
+  'CRDT':'Conflict-free replicated data type - a data structure whose concurrent updates always merge cleanly.',
+  'DAX':'DynamoDB Accelerator - an in-memory, write-through cache in front of DynamoDB (microsecond reads).',
+  'DDL':'Data definition language - SQL that creates or changes tables (CREATE, ALTER).',
+  'DPU':'Data Processing Unit - the compute unit AWS Glue jobs are billed by.',
+  'DSQL':'Amazon Aurora DSQL - serverless distributed SQL database with active-active multi-Region writes.',
+  'EFO':'Enhanced fan-out - a Kinesis consumer with its own dedicated read throughput per shard.',
+  'EMR':'Amazon EMR (formerly Elastic MapReduce) - managed Spark, Hive, Presto and other big-data frameworks.',
+  'ESM':'Event source mapping - the Lambda poller that reads batches from SQS, Kinesis, DynamoDB Streams or Kafka and invokes a function.',
+  'ETL':'Extract, transform, load - moving data from sources into a target in a new shape.',
+  'FIFO':'First in, first out - SQS or SNS type that keeps order within a message group and removes duplicates.',
+  'GPU':'Graphics processing unit - accelerator used for ML training and inference.',
+  'GSI':'Global secondary index - a DynamoDB index with a different partition key, eventually consistent.',
+  'HPA':'Horizontal Pod Autoscaler - Kubernetes controller that changes the number of pod replicas from metrics.',
+  'JDBC':'Java Database Connectivity - standard API for connecting applications to databases.',
+  'JMS':'Java Message Service - the Java messaging API supported by ActiveMQ.',
+  'JWKS':'JSON Web Key Set - the published public keys used to verify JWT signatures.',
+  'KEDA':'Kubernetes Event-driven Autoscaling - scales pods from event sources such as queue depth, including to zero.',
+  'LRU':'Least recently used - a cache eviction policy.',
+  'LSI':'Local secondary index - a DynamoDB index with the same partition key and a different sort key; created with the table.',
+  'M2M':'Machine-to-machine - calls between services with no human user (OAuth client credentials).',
+  'MQTT':'Message Queuing Telemetry Transport - lightweight publish/subscribe protocol for devices.',
+  'MREC':'Multi-Region eventual consistency - DynamoDB global tables mode with asynchronous replication, last writer wins.',
+  'MRSC':'Multi-Region strong consistency - DynamoDB global tables mode with synchronous replication across three Regions (RPO of zero).',
+  'MSK':'Amazon Managed Streaming for Apache Kafka - managed Kafka clusters (provisioned, Serverless, Express brokers).',
+  'NMS':'.NET Message Service - the .NET counterpart of JMS for ActiveMQ.',
+  'OCI':'Open Container Initiative - the standard format for container images and artifacts.',
+  'OLAP':'Online analytical processing - large scans and aggregations (data warehouses).',
+  'OLTP':'Online transaction processing - many small, fast reads and writes (application databases).',
+  'OPA':'Open Policy Agent - open-source policy engine (Gatekeeper uses it as a Kubernetes admission controller).',
+  'ORC':'Optimized Row Columnar - a columnar file format for analytics.',
+  'PITR':'Point-in-time recovery - continuous backups that restore to any second in the retention window.',
+  'QUIC':'A UDP-based encrypted transport protocol that HTTP/3 runs on.',
+  'RCU':'Read capacity unit - DynamoDB provisioned read throughput unit.',
+  'RPU':'Redshift Processing Unit - the capacity unit of Redshift Serverless.',
+  'SigV4':'Signature Version 4 - how AWS API requests are signed with credentials.',
+  'SigV4A':'Signature Version 4A - multi-Region variant of SigV4 (used by Multi-Region Access Points and global endpoints).',
+  'SOAP':'Simple Object Access Protocol - XML-based web service protocol used by many legacy systems.',
+  'STOMP':'Simple Text Oriented Messaging Protocol - text-based messaging protocol (ActiveMQ, RabbitMQ).',
+  'UDP':'User Datagram Protocol - connectionless transport (DNS, gaming, video, QUIC).',
+  'UUID':'Universally unique identifier.',
+  'VTL':'Velocity Template Language - the mapping template language of API Gateway REST APIs.',
+  'WCU':'Write capacity unit - DynamoDB provisioned write throughput unit.',
+  'XML':'Extensible Markup Language.',
+  'gRPC':'An HTTP/2-based remote procedure call framework (supported by ALB).',
+  'vCPU':'Virtual CPU - one thread of a physical core; the unit of EC2 and Fargate compute.',
+  'A2A':'Agent2Agent protocol - open protocol for one agent to hand tasks to another agent.',
+  'ACK':'AWS Controllers for Kubernetes - manage AWS resources from Kubernetes manifests.',
+  'ADOT':'AWS Distro for OpenTelemetry - AWS-supported OpenTelemetry SDKs and collector.',
+  'ADS':'AWS Application Discovery Service - legacy server discovery service, closed to new customers 7 Nov 2025.',
+  'AG-UI':'Agent-User Interaction protocol - streams agent events to a user interface.',
+  'ANN':'Approximate nearest neighbour - fast vector search that finds close matches without comparing every vector.',
+  'ANR':'Application Not Responding - the Android frozen-app error, tracked by CloudWatch RUM.',
+  'BDA':'Amazon Bedrock Data Automation - managed parsing of documents, tables, charts and images.',
+  'BMS':'Basic Mapping Support - CICS terminal screen definitions.',
+  'BYOL':'Bring your own license - use licenses you already own on AWS.',
+  'CFN':'AWS CloudFormation.',
+  'CI':'Continuous integration - automated build and test on every commit.',
+  'CICS':'Customer Information Control System - IBM mainframe online transaction monitor.',
+  'CMDB':'Configuration management database - inventory of IT assets and their relationships.',
+  'COBOL':'Common Business-Oriented Language - the classic mainframe business programming language.',
+  'CQRS':'Command Query Responsibility Segregation - separate models for writes and reads.',
+  'CUR':'AWS Cost and Usage Report - the detailed line-item billing export (CUR 2.0 through Data Exports).',
+  'DCU':'DMS capacity unit - the capacity unit of AWS DMS Serverless.',
+  'DLM':'Amazon Data Lifecycle Manager - schedules, copies and expires EBS snapshots and EBS-backed AMIs.',
+  'DRS':'AWS Elastic Disaster Recovery - continuous block-level replication of servers for recovery in minutes.',
+  'DSL':'Domain-specific language - a small language for one job, such as Guard rules.',
+  'EBCDIC':'Extended Binary Coded Decimal Interchange Code - the mainframe character encoding.',
+  'ELB':'Elastic Load Balancing - the AWS load balancer family (ALB, NLB, GWLB).',
+  'EMF':'CloudWatch embedded metric format - structured log lines from which CloudWatch extracts metrics.',
+  'FIS':'AWS Fault Injection Service - runs controlled fault experiments (chaos engineering) with stop conditions.',
+  'FM':'Foundation model - a large pre-trained model used through prompts.',
+  'FOCUS':'FinOps Open Cost and Usage Specification - a vendor-neutral billing data schema.',
+  'FinOps':'Cloud financial management - finance and engineering working together on cloud cost.',
+  'HAR':'HTTP Archive - a recording of page requests and their timings.',
+  'HNSW':'Hierarchical navigable small world - a layered graph index for approximate nearest neighbour search.',
+  'IA':'Infrequent Access - a cheaper storage tier with a retrieval fee (S3, EFS).',
+  'ITSM':'IT service management - ticketing, incident and change tools.',
+  'JCL':'Job Control Language - defines mainframe batch job streams.',
+  'JSONL':'JSON Lines - one JSON record per line (Bedrock batch inference input).',
+  'KB':'Knowledge base - a Bedrock resource that ingests documents and serves retrieval for RAG.',
+  'MAP':'AWS Migration Acceleration Program - the AWS migration methodology (assess, mobilize, migrate and modernize) with funding.',
+  'MCP':'Model Context Protocol - open protocol that lets agents discover and call tools.',
+  'MPA':'Multi-party approval - an approval team must jointly authorize a sensitive operation (AWS Backup vault access).',
+  'MRN':'Medical record number - a patient identifier.',
+  'NVMe':'Non-Volatile Memory Express - the fast interface for local SSD instance storage.',
+  'OAM':'CloudWatch Observability Access Manager - sinks and links that share telemetry across accounts.',
+  'ODCR':'On-Demand Capacity Reservation - reserved EC2 capacity in one AZ, billed at On-Demand rates.',
+  'OTLP':'OpenTelemetry Protocol - the wire format for sending metrics, logs and traces.',
+  'PT':'Provisioned Throughput - Bedrock model units bought by the hour for a fixed throughput.',
+  'PromQL':'Prometheus Query Language - the query language for Prometheus time series.',
+  'QA':'Quality assurance - the people or stage that test releases.',
+  'RI':'Reserved Instance - a 1- or 3-year commitment to an instance configuration for a discount.',
+  'RPM':'Requests per minute - a per-model request quota in Bedrock.',
+  'RUM':'CloudWatch real user monitoring - telemetry from real users\' browsers and mobile apps.',
+  'SAM':'AWS Serverless Application Model - a CloudFormation extension for serverless applications.',
+  'SCT':'AWS Schema Conversion Tool - converts database schemas and code between engines.',
+  'SLI':'Service level indicator - the measured signal (for example latency under 300 ms) that an SLO targets.',
+  'SOP':'Standard operating procedure - a documented operational or recovery runbook.',
+  'TCO':'Total cost of ownership - the full cost compared in a migration business case.',
+  'TDS':'Tabular Data Stream - the SQL Server wire protocol (Babelfish speaks it).',
+  'TPD':'Tokens per day - an account-level daily token quota in Bedrock.',
+  'TPM':'Tokens per minute - a per-model token quota in Bedrock, also the sizing unit of the Reserved tier.',
+  'TTFT':'Time to first token - how long until a streaming model response starts.',
+  'VSAM':'Virtual Storage Access Method - record-oriented mainframe file storage.',
+  'WORM':'Write once, read many - data that cannot be changed or deleted until its retention ends.',
+  'kro':'Kube Resource Orchestrator - groups Kubernetes resources into reusable APIs.',
+  '2LO':'Two-legged OAuth - client credentials grant; the agent acts as itself.',
+  '3LO':'Three-legged OAuth - authorization code grant; the user consents and the agent acts on the user\'s behalf.'
+};
+function annotateAbbr(root){
+  if (!root) return;
+  var keys = Object.keys(ABBR).sort(function(a, b){ return b.length - a.length; });
+  var rx = new RegExp('(^|[^A-Za-z0-9_/-])(' + keys.map(function(k){ return k.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }).join('|') + ')(s?)(?![A-Za-z0-9_])', 'g');
+  var SKIP = 'code,pre,svg,script,style,textarea,abbr,mark,select,option,input,.sec-h,#nav,#side,.lv,.chip,.qk,.qtags,.ep,.epart,.seasons,.shead,.hero,.upnext';
+  var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode:function(n){
+    var p = n.parentElement; if (!p || p.closest(SKIP)) return NodeFilter.FILTER_REJECT;
+    rx.lastIndex = 0; return rx.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+  }});
+  var nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+  nodes.forEach(function(n){
+    var t = n.nodeValue, frag = document.createDocumentFragment(), last = 0, m; rx.lastIndex = 0;
+    while ((m = rx.exec(t))) {
+      var start = m.index + m[1].length;
+      frag.appendChild(document.createTextNode(t.slice(last, start)));
+      var a = document.createElement('abbr'); a.className = 'ab'; a.title = m[2] + ': ' + ABBR[m[2]];
+      a.textContent = m[2] + m[3]; frag.appendChild(a);
+      last = start + m[2].length + m[3].length;
+    }
+    frag.appendChild(document.createTextNode(t.slice(last)));
+    n.parentNode.replaceChild(frag, n);
+  });
+}
+annotateAbbr(document.querySelector('main'));
+
+var sel = 0;
+function studied(s){ var t = s.tm || {}; return (t.acc || 0) + (t.run ? Date.now() - t.run : 0); }
+function render(){
+  var up = EP.nextUp(), b = EP.book();
+  var done = BOOK.filter(EP.done).length, ms = 0, ready = 0, left = 0;
+  BOOK.forEach(function(c){ var s = EP.st(c), r = s.q && s.q[c.sec]; ms += studied(s); if (r && r.c / r.t >= 0.8) ready++; left += c.min * (1 - EP.prog(c)); });
+  var h = '';
+  if (up) {
+    var c = up.c, p = EP.prog(c), d = DAYS[c.sn - 1];
+    var kick = up.how === 'resume' ? 'Continue watching' : up.how === 'next' ? 'Up next' : up.how === 'gap' ? 'Not finished yet' : 'Start watching';
+    h += '<div class="hero"><div class="ht"><span class="kick">' + kick + '</span><span class="hn">' + EP.code(c) + ' &middot; ' + esc(c.t) + '</span>' +
+      '<span class="small">Season ' + c.sn + ': ' + esc(EP.name(d)) + ' &middot; ' + c.min + ' min' + (p ? ' &middot; about ' + Math.max(1, Math.round(c.min * (1 - p))) + ' min left' : '') + '</span>' +
+      (p ? '<span class="hbar"><i style="width:' + (p * 100).toFixed(0) + '%"></i></span>' : '') + '</div>' +
+      '<a class="btn pri" href="' + c.file + '">&#9654; ' + (up.how === 'resume' && p ? 'Resume' : 'Play') + '</a></div>';
+  } else h += '<div class="hero"><div class="ht"><span class="kick">All five seasons finished</span><span class="hn">Take a full mock exam</span><span class="small">Then read the revision sheet the night before.</span></div><a class="btn pri" href="mock.html">&#9654; Mock exam</a></div>';
+  h += '<div class="totals"><div><b>' + done + '/' + BOOK.length + '</b><span>episodes finished</span></div><div><b>' + EP.hm(left) + '</b><span>left to watch</span></div><div><b>' + EP.hm(ms / 60e3) + '</b><span>studied</span></div><div><b>' + ready + '</b><span>quizzes at 80%+</span></div></div>';
+  $('#hero').innerHTML = h;
+  if (!sel) sel = b.season || (up ? up.c.sn : 1);
+  $('#season').innerHTML = EP.pills(sel) + EP.list(sel, '', null);
+  $$('#season .season').forEach(function(x){ x.onclick = function(){ sel = +x.getAttribute('data-sn'); var bb = EP.book(); bb.season = sel; EP.put(EP.BK, bb); render(); }; });
+  if (window.annotateAbbr) annotateAbbr($('main'));
+}
+render();
+window.addEventListener('focus', render);
+window.addEventListener('pageshow', function(e){ if (e.persisted) render(); });
+$('#exp').onclick = function(){
+  var all = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf(ROOT) === 0 || k === PREFKEY) all[k] = localStorage.getItem(k); }
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(all, null, 1)], {type:'application/json'}));
+  a.download = 'sapc03-v2-progress-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+};
+$('#imp').onchange = function(e){
+  var f = e.target.files[0]; if (!f) return; var r = new FileReader();
+  r.onload = function(){ try { var all = JSON.parse(r.result), n = 0; Object.keys(all).forEach(function(k){ if (k.indexOf(ROOT) === 0 || k === PREFKEY) { localStorage.setItem(k, all[k]); n++; } }); alert('Imported ' + n + ' entries.'); location.reload(); } catch(x){ alert('Not a progress file.'); } };
+  r.readAsText(f);
+};
+/* copy progress from the 5-day version: finished sections, quiz scores, day exam scores, time per section */
+$('#v1').onclick = function(){
+  var n = 0, found = 0;
+  DAYS.forEach(function(d){
+    var old = lsGet('sapc03-guide-v1:' + d.id); if (!old.read && !old.q) return; found++;
+    var secTime = (old.tm && old.tm.sec) || {};
+    EP.eps(d.n).forEach(function(c){
+      var s = lsGet(ROOT + ':' + c.key), ch = false;
+      s.read = s.read || {}; s.q = s.q || {};
+      var oldDone = c.exam ? !!(old.q && old.q.exam) : !!(old.read && old.read[c.sec]);
+      if (oldDone && !s.read[c.sec]) { s.read[c.sec] = true; ch = true; }
+      var oq = old.q && old.q[c.sec], nq = s.q[c.sec];
+      if (oq && (!nq || oq.c / oq.t > nq.c / nq.t)) { s.q[c.sec] = oq; ch = true; }
+      var ms = secTime[c.sec] || 0;
+      if (ms && !(s.tm && s.tm.acc)) { s.tm = {sess:0, acc:ms, run:0, sec:{}}; s.tm.sec[c.sec] = ms; ch = true; }
+      if (ch) { lsSet(ROOT + ':' + c.key, s); n++; }
+    });
+  });
+  alert(found ? 'Updated ' + n + ' episodes from the 5-day version.' : 'No progress from the 5-day version was found in this browser.');
+  render();
+};
+</script>
+</body>
+</html>

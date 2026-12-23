@@ -1,0 +1,133 @@
+<!-- ================= D5S02 REHOST AND DATA MIGRATION ================= -->
+<section class="sec" id="d5s02" data-title="Rehost and data migration" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Rehost and data migration: Transform MGN, DMS and native tools</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>AWS Transform MGN</b> (formerly AWS Application Migration Service) keeps a <b>block-level copy</b> of every source disk continuously up to date in a low-cost <b>staging area subnet</b>, so you can <b>test-launch</b> as often as you like and <b>cut over</b> in minutes; for databases that change engine or need minimal downtime, <b>AWS DMS</b> does a <b>full load plus CDC</b> with <b>validation</b>, after <b>DMS Schema Conversion</b> has converted the schema.</p>
+
+  <h3>Why it matters</h3>
+  <p>Skills 4.1.2 and 4.1.3 test the mechanics that decide downtime and risk: what replicates continuously, what you can test without touching production, what has to stop during the cutover window, and which database tool keeps the target in sync until you switch. Stems point here with "minimal downtime", "cutover window of two hours", "hundreds of servers", "heterogeneous migration", "validate that no rows were lost" or "unpredictable migration load".</p>
+
+  <h3>AWS Transform MGN: how rehost works <span class="chip chg">Renamed Jun 2026</span></h3>
+  <p>On <b>8 Jun 2026</b> AWS Application Migration Service was renamed <b>AWS Transform MGN</b>, because it is the replication engine behind AWS Transform. You can drive it two ways: the <b>MGN console</b> for direct control, or the <b>AWS Transform agentic workflow</b>, which plans and orchestrates waves on top of it. Older exam stems may still say "Application Migration Service" or "MGN".</p>
+  <div class="arch"><svg viewBox="0 0 900 300">
+    <rect x="15" y="20" width="230" height="260" rx="10" fill="none" stroke="var(--muted)" stroke-dasharray="6 4"/>
+    <text class="m" x="30" y="42" font-size="13">Source data center</text>
+    <rect x="40" y="62" width="180" height="56" rx="8" fill="#ED7100"/><text class="w" x="130" y="86" text-anchor="middle" font-size="13">app server</text><text class="w" x="130" y="104" text-anchor="middle" font-size="11">+ AWS Replication Agent</text>
+    <rect x="40" y="134" width="180" height="56" rx="8" fill="#ED7100"/><text class="w" x="130" y="158" text-anchor="middle" font-size="13">db server</text><text class="w" x="130" y="176" text-anchor="middle" font-size="11">+ AWS Replication Agent</text>
+    <text class="m" x="30" y="222" font-size="11">Physical, VMware, Hyper-V</text><text class="m" x="30" y="238" font-size="11">or another cloud</text>
+    <rect x="285" y="20" width="600" height="260" rx="10" fill="none" stroke="#232F3E" stroke-width="2"/>
+    <text class="m" x="300" y="42" font-size="13">AWS target account and Region</text>
+    <rect x="305" y="56" width="270" height="140" rx="8" fill="var(--soft)" stroke="#7AA116"/>
+    <text x="318" y="76" font-size="12" font-weight="700">Staging area subnet</text>
+    <rect x="318" y="88" width="120" height="40" rx="6" fill="#ED7100"/><text class="w" x="378" y="106" text-anchor="middle" font-size="11">replication</text><text class="w" x="378" y="120" text-anchor="middle" font-size="11">server (t3.small)</text>
+    <rect x="448" y="88" width="115" height="40" rx="6" fill="#7AA116"/><text class="w" x="505" y="106" text-anchor="middle" font-size="11">staging EBS</text><text class="w" x="505" y="120" text-anchor="middle" font-size="11">volumes</text>
+    <text class="m" x="318" y="150" font-size="11">Lightweight, low-cost; one dedicated</text><text class="m" x="318" y="165" font-size="11">subnet for all waves is best practice</text>
+    <text class="m" x="318" y="183" font-size="11">Conversion server runs at launch</text>
+    <rect x="615" y="56" width="255" height="140" rx="8" fill="var(--soft)" stroke="#ED7100"/>
+    <text x="628" y="76" font-size="12" font-weight="700">Launch subnet (from launch template)</text>
+    <rect x="628" y="88" width="110" height="40" rx="6" fill="#ED7100"/><text class="w" x="683" y="106" text-anchor="middle" font-size="11">test</text><text class="w" x="683" y="120" text-anchor="middle" font-size="11">instance</text>
+    <rect x="748" y="88" width="110" height="40" rx="6" fill="#ED7100"/><text class="w" x="803" y="106" text-anchor="middle" font-size="11">cutover</text><text class="w" x="803" y="120" text-anchor="middle" font-size="11">instance</text>
+    <text class="m" x="628" y="150" font-size="11">Instance type, subnet, licensing</text><text class="m" x="628" y="165" font-size="11">Post-launch actions through SSM</text>
+    <rect x="305" y="214" width="565" height="50" rx="8" fill="#E7157B"/><text class="w" x="587" y="236" text-anchor="middle" font-size="13">AWS Transform MGN service endpoint (control: status, launch, lifecycle)</text><text class="w" x="587" y="254" text-anchor="middle" font-size="11">reached over TCP 443 by agents and replication servers</text>
+    <path class="ln" d="M222,100 L314,104" marker-end="url(#va)"/>
+    <path class="ln" d="M222,160 L314,116" marker-end="url(#va)"/>
+    <text x="236" y="140" font-size="11" font-weight="700">1</text><text class="m" x="248" y="140" font-size="10">TCP 1500</text>
+    <path class="ln" d="M565,108 L624,108" marker-end="url(#va)"/>
+    <text x="582" y="100" font-size="11" font-weight="700">2</text>
+    <path class="ln" d="M222,190 L300,236" marker-end="url(#va)" stroke-dasharray="4 3"/>
+  </svg><div class="cap2">(1) The agent streams changed blocks, encrypted and compressed, over TCP 1500 to replication servers that write them to staging EBS volumes. (2) A test or cutover launch converts the replicated disks into an EC2 instance in the launch subnet. Dashed: control traffic over TCP 443.</div></div>
+  <ul>
+    <li><b>Replication agent:</b> installed on each source server (physical, virtual or other cloud). It does <b>continuous block-level replication</b>, so it does not care what the application is. Encryption is TLS 1.2 end to end from agent to replication server.</li>
+    <li><b>Staging area subnet:</b> lightweight replication servers (default <b>t3.small</b>) and low-cost staging volumes. Target storage can be EBS or FSx for NetApp ONTAP. Plan its routes, security groups and S3 access (gateway endpoint policy) before wave 1.</li>
+    <li><b>Launch settings and the EC2 launch template:</b> created automatically per source server. They set the launch subnet, instance type, licence handling and other options. Changes apply only to instances launched afterwards.</li>
+    <li><b>Post-launch actions:</b> run through Systems Manager; installing the SSM Agent is mandatory. Predefined actions include installing the CloudWatch agent, OS conversion, SQL Server licence conversion, Windows upgrade, domain join, creating an AMI and configuring Elastic Disaster Recovery.</li>
+  </ul>
+  <div class="anim" id="a-d5s02-mgn"></div>
+
+  <h3>Test launch vs cutover launch</h3>
+  <div class="cmp"><div><h4>Test launch</h4><ul>
+    <li>Any time after initial sync; the source keeps running and replication continues.</li>
+    <li>Launch into an <b>isolated test VPC</b>: a test copy of a domain controller with a route to production can steal production clients.</li>
+    <li>Run acceptance tests, then finalize the test. AWS advises testing at least <b>two weeks</b> before the cutover date.</li>
+  </ul></div><div><h4>Cutover launch</h4><ul>
+    <li>In the agreed window: confirm <b>no replication lag</b>, <b>stop the source services</b>, then launch.</li>
+    <li>MGN deletes any earlier test instance and launches from the <b>latest replicated state</b>.</li>
+    <li>Replication keeps running until you <b>finalize</b>, so you can still <b>revert</b>. Finalizing stops replication, discards replicated data and terminates the staging resources.</li>
+  </ul></div></div>
+  <p class="small"><span class="chip leg">Legacy</span> Agentless snapshot replication through the MGN vCenter Client is closed to new deployments and ends support on <b>15 Dec 2027</b>. AWS recommends the agent, installed at scale with the MGN connector.</p>
+
+  <h3>AWS DMS: moving databases while they run</h3>
+  <p>MGN copies a database <b>server</b> as disks: same engine, same version, same licence. When the database should become a <b>managed service</b> or change <b>engine</b>, use AWS Database Migration Service. A DMS <b>task</b> reads from a source endpoint and writes to a target endpoint, on a replication instance or on <b>DMS Serverless</b>.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Task type</th><th>What it does</th><th>Use when</th></tr>
+    <tr><td><b>Full load</b></td><td>Copies the existing rows once. The only type that migrates views.</td><td>A downtime window is acceptable, or the data is static.</td></tr>
+    <tr><td><b>CDC only</b></td><td>Replicates ongoing changes from the source transaction log, from a start point.</td><td>The bulk copy was done with a native tool and you need the changes since.</td></tr>
+    <tr><td><b>Full load plus CDC</b></td><td>Copies the rows, caches changes made meanwhile, applies them, then keeps replicating.</td><td><b>Minimal downtime</b>: the target stays in sync until you switch.</td></tr>
+  </table></div>
+  <ul>
+    <li><b>CDC needs the source log:</b> for MySQL, binary logging with <code>binlog_format=ROW</code> and enough binlog retention; other engines have their own prerequisites (for example supplemental logging on Oracle).</li>
+    <li><b>DMS moves data, not the whole schema.</b> It creates tables and primary keys, but not secondary indexes, foreign keys or users. AWS advises adding secondary indexes before the CDC phase and enabling triggers just before cutover.</li>
+    <li><b>Validation</b> compares each table after its full load and compares CDC changes as they arrive. Validation-only tasks and data resync also exist. Turn it on: it is your proof that no rows were lost.</li>
+    <li><b>CDC is not real time.</b> AWS gives no latency SLA; heavy batch jobs on the source can push latency to minutes. Watch the CDC latency metrics before you schedule the switch.</li>
+  </ul>
+
+  <h3>Schema, serverless and like-to-like options</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="30" width="44" height="34" rx="6" fill="#527FFF"/><text class="w" x="30" y="51" text-anchor="middle" font-size="10">Oracle</text><rect x="98" y="30" width="44" height="34" rx="6" fill="#527FFF"/><text class="w" x="120" y="51" text-anchor="middle" font-size="10">PG</text><path class="ln" d="M54,47 L96,47" marker-end="url(#va)"/><text class="m" x="75" y="86" text-anchor="middle" font-size="10">schema + code</text></svg></div><div><h4>DMS Schema Conversion</h4><p>Managed, in the console, no desktop install. Generative AI (Dec 2024) converts up to 90% of schema objects from commercial engines to PostgreSQL. AWS SCT stays the downloadable tool, for example for data warehouse conversions to Redshift.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="20" y="58" width="22" height="20" rx="3" fill="#527FFF"/><rect x="50" y="44" width="22" height="34" rx="3" fill="#527FFF"/><rect x="80" y="26" width="22" height="52" rx="3" fill="#527FFF"/><rect x="110" y="50" width="22" height="28" rx="3" fill="#527FFF"/><text class="m" x="75" y="92" text-anchor="middle" font-size="10">DCUs scale with load</text></svg></div><div><h4>DMS Serverless</h4><p>Provisions, monitors and scales capacity for you, in DMS capacity units (1 DCU = 2 GB RAM; 1 to 384). For loads that are hard to size or spiky.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="30" width="50" height="34" rx="6" fill="#527FFF"/><text class="w" x="33" y="51" text-anchor="middle" font-size="10">MySQL</text><rect x="92" y="30" width="50" height="34" rx="6" fill="#527FFF"/><text class="w" x="117" y="51" text-anchor="middle" font-size="10">Aurora</text><path class="ln" d="M60,47 L90,47" marker-end="url(#va)"/><text class="m" x="75" y="86" text-anchor="middle" font-size="10">native tools, serverless</text></svg></div><div><h4>Homogeneous data migrations</h4><p>Serverless like-to-like migrations that use the engine's native tools: self-managed MySQL, PostgreSQL, MariaDB or MongoDB to RDS, Aurora or DocumentDB.</p></div></div>
+  </div>
+  <p class="small"><span class="chip leg">Legacy</span> DMS Fleet Advisor (database inventory) reached end of support on 20 May 2026. For database inventory, the AWS Transform discovery tool discovers SQL Server and Oracle databases (Day 5, Strategy, assessment and waves).</p>
+
+  <h3>Native tools and Babelfish</h3>
+  <p>For like-to-like moves the engine's own backup and replication tools are often the simplest path, with DMS or binlog replication covering the changes until cutover.</p>
+  <div data-opt="Deep dive: native database migration paths">
+  <ul>
+    <li><b>Aurora MySQL physical migration:</b> back up the source with Percona XtraBackup, upload to S3, restore a new cluster, then replicate from the source binlogs until cutover.</li>
+    <li><b>RDS for SQL Server native backup and restore:</b> restore <code>.bak</code> files from S3 into the managed instance, a like-to-like path that keeps the engine's own backup format.</li>
+  </ul>
+  </div>
+  <p><b>Babelfish for Aurora PostgreSQL</b> adds a SQL Server wire-protocol (TDS) endpoint on port 1433 with T-SQL support, so a SQL Server application keeps its drivers. Assess the code with Babelfish Compass and move the data with DMS.</p>
+  <p><b>Files:</b> DataSync (Day 2, Hybrid compute and data sync) moves NFS, SMB, HDFS and object data into S3, EFS and FSx; one task can fill a 10 Gbps link. <span class="chip leg">Legacy</span> Snowball Edge is end of sale; for physical transfer use AWS Data Transfer Terminal.</p>
+
+  <h3>Planning the cutover window</h3>
+  <ol>
+    <li><b>Days before:</b> replication or CDC running, lag near zero, test launches passed, DNS TTLs lowered, rollback plan written.</li>
+    <li><b>Freeze:</b> stop the application writes (stop source services).</li>
+    <li><b>Drain:</b> wait until MGN shows no lag and DMS CDC latency reaches zero; run validation.</li>
+    <li><b>Switch:</b> launch cutover instances, point connection strings or DNS at the new targets, enable triggers and constraints.</li>
+    <li><b>Hold:</b> keep the source intact and replication unfinalized until the business signs off, then finalize and archive.</li>
+  </ol>
+  <div class="anim" id="a-d5s02-dms"></div>
+
+  <div data-opt="Deep dive: DMS performance and LOB settings">
+    <ul>
+      <li><b>Parallelism:</b> DMS loads eight tables at a time by default (<code>MaxFullLoadSubTasks</code>). Large partitioned tables can be split into segments with a <code>parallel-load</code> table-settings rule.</li>
+      <li><b>Transactions:</b> consistency is kept within one task. Split tables into several tasks only if they do not share transactions; each task reads the log separately and adds load on the source.</li>
+      <li><b>LOBs:</b> limited LOB mode is the default and fastest (default max size 32 KB; larger values are truncated, so set it to your largest LOB). Full LOB mode moves any size, slower. Inline LOB mode sends small LOBs inline and looks up large ones.</li>
+      <li><b>Target load:</b> AWS advises turning off backups and Multi-AZ on an RDS target until cutover, and dropping or deferring secondary indexes, constraints and triggers during the full load.</li>
+      <li><b>Replication instance:</b> choose Multi-AZ for long-running CDC. A failover during a full load fails the task, which can restart for the tables that did not finish.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Rehost servers with Transform MGN and move their databases with DMS (or native tools) in the same wave, so each application cuts over once. Keep one dedicated staging subnet for all waves, launch tests into an isolated VPC, and do not finalize the cutover until the business has signed off: until then, revert is one action away.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"A test launch stops replication or the source server." Both keep running; only a cutover requires stopping source services, and replication continues until you finalize.</li>
+    <li>"DMS migrates the whole database schema." It creates tables and primary keys only; secondary indexes, foreign keys, users and code come from DMS Schema Conversion, SCT or native tools.</li>
+    <li>"Full load plus CDC gives zero downtime." It shrinks downtime to the drain and switch, and CDC latency is not guaranteed.</li>
+    <li>"Agentless replication is the easy path for VMware." It is closed to new deployments; use the agent.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "lift and shift hundreds of servers, minimal downtime" &rarr; Transform MGN with test then cutover launches. "Oracle to Aurora PostgreSQL" &rarr; DMS Schema Conversion, then full load plus CDC with validation. "Same engine, native tools, no instances to manage" &rarr; DMS homogeneous data migrations. "Hard to size DMS capacity" &rarr; DMS Serverless. "SQL Server app on Aurora PostgreSQL without driver change" &rarr; Babelfish.</li>
+    <li><b>Usual distractors:</b> full-load-only tasks for a minimal-downtime requirement; Snowball Edge for a new customer; DMS Fleet Advisor or Migration Hub for discovery; agentless vCenter replication; AMI export and import scripts.</li>
+    <li><b>Deciding detail:</b> MGN keeps engine and licence as they are (server copy); DMS changes the platform (managed service or new engine).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can I rehost a database server with MGN instead of using DMS?</dt><dd>Yes, if you want it unchanged on EC2 (same engine, version and licence). Stop the database service before the cutover launch so its last writes are flushed to disk and replicated. Use DMS or native tools when the target is RDS, Aurora or another engine.</dd>
+    <dt>How do I keep replication from saturating the link?</dt><dd>Initial sync moves every disk once and is the heavy part, so stagger it by wave. Make sure each wave's replication fits the Direct Connect or VPN bandwidth next to production traffic.</dd>
+    <dt>What is my rollback after a database cutover?</dt><dd>Keep the source untouched and do not point writes back until you decide. If the new target takes writes for a while, you need a way back; a reverse CDC task to the old source is a common option, planned and tested in advance.</dd>
+    <dt>Why does the MGN console mention Elastic Disaster Recovery?</dt><dd>A predefined post-launch action can configure Elastic Disaster Recovery on the migrated instance, so it is protected from day one (Day 5, Multi-Region recovery tooling).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: walk through an MGN migration from agent install to finalized cutover, and explain when you would use a DMS full load plus CDC task instead, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>I install the AWS Replication Agent on each source server. It replicates every disk at block level over TCP 1500 to small replication servers in a dedicated staging subnet; after the initial sync, replication is continuous. I launch test instances into an isolated VPC as often as I like, at least two weeks before the cutover, while the source keeps running. In the cutover window I check there is no lag, stop the source services, launch the cutover instances (post-launch actions install SSM and CloudWatch agents), switch DNS, and only finalize, which stops replication and removes staging resources, after sign-off. For a database that becomes RDS or Aurora or changes engine, I convert the schema with DMS Schema Conversion, then run a DMS full load plus CDC task with validation, add indexes before CDC, and switch when CDC latency is zero.</div></div>
+  <div class="quiz" data-q="d5s02"></div>
+</section>
