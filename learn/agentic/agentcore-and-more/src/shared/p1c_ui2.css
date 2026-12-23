@@ -1,0 +1,153 @@
+
+/* ===================== UI round 2 (learn/README.md section 10, learn/UI-CHANGES.md) ===================== */
+/* 2, 3: no gradients, no thick left accent bars, no purple accent; pure black reading area in dark mode */
+:root{--accent:#0972d3;--zebra:#f4f6f9;--cardhover:#f6f8fb;--progfill:#1c2333}
+html[data-theme=dark]{--bg:#000;--card:#000;--soft:#0e0e0e;--soft2:#080808;--line:#222;--line2:#2c2c2c;--chipbg:#161616;--zebra:#121212;--tint-p:#0f2036;--accent:#3d8fe0;--cardhover:#0d0f12;--progfill:#fff}
+html[data-theme=dark] .sec{border-color:#1f1f1f}
+html[data-theme=dark] pre,html[data-theme=dark] .logline,html[data-theme=dark] .pcode{background:#0a0a0a;border-color:#222}
+.btn.pri,.btn.pri:hover,html[data-theme=dark] .btn.pri,html[data-theme=dark] .btn.pri:hover{background:#0972d3;border-color:#0972d3;color:#fff}
+.btn.pri:hover,html[data-theme=dark] .btn.pri:hover{background:#075cad}
+html[data-theme=dark] .btn:hover{background:#1a1a1a}
+.tldr,html[data-theme=dark] .tldr{background:var(--soft);border:1px solid var(--line2);border-left:1px solid var(--line2);border-radius:10px}
+.anim-h,html[data-theme=dark] .anim-h{background:var(--soft);border-color:var(--line2)}
+.qexp{border:1px solid var(--line2);border-left:1px solid var(--line2)}
+.opt-blk{border:1px dashed var(--line2);border-left:1px dashed var(--line2);border-radius:10px;padding:8px 12px}
+.fc .front{background:#1f2633}
+html[data-theme=dark] .fc .front{background:#151515;border:1px solid #2c2c2c}
+#prog i{background:var(--progfill)}
+.cap .n{background:var(--accent);color:#fff}
+.qcard .qq .qn{color:var(--accent)}
+.opt:hover:not(:disabled),html[data-theme=dark] .opt:hover:not(:disabled){background:var(--soft);border-color:var(--accent)}
+html[data-theme=dark] .quiz,html[data-theme=dark] .teach{background:#050505;border-color:var(--line2)}
+html[data-theme=dark] .quiz{border-color:var(--line2)}
+.stime.live{background:var(--tint-p);color:var(--accent)}
+html[data-theme=dark] .stime.live{color:#8fc1ff}
+.dots a.on{background:var(--accent);border-color:var(--accent)}
+.lane.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--tint-p)}
+html[data-theme=dark] .daybar,html[data-theme=dark] .lens,html[data-theme=dark] .wid,html[data-theme=dark] .arch{border-color:var(--line2)}
+html[data-theme=dark] .arch .ah,html[data-theme=dark] .wid .wh{background:var(--soft)}
+html[data-theme=dark] .callout.tip{background:#06101c;border-color:#173252}
+html[data-theme=dark] .callout.mis{background:#140709;border-color:#3e1a20}
+html[data-theme=dark] .callout.aws{background:#130d04;border-color:#3d2c10}
+/* 6: zebra rows */
+table.t tr:nth-child(even) td{background:var(--zebra)}
+table.t tr:hover td,html[data-theme=dark] table.t tr:hover td{background:var(--chipbg)}
+/* 1: widget controls in the header, top right */
+.anim-h{flex-wrap:wrap;row-gap:6px}
+.anim-h b{flex:1 1 auto}
+.anim-h .ctl,.arch .ah .ctl{border:0;background:none;padding:0;gap:6px;flex-wrap:nowrap;display:flex}
+.anim-h .ctl .btn,.arch .ah .ctl .btn{padding:3px 10px;font-size:.8rem}
+.arch .ah{row-gap:6px}
+/* 5: acronym tooltips */
+abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;cursor:help}
+/* 9: day dropdown in the sidebar */
+.daysel{width:100%;margin:8px 0 2px;background:#0d0d0d;color:#fff;border:1px solid #2e2e2e;border-radius:6px;padding:4px 6px;font:inherit;font-size:.82em}
+/* 7: sidebar search */
+#srch{padding:8px 10px 2px;display:flex;gap:4px;align-items:center}
+#srch input{flex:1;min-width:0;background:#0d0d0d;border:1px solid #2e2e2e;color:#fff;border-radius:6px;padding:4px 8px;font:inherit;font-size:.84em}
+#srch button{background:#222;color:#fff;border:0;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.8em}
+#sres{font-size:.72em;color:#9aa5c0;padding:2px 12px 0;min-height:1.2em}
+mark.hit{background:#ffe066;color:#000;border-radius:2px;padding:0 1px}
+mark.hit.cur{background:#ff9900;outline:2px solid #ff9900}
+#nav a .hitc{font-size:.7em;padding:0 6px;border-radius:9px;background:#ffe066;color:#000;font-weight:700}
+#nav.searching a:not(.hashit){opacity:.4}
+/* 8: compact timer */
+#tmr .tgrid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}
+#tmr .tgrid2 .tline{gap:3px}
+#tmr .tgrid2 .tline span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#tmr .tgrid2 .tline span:last-child{flex:none;overflow:visible}
+#tmr .tgrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px 8px;margin-top:2px}
+#tmr .tgrid3 span{color:#8d98b3}
+#tmr .tgrid3 b{font-family:var(--mono);font-weight:600;color:#dfe5f3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tmr button{background:#0972d3}
+/* 10: Resume flashes slowly while paused */
+@keyframes slowflash{0%,100%{opacity:1}50%{opacity:.3}}
+html.tpaused #tgo,html.tpaused #pausepill button{animation:slowflash 2.4s ease-in-out infinite}
+/* 13: hover tint on the small inner card being read (never on the outer section card) */
+.vcard,.qcard,.dcard,.sugg,.kpis div{transition:background-color .15s}
+.vcard:hover,.qcard:hover,.dcard:hover,.sugg:hover,.kpis div:hover{background:var(--cardhover)}
+
+/* ================= 12: AWS 2026 skin (html[data-skin=aws], default) =================
+   Cloudscape-like: near-black top bar with four small colour tiles, light sidebar, white rounded
+   containers, black primary buttons, blue links and active items, Amazon Ember type.
+   Dark theme keeps the pure black reading area. "Classic look" switches back. No AWS logo. */
+html[data-skin=aws]{--bg:#ffffff;--card:#ffffff;--ink:#0f141a;--muted:#5f6b7a;--line:#e9ebed;--line2:#c6c6cd;--soft:#f9f9fa;--soft2:#fbfbfc;--chipbg:#f3f3f7;--accent:#006ce0;--zebra:#f9f9fa;--l200:#006ce0;--progfill:#0f141a;--ok:#00802f;--okbg:#effff1;--bad:#db0000;--badbg:#fff5f5;--warn:#855900;--warnbg:#fffef0;--tint-p:#f0fbff;--side:#ffffff;--side2:#f3f3f7;--sideink:#424650;--hshadow:0 4px 8px -2px rgba(0,7,22,.12);--cardhover:#f6f8fb}
+html[data-skin=aws][data-theme=dark]{--bg:#000;--card:#000;--ink:#dedee3;--muted:#a4a4ad;--line:#232b37;--line2:#3b4452;--soft:#0b0d10;--soft2:#07080a;--chipbg:#161d26;--accent:#42b4ff;--zebra:#0b0f14;--l200:#42b4ff;--progfill:#ffffff;--ok:#2bb534;--okbg:#001a02;--bad:#ff7a7a;--badbg:#1f0000;--warn:#ffe347;--warnbg:#191100;--tint-p:#001129;--side:#000;--side2:#161d26;--sideink:#c6c6cd;--hshadow:0 1px 0 #232b37,0 10px 18px -6px rgba(0,0,0,.9);--cardhover:#0b0e12}
+html[data-skin=aws] body{font-family:"Amazon Ember Display","Amazon Ember","Open Sans","Helvetica Neue",Roboto,Arial,sans-serif}
+html[data-skin=aws] a,html[data-skin=aws][data-theme=dark] a{color:var(--accent)}
+#topbar .tiles{display:inline-flex;gap:3px;flex:none}
+#topbar .tiles i{width:14px;height:14px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center}
+#topbar .tiles i::after{content:"";width:6px;height:6px;border-radius:50%;background:#0f141a}
+#topbar b{font-weight:700}
+#topbar .tsub{color:#b4b4bb;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#topbar .sp{flex:1}
+#topbar a,#topbar button{color:#fff;background:none;border:1px solid #424650;border-radius:8px;padding:3px 10px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;text-decoration:none;white-space:nowrap}
+#topbar a:hover,#topbar button:hover{background:#232b37}
+@media (max-width:700px){#topbar .tsub{display:none}}
+html[data-skin=aws] #side{top:48px;background:var(--side);color:var(--sideink);border-right:1px solid var(--line)}
+html[data-skin=aws] #side .brand,html[data-skin=aws] #side .foot{border-color:var(--line)}
+html[data-skin=aws] #side .brand b{color:var(--ink);font-size:1.08em}
+html[data-skin=aws] #side .brand>span,html[data-skin=aws] #progtxt{color:var(--muted)}
+html[data-skin=aws] #prog,html[data-skin=aws][data-theme=dark] #prog{background:var(--chipbg)}
+html[data-skin=aws] #prog i{background:var(--progfill)}
+html[data-skin=aws] #optsw{color:var(--muted)}
+html[data-skin=aws] #optsw button{background:var(--chipbg);color:var(--ink);border:1px solid var(--line2)}
+html[data-skin=aws] #optsw button.on{background:var(--ok);color:#fff;border-color:var(--ok)}
+html[data-skin=aws] #tmr,html[data-skin=aws][data-theme=dark] #tmr{background:var(--soft);border:1px solid var(--line);color:var(--muted)}
+html[data-skin=aws] #tmr .tbig{color:var(--ink)}
+html[data-skin=aws] #tmr .tline b,html[data-skin=aws] #tmr .tline span:last-child,html[data-skin=aws] #tmr .tgrid3 b{color:var(--ink)}
+html[data-skin=aws] #tmr .tgrid3 span{color:var(--muted)}
+html[data-skin=aws] #tmr .tbar{background:var(--line)}
+html[data-skin=aws] #tmr .tbar i{background:var(--progfill)}
+html[data-skin=aws] #tmr .tbar em{filter:none}
+html[data-skin=aws] #tmr button{background:#0f141a;color:#fff;border-radius:8px}
+html[data-skin=aws][data-theme=dark] #tmr button{background:#fff;color:#0f141a}
+html[data-skin=aws] #tmr button.run{background:#ff9900;color:#0f141a}
+html[data-skin=aws] #tmr button.tsm,html[data-skin=aws][data-theme=dark] #tmr button.tsm{background:var(--chipbg);color:var(--ink);border:1px solid var(--line2)}
+html[data-skin=aws] #tmr .ahead{color:var(--ok)!important}
+html[data-skin=aws] #tmr .over{color:var(--bad)!important}
+html[data-skin=aws].tpaused #tmr{background:var(--warnbg);box-shadow:0 0 0 2px #f5a524}
+html[data-skin=aws].tpaused #tmr .tbig{color:#b26b00}
+html[data-skin=aws][data-theme=dark].tpaused #tmr .tbig{color:#f5a524}
+html[data-skin=aws] #srch input,html[data-skin=aws] .daysel{background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:8px}
+html[data-skin=aws] #srch button{background:var(--chipbg);color:var(--ink);border:1px solid var(--line2)}
+html[data-skin=aws] #sres{color:var(--muted)}
+html[data-skin=aws] #nav .grp{color:var(--ink);font-weight:700;text-transform:none;letter-spacing:0;font-size:.84em;margin:16px 10px 4px}
+html[data-skin=aws] #nav a{color:var(--sideink);border-radius:8px}
+html[data-skin=aws] #nav a:hover{background:var(--side2)}
+html[data-skin=aws] #nav a.on,html[data-skin=aws][data-theme=dark] #nav a.on{background:var(--side2);color:var(--accent);font-weight:700}
+html[data-skin=aws] #nav a .sc,html[data-skin=aws][data-theme=dark] #nav a .sc{background:var(--chipbg);color:var(--muted)}
+html[data-skin=aws] #nav a .sc.ready{background:var(--okbg);color:var(--ok)}
+html[data-skin=aws] #nav a .sc.weak{background:var(--badbg);color:var(--bad)}
+html[data-skin=aws] #nav a .rd{background:var(--line2)}
+html[data-skin=aws] #nav a .rd.y{background:var(--ok)}
+html[data-skin=aws] #side .foot button,html[data-skin=aws][data-theme=dark] #side .foot button{background:var(--chipbg);color:var(--ink);border:1px solid var(--line2);border-radius:8px}
+html[data-skin=aws] #side .foot{color:var(--muted)}
+html[data-skin=aws] main{padding-top:22px}
+html[data-skin=aws] .sec{border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 1px rgba(0,7,22,.05),0 0 1px rgba(0,7,22,.12)}
+html[data-skin=aws][data-theme=dark] .sec{box-shadow:none;border-color:var(--line)}
+html[data-skin=aws] .sec-h{top:48px}
+html[data-skin=aws] .sticky-tools{top:106px!important}
+html[data-skin=aws] .sec-h h2{font-weight:700;letter-spacing:-.01em}
+html[data-skin=aws] .btn{border-radius:8px;font-weight:700;border-color:var(--line2)}
+html[data-skin=aws] .btn.pri,html[data-skin=aws] .btn.pri:hover{background:#0f141a;border-color:#0f141a;color:#fff}
+html[data-skin=aws] .btn.pri:hover{background:#232b37}
+html[data-skin=aws][data-theme=dark] .btn.pri,html[data-skin=aws][data-theme=dark] .btn.pri:hover{background:#fff;border-color:#fff;color:#0f141a}
+html[data-skin=aws][data-theme=dark] .btn.pri:hover{background:#dedee3}
+html[data-skin=aws] .cap .n{background:#0f141a}
+html[data-skin=aws][data-theme=dark] .cap .n{background:#fff;color:#0f141a}
+html[data-skin=aws] table.t th{background:var(--card);border-bottom:1px solid var(--line2)}
+html[data-skin=aws] .chip,html[data-skin=aws] .lv{border-radius:4px}
+html[data-skin=aws] .callout.tip{background:#f0fbff;border-color:#b8e7ff}
+html[data-skin=aws] .callout.mis{background:#fff5f5;border-color:#ffd6d6}
+html[data-skin=aws] .callout.aws{background:#fffaf0;border-color:#ffe0a3}
+html[data-skin=aws] .callout.biz{background:#effff1;border-color:#b9e8be}
+html[data-skin=aws][data-theme=dark] .callout.tip{background:#001129;border-color:#0b3a66}
+html[data-skin=aws][data-theme=dark] .callout.mis{background:#1f0000;border-color:#5c1a1a}
+html[data-skin=aws][data-theme=dark] .callout.aws{background:#191100;border-color:#4d3a10}
+html[data-skin=aws][data-theme=dark] .callout.biz{background:#001a02;border-color:#16451c}
+html[data-skin=aws] .anim,html[data-skin=aws] .quiz,html[data-skin=aws] .arch,html[data-skin=aws] .wid,html[data-skin=aws] .lens,html[data-skin=aws] .daybar{border-radius:16px}
+html[data-skin=aws] .dots a.on,html[data-skin=aws] .mxf button.on{background:#0f141a;border-color:#0f141a;color:#fff}
+html[data-skin=aws][data-theme=dark] .mxf button.on{background:#fff;border-color:#fff;color:#0f141a}
+html[data-skin=aws] .stack a,html[data-skin=aws] .dcard{color:var(--ink)}
+html[data-skin=aws] .stack a em{color:var(--accent)}

@@ -1,0 +1,218 @@
+<!-- ================= D12S7 COST CONTROL AND ATTRIBUTION ================= -->
+<section class="sec" id="d12s7" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Cost control and attribution</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> attribution (tagged application inference profiles, IAM principal cost allocation, request metadata) tells you who spent what after the fact; enforcement differs by how fast it acts: a gateway budget stops a request before the model, an <span class="g" data-g="aicostbudget">AI cost budget</span> can block Bedrock for an account within minutes, and classic AWS Budgets and Cost Anomaly Detection only alert hours later.</p>
+
+  <h3>Attribution: put every call on a cost line</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Mechanism</th><th>Granularity</th><th>Where it shows</th><th>Notes</th></tr>
+    <tr><td class="nw">Application inference profile with tags</td><td>App, team, tenant tier</td><td>Cost Explorer, CUR 2.0 (after tag activation)</td><td>One profile per cost line; call it by ARN. Strands caching needs <code>strategy="anthropic"</code> with an ARN</td></tr>
+    <tr><td class="nw">IAM principal cost allocation</td><td>User or role (plus principal and session tags)</td><td>Cost Explorer, CUR 2.0</td><td>Automatic on <code>bedrock-runtime</code> and <code>bedrock-mantle</code>; principals carry up to 50 tags</td></tr>
+    <tr><td class="nw">Projects and Workspaces</td><td>Project</td><td>Cost Explorer</td><td>For <code>bedrock-mantle</code> calls</td></tr>
+    <tr><td class="nw">Request metadata</td><td>Per request (tenant, session, feature)</td><td>Model invocation logs</td><td>16 entries, 256 characters per key and value; keep high-cardinality ids here, not in cost allocation tags</td></tr>
+    <tr><td class="nw">Gateway logs</td><td>Per key, user, team</td><td>The gateway's own store or export</td><td>LiteLLM, Portkey, Vercel and others price each call themselves; reconcile with the AWS bill</td></tr>
+  </table></div>
+  <p class="small">Cost allocation tags must be activated in Billing, take up to 24 hours, and are not retroactive. Tag on day one.</p>
+<pre class="cp"><code><span class="c"># One tagged profile per app and environment (sandbox values; check model ids in your Region)</span>
+aws bedrock create-inference-profile --inference-profile-name support-agent-prod ^
+  --model-source copyFrom=arn:aws:bedrock:us-east-1::inference-profile/global.anthropic.claude-sonnet-5-5 ^
+  --tags key=Project,value=support-agent key=Environment,value=prod key=CostCenter,value=cx
+<span class="c"># Returns inferenceProfileArn: pass it as modelId in Converse, Strands or your gateway's model mapping.</span></code></pre>
+
+  <h3>Enforcement: how fast each control acts</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Control</th><th>Acts</th><th>Scope</th><th>What it does at the limit</th><th class="nw">Status</th></tr>
+    <tr><td class="nw">Amazon Bedrock Gateway budget</td><td>Before each request</td><td>User or group, across accounts</td><td>Stops the request before it reaches a model</td><td class="nw"><span class="chip prev">Gated preview</span></td></tr>
+    <tr><td class="nw">Third-party gateway budget (LiteLLM, Portkey, Claude Apps Gateway)</td><td>Before each request, from a counter updated asynchronously</td><td>Key, user, team, developer</td><td>HTTP 429; small overshoot window</td><td class="nw">Product-specific</td></tr>
+    <tr><td class="nw">AWS Budgets AI cost budget with blocking</td><td>Within minutes of usage</td><td>Account or linked accounts (up to 100), Bedrock with All models</td><td>Updates a <code>budgets:managed</code> SCP to deny <code>bedrock:InvokeModel*</code> (Converse included), <code>bedrock:CreateModelInvocationJob</code> and <code>bedrock-mantle:CreateInference</code></td><td class="nw">In the docs, Dec 2026</td></tr>
+    <tr><td class="nw">AI cost budget for users, groups or IAM principals</td><td>Within minutes</td><td>Identity</td><td>Alerts only; does not block</td><td class="nw"><span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">AgentCore cost visibility</td><td>Near real time, per session</td><td>Session, agent</td><td>CloudWatch metric you can alarm on; your code or an operator stops the agent</td><td class="nw"><span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">Classic AWS Budgets</td><td>Up to three times a day, 8-12 hours apart</td><td>Account, service, tag</td><td>Alerts; budget actions can apply IAM policies or SCPs</td><td class="nw">GA</td></tr>
+    <tr><td class="nw">Cost Anomaly Detection</td><td>About three times a day; up to 24 hours after usage</td><td>Service, account, tag, cost category</td><td>Alerts with root-cause dimensions; covers third-party models on Bedrock; new services need 10 days of history</td><td class="nw">GA</td></tr>
+  </table></div>
+
+  <div class="callout aws"><b class="h">Blocking Bedrock with an AI cost budget: the fine print <span class="chip chg">Changed 2026</span></b><ul>
+    <li>Create it in the Organizations management account, with all features and SCPs on; Bedrock only, All models, linked-account filter only. AWS Budgets needs its service-linked role.</li>
+    <li>The management account is never blocked (SCPs do not apply to it) but its spend counts.</li>
+    <li>Running work continues: Provisioned Throughput, batch jobs already started, and requests already accepted.</li>
+    <li>The SCP applies to every credential, including long-term Bedrock API keys. Access returns at the next period or when you raise the amount.</li>
+    <li>It tracks token-priced inference only; Provisioned Throughput and Guardrails charges are not counted, yet the block stops all new inference.</li>
+  </ul></div>
+
+  <div id="w-d12cost"></div>
+
+  <h3>Per-tenant metering for SaaS</h3>
+  <ol>
+    <li>Stamp every model call with the tenant id: request metadata on Bedrock, a gateway key or team per tenant, or a span attribute.</li>
+    <li>Collect usage per call (input, output, cache read, cache write, model, tier) from responses, invocation logs or gateway logs.</li>
+    <li>Price it with your rate table (list price or your contracted price), including cache multipliers.</li>
+    <li>Reconcile monthly against Cost Explorer for the profiles or principals behind those tenants; differences show untagged paths.</li>
+    <li>Enforce per tenant with Gateway rate limits on the tenant's JWT claim (requests and tokens) and a gateway dollar budget where available. Day 7 covers isolation (<a href="day7.html#d7s6">Multi-tenant agents for SaaS</a>).</li>
+  </ol>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"AWS Budgets is too slow to stop Bedrock spend."</b> Classic budgets are; an AI cost budget updates within minutes and can block Bedrock for whole accounts through an SCP. Per user or group it only alerts (preview).</li>
+    <li><b>"Tags show who called."</b> Tags on a profile show which app or team's profile was used. Who called is the IAM principal (with its tags) or your own request metadata.</li>
+    <li><b>"Cost Anomaly Detection misses Bedrock third-party models because they bill through Marketplace."</b> The docs say it does monitor third-party foundation models on Bedrock, unlike other Marketplace products.</li>
+    <li><b>"A block at 100% means we never exceed the budget."</b> Requests accepted before the block, running batch jobs and the management account keep going.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: see it, then cap it</summary><div class="in"><p>"First we make every call land on a cost line: an inference profile per app with tags, IAM principal attribution for who called, and a tenant id in the request metadata. That gives finance a real report. Then we choose caps by how fast they must act: an account-level AI cost budget can block Bedrock within minutes, Bedrock Gateway in preview stops individual users before the model call, and AgentCore cost visibility alarms on a runaway session. Classic budgets and anomaly detection stay as the backstop, hours later."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we cap one developer's Claude Code spend now?</dt><dd>With Claude Apps Gateway, LiteLLM or another gateway in front, yes (HTTP 429 at the cap). AWS-native per-user dollar stops are Bedrock Gateway (gated preview); per-user AI cost budgets alert only.</dd>
+    <dt>Which cost metric should a budget use?</dt><dd>AI cost budgets offer Public On-Demand Cost (list price) or Estimated Contracted Cost (after negotiated pricing); use the one finance reports on.</dd>
+    <dt>Why does our gateway's cost report not match the bill?</dt><dd>Gateways price with their own tables; cache multipliers, tiers, CRIS discounts and credits differ. Treat gateway numbers as showback and the bill as truth.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: rank five spend controls by how fast they act, and say which one can actually stop a request.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Fastest: a gateway budget checked before each request (Bedrock Gateway per user or group in gated preview, or LiteLLM, Portkey, Claude Apps Gateway with a small overshoot window). Next: an AWS Budgets AI cost budget, updated within minutes, which can block new Bedrock inference for accounts through a managed SCP (user and group AI budgets only alert). AgentCore cost visibility gives per-session dollar metrics to alarm on. Classic AWS Budgets update up to three times a day, and Cost Anomaly Detection runs about three times a day with up to 24 hours delay; both alert. Request-level stops come from gateways; the AI cost budget stops all new Bedrock inference in the covered accounts.</div></div>
+  <div class="quiz" data-q="d12s7"></div>
+</section>
+
+<!-- ================= D12S8 OTEL AND CLOUDWATCH ================= -->
+<section class="sec" id="d12s8" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>OpenTelemetry and CloudWatch for model traffic</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> model traffic gives you three signals: <code>AWS/Bedrock</code> CloudWatch metrics (counts, tokens, latency, throttles, cache tokens) with no setup, <span class="g" data-g="invlog">model invocation logs</span> (full requests and responses, off by default) and OpenTelemetry spans with <code>gen_ai.*</code> attributes from your SDK or gateway; the CloudWatch Model Invocations dashboard and the <span class="g" data-g="genaiobs">GenAI observability</span> pages join them.</p>
+
+  <h3>Signal 1: CloudWatch metrics in <code>AWS/Bedrock</code></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Metric</th><th>What it counts</th><th>Watch out</th></tr>
+    <tr><td class="nw"><code>Invocations</code></td><td>Accepted requests (Converse, Invoke, OpenAI-compatible APIs on <code>bedrock-runtime</code>), including ones that later failed</td><td>Excludes throttled requests and validation rejects</td></tr>
+    <tr><td class="nw"><code>InvocationThrottles</code></td><td>Throttled requests</td><td>Not in <code>Invocations</code>; the number depends on your SDK retries</td></tr>
+    <tr><td class="nw"><code>InvocationClientErrors</code>, <code>InvocationServerErrors</code></td><td>4xx-type and 5xx-type failures</td><td>Requests rejected for exceeding a service quota count as client errors, not throttles</td></tr>
+    <tr><td class="nw"><code>InvocationLatency</code>, <code>TimeToFirstToken</code></td><td>Milliseconds to last token; to first token (streaming only)</td><td>Long outputs raise latency; the docs suggest output tokens per second to separate the two</td></tr>
+    <tr><td class="nw"><code>InputTokenCount</code>, <code>OutputTokenCount</code></td><td>Tokens per model</td><td>A <code>ContextWindow</code> dimension (value <code>1M</code>) marks long-context-billed requests; it is a subset of the <code>ModelId</code> series</td></tr>
+    <tr><td class="nw"><code>CacheReadInputTokenCount</code>, <code>CacheWriteInputTokenCount</code></td><td>Tokens read from and written to the prompt cache</td><td>Reads do not count toward TPM; writes do. Basis for the hit-rate alarm</td></tr>
+    <tr><td class="nw"><code>EstimatedTPMQuotaUsage</code></td><td>Approximate TPM use</td><td>Not the up-front reservation that drives throttling; do not plan capacity from it alone</td></tr>
+    <tr><td class="nw"><code>LegacyModelInvocations</code></td><td>Calls to Legacy-status models</td><td>An early warning before end of life</td></tr>
+  </table></div>
+  <p class="small">Metrics are published with and without <code>ModelId</code>; requests that fail before a model is known have no <code>ModelId</code>, so filtering by it can undercount errors. <code>bedrock-mantle</code> has its own metrics page. Service tier dimensions <code>ServiceTier</code> and <code>ResolvedServiceTier</code> show which tier served a request.</p>
+
+  <h3>Signal 2: model invocation logs</h3>
+  <ul>
+    <li><b>Off by default.</b> Turn on per Region with <code>PutModelInvocationLoggingConfiguration</code> or Bedrock console Settings. Destinations: CloudWatch Logs, S3 or both, in the same account and Region.</li>
+    <li><b>What is logged:</b> metadata plus input and output bodies up to 100 KB inline; larger or binary data goes only to S3 under a data prefix. Text, image and embedding are on by default; video and audio are opt-in.</li>
+    <li><b>Coverage gap:</b> only calls through <code>bedrock-runtime</code> (including its Responses and Chat Completions APIs). Calls on <code>bedrock-mantle</code> are not captured.</li>
+    <li><b>Query:</b> CloudWatch Logs Insights for the log group, Athena for the S3 copy. This is where request metadata (tenant, session) lands.</li>
+    <li><b>Treat it as sensitive data:</b> it contains full prompts and answers. Set log retention, encrypt with KMS, restrict who can read it, and consider CloudWatch Logs data protection policies to mask PII.</li>
+  </ul>
+
+  <h3>Signal 3: OpenTelemetry spans with GenAI attributes</h3>
+  <div class="anim" id="a-d12trace"></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Attribute</th><th>Meaning</th></tr>
+    <tr><td class="nw"><code>gen_ai.operation.name</code></td><td>The operation, for example a chat call, invoke agent or execute tool</td></tr>
+    <tr><td class="nw"><code>gen_ai.provider.name</code></td><td>Replaces the deprecated <code>gen_ai.system</code>; <code>aws.bedrock</code> for Bedrock</td></tr>
+    <tr><td class="nw"><code>gen_ai.request.model</code>, <code>gen_ai.response.model</code></td><td>Model asked for and model that answered (they differ after routing or fallback)</td></tr>
+    <tr><td class="nw"><code>gen_ai.request.max_tokens</code>, <code>gen_ai.response.finish_reasons</code></td><td>Output cap and why generation stopped</td></tr>
+    <tr><td class="nw"><code>gen_ai.usage.input_tokens</code>, <code>gen_ai.usage.output_tokens</code></td><td>Replace <code>prompt_tokens</code> and <code>completion_tokens</code></td></tr>
+    <tr><td class="nw"><code>gen_ai.usage.cache_read.input_tokens</code>, <code>gen_ai.usage.cache_creation.input_tokens</code></td><td>Cache reads and writes on the span</td></tr>
+    <tr><td class="nw"><code>gen_ai.conversation.id</code>, <code>gen_ai.agent.name</code></td><td>Session and agent; propagated to nested spans</td></tr>
+    <tr><td class="nw"><code>gen_ai.tool.name</code>, <code>gen_ai.tool.call.id</code></td><td>Tool spans</td></tr>
+    <tr><td class="nw"><code>gen_ai.input.messages</code>, <code>gen_ai.output.messages</code>, <code>gen_ai.system_instructions</code></td><td>Content: not captured by default; opt in, or store externally and reference it</td></tr>
+  </table></div>
+  <p class="small">The <span class="g" data-g="semconv">GenAI semantic conventions</span> moved to the <code>open-telemetry/semantic-conventions-genai</code> repository and are still "Development" status; the old registry page lists these names as moved. Pin instrumentation versions and check names after upgrades.</p>
+
+  <h3>How the signals reach CloudWatch</h3>
+  <div class="two"><div>
+    <ul>
+      <li><b>AgentCore Runtime agents</b>: ADOT in the agent, <span class="g" data-g="transsearch">Transaction Search</span> on once per account and Region; spans land in CloudWatch Logs and show in the AgentCore and GenAI observability pages (Day 7).</li>
+      <li><b>Agents elsewhere and third-party models</b>: the CloudWatch docs describe sending structured traces of third-party models with the ADOT SDK; gateways such as Agent Router emit OTel GenAI telemetry themselves.</li>
+      <li><b>Bedrock calls</b>: metrics need nothing; the Model Invocations dashboard adds a curated table of invocation logs when logging is on.</li>
+    </ul>
+  </div><div>
+    <ul>
+      <li><b>Dashboards</b>: Model Invocations (usage, tokens, latency P90 and P99, errors, throttles, cost attribution by application, user role or user) and AgentCore agents.</li>
+      <li><b>Alarms worth having</b>: <code>InvocationThrottles</code> above zero for 5 minutes; P99 <code>TimeToFirstToken</code>; cache hit rate (metric math) falling after a deploy; <code>LegacyModelInvocations</code> above zero; logging delivery failures (<code>ModelInvocationLogsCloudWatchDeliveryFailure</code>).</li>
+      <li><b>Mental map</b>: Langfuse, LangSmith and Datadog show the same span data in another store; check each one's OTLP support and where it keeps prompt content.</li>
+    </ul>
+  </div></div>
+
+  <div class="opt-blk" data-t="Lab: invocation logs and a cache hit-rate alarm" data-min="20">
+    <p class="small">Copy-paste only, sandbox account. IAM: <code>bedrock:PutModelInvocationLoggingConfiguration</code>, <code>iam:CreateRole</code> and <code>iam:PassRole</code> for the logging role, <code>logs:CreateLogGroup</code>, <code>cloudwatch:PutMetricAlarm</code>. The logging role trusts <code>bedrock.amazonaws.com</code> with <code>aws:SourceAccount</code> and <code>aws:SourceArn</code> conditions and may only <code>logs:CreateLogStream</code> and <code>logs:PutLogEvents</code> on the log group. Cleanup: <code>delete-model-invocation-logging-configuration</code>, delete the alarm, the log group and the role.</p>
+<pre class="cp"><code><span class="c"># 1. Log group with retention and KMS (prompts are sensitive)</span>
+aws logs create-log-group --log-group-name /bedrock/invocations --kms-key-id &lt;your-kms-key-arn&gt;
+aws logs put-retention-policy --log-group-name /bedrock/invocations --retention-in-days 14
+
+<span class="c"># 2. Turn on logging (check field names against the PutModelInvocationLoggingConfiguration reference)</span>
+aws bedrock put-model-invocation-logging-configuration --logging-config "{\"cloudWatchConfig\":{\"logGroupName\":\"/bedrock/invocations\",\"roleArn\":\"&lt;logging-role-arn&gt;\"},\"textDataDeliveryEnabled\":true,\"imageDataDeliveryEnabled\":false,\"embeddingDataDeliveryEnabled\":false}"
+
+<span class="c"># 3. Logs Insights: calls per model and operation</span>
+fields @timestamp, modelId, operation
+| stats count(*) as calls by modelId, operation
+| sort calls desc
+
+<span class="c"># 4. Alarm when the cache-read share of input drops below 50% (metric math on AWS/Bedrock, one ModelId)</span>
+<span class="c">#    e1 = 100 * m1 / (m1 + m2 + m3), m1 CacheReadInputTokenCount, m2 CacheWriteInputTokenCount, m3 InputTokenCount, Sum, 5 min</span></code></pre>
+    <p class="small">What to notice: the first call of a session shows a cache write and no read; later calls should be mostly reads. Calls through <code>bedrock-mantle</code> will not appear in this log group.</p>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Invocations includes throttled calls."</b> It does not; add <code>InvocationThrottles</code> to see demand.</li>
+    <li><b>"Invocation logging covers every Bedrock API."</b> Only <code>bedrock-runtime</code>; mantle calls are missing.</li>
+    <li><b>"OTel GenAI names are stable."</b> They are Development status and moved repositories in 2026; <code>gen_ai.system</code> and <code>prompt_tokens</code> are already deprecated.</li>
+    <li><b>"Turn on prompt capture in traces everywhere."</b> The conventions say do not capture content by default. In production, store content separately with its own access controls.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: what we watch for model traffic</summary><div class="in"><p>"Bedrock gives us metrics with no setup: calls, throttles, latency, tokens and cache tokens per model, so we alarm on throttles and on the cache hit rate. When we need to see what was asked, we turn on invocation logs to CloudWatch Logs with short retention and encryption, because they hold full prompts. And the agent and gateway emit OpenTelemetry spans with standard gen_ai attributes, so one trace shows which model answered, how many tokens it used and where a fallback happened."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Why do Invocations and our app's call count differ?</dt><dd>Throttled calls are excluded, retries are counted again, and calls through <code>bedrock-mantle</code> are on a separate metrics page.</dd>
+    <dt>Can we see cost per user in CloudWatch?</dt><dd>The Model Invocations dashboard lists cost attribution by application, user role or user; for billing truth use IAM principal cost allocation in Cost Explorer.</dd>
+    <dt>Do we need both logs and traces?</dt><dd>Logs hold the full request and response per call; traces show the sequence across agent, tools and models. Most teams keep metrics always, traces always, and invocation logs with short retention or sampled where policy allows.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name the three signals for model traffic on AWS and one trap for each.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>CloudWatch metrics in AWS/Bedrock: Invocations, throttles, errors, latency, time to first token, input, output and cache tokens; trap: Invocations excludes throttles, and filtering by ModelId can undercount errors. Model invocation logs to CloudWatch Logs or S3: full bodies up to 100 KB inline, larger data to S3; trap: off by default, only bedrock-runtime calls, and they hold sensitive prompts. OpenTelemetry spans with gen_ai attributes from ADOT, the SDK or a gateway, shown after Transaction Search is on; trap: the conventions are Development status, names such as gen_ai.system are deprecated, and content capture should be opt-in.</div></div>
+  <div class="quiz" data-q="d12s8"></div>
+</section>
+
+<!-- ================= D12CP CHECKPOINT ================= -->
+<section class="sec" id="d12cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Deep dive D checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across this deep dive, some "choose two"; 80% marks it done, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d12cp"></div>
+</section>
+<!-- ================= TOOLKIT ================= -->
+<section class="sec" id="d12recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Deep dive D recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>Three layers: registry (what exists, off the request path), tool gateway (which tools), model gateway (which model, who pays).</li>
+    <li>AgentCore Gateway inference targets: route by <code>model</code> across Bedrock, OpenAI and Anthropic, fallback rules, TPM rate limits; not dollars.</li>
+    <li>Amazon Bedrock Gateway (gated preview): sign-in, model allow-lists and dollar budgets per user and group that stop requests before the model.</li>
+    <li>Smart routing (gated preview, Anthropic and OpenAI) picks the model by complexity and goals; IPR picks between two Nova or Llama models; CRIS adds capacity.</li>
+    <li>Hosted gateways (OpenRouter, Vercel, Cloudflare, Helicone) add a data processor and egress; self-hosted proxies (LiteLLM, Bifrost) stay in your VPC.</li>
+    <li>Envoy AI Gateway is now Agent Router; Kong's AI plugins are Enterprise; Claude Apps Gateway does ordered failover and per-developer caps, no routing or cache.</li>
+    <li>Caching: stable to unstable layout, checkpoint on the last identical block, about 20-block lookback, keep tool_choice, tools, effort and images fixed, wait for the first response before fan-out.</li>
+    <li>Strands <code>CacheConfig(strategy="auto")</code> skips application inference profile ARNs: use <code>strategy="anthropic"</code>.</li>
+    <li>Spend controls by speed: gateway budget (before the call), AI cost budget with SCP block (minutes, account level), cost visibility alarms, classic Budgets and Anomaly Detection (hours).</li>
+    <li>Signals: <code>AWS/Bedrock</code> metrics (Invocations excludes throttles; cache read and write token counts), invocation logs (off by default, runtime only, 100 KB inline), OTel <code>gen_ai.*</code> spans (Development status).</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what this deep dive covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where it maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Domain 4 Operational efficiency and optimization: 4.1.4 prompt caching (layout, TTLs, minimums, metrics), token and cost levers (batch, tiers, smaller models, output caps), 4.3 observability (CloudWatch metrics, invocation logging, tracing tool calls and multi-agent flows). Also Domain 1 model selection and routing (CRIS, inference profiles, IPR) and Domain 3 governance (budgets, logging of prompts, data processors)</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 2 (cost per resolved task, build vs buy for a gateway, total cost of ownership); Domain 3 (spend controls, attribution, data-processor review); Domain 4 (platform team operating model for shared AI access)</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Context management (prompt caching with <code>cache_control</code>, lookback, invalidators, automatic caching); Claude Code configuration (Bedrock mode, gateways, service tier variable); agentic architecture (fallback and routing across providers)</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Three decisions: <b>where AI traffic may go</b> (AWS only, or hosted gateways and direct providers as extra processors), <b>who may spend what</b> (allow-lists and budgets per team, with the speed of enforcement you need), and <b>how cost is reported</b> (per app, per team, per tenant, per resolved task), set up before usage grows.</div>
+</section>
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Deep dive D flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on primary sources on 2026-12-22. The hub has all cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Deep dive D hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Deep dive D sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>AgentCore Gateway: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway.html">overview</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-supported-targets.html">supported targets</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-targets-inference.html">inference targets</a></li>
+    <li>Bedrock: <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html">prompt caching</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/monitoring-cw.html">CloudWatch metrics</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html">model invocation logging</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-create.html">create an application inference profile</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-routing.html">Intelligent Prompt Routing</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html">cross-Region inference</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/service-tiers-inference.html">service tiers</a></li>
+    <li>AWS cost: <a href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html">AWS Budgets</a>, <a href="https://docs.aws.amazon.com/cost-management/latest/userguide/create-ai-cost-budget.html">AI cost budgets</a>, <a href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-action-block-bedrock.html">blocking Bedrock with an AI cost budget</a>, <a href="https://docs.aws.amazon.com/cost-management/latest/userguide/manage-ad.html">Cost Anomaly Detection</a>; <a href="https://aws.amazon.com/blogs/machine-learning/reinvent-2026-recap-control-ai-costs-and-govern-agent-fleets-with-amazon-bedrock-agentcore-and-strands/">re:Invent 2026 recap blog</a> (Bedrock Gateway, smart routing, cost visibility)</li>
+    <li>CloudWatch <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/GenAI-observability.html">generative AI observability</a>; OpenTelemetry <a href="https://github.com/open-telemetry/semantic-conventions-genai">GenAI semantic conventions repository</a> and <a href="https://opentelemetry.io/docs/specs/semconv/registry/attributes/gen-ai/">attribute registry (moved names)</a></li>
+    <li>Caching elsewhere: <a href="https://platform.claude.com/docs/en/build-with-claude/prompt-caching">Anthropic prompt caching</a>, <a href="https://developers.openai.com/api/docs/guides/prompt-caching">OpenAI prompt caching</a>, <a href="https://aistudio.google.com/docs/caching">Gemini context caching</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/model-providers/amazon-bedrock-prompt-caching/index.md">Strands Bedrock prompt caching</a></li>
+    <li>Gateways (vendors' own pages, 2026-12-22): <a href="https://openrouter.ai/docs/faq">OpenRouter FAQ</a>, <a href="https://vercel.com/docs/ai-gateway">Vercel AI Gateway</a>, <a href="https://developers.cloudflare.com/ai-gateway/">Cloudflare AI Gateway</a>, <a href="https://docs.helicone.ai/gateway/overview">Helicone AI Gateway</a>, <a href="https://theagentrouter.ai/">Agent Router (formerly Envoy AI Gateway)</a>, <a href="https://agentgateway.dev/">agentgateway</a>, <a href="https://github.com/microsoft/LLMLingua">LLMLingua</a>; LiteLLM, Portkey, Bifrost, Kong AI Gateway and Claude Apps Gateway from the seed notes</li>
+    <li>Research notes with every URL and tag: <code>research/12d-gateways-cost.md</code>, <code>research/12d-gateway-seed.md</code>, <code>research/05-models-and-providers.md</code>, <code>research/11-day7-verify.md</code></li>
+  </ul></div>
+</section>

@@ -1,0 +1,113 @@
+<!-- ================= D3S04 SERVICE-TO-SERVICE NETWORKING ================= -->
+<section class="sec" id="d3s04" data-title="Service-to-service networking" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Service-to-service networking: VPC Lattice in full and ECS Service Connect</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>VPC Lattice</b> puts services from any VPC, account and compute type into a <b>service network</b> where callers reach them by name with no routing between VPCs, layered <b>IAM auth policies</b> (SigV4) decide who may call what, and resource configurations add TCP access to databases; <b>ECS Service Connect</b> is the lighter ECS-only option (Cloud Map namespace plus a managed proxy), and <b>App Mesh</b> is gone.</p>
+
+  <h3>Why it matters</h3>
+  <p>Microservices split across accounts quickly hit the questions that skill 1.1.7 tests: how does service A find service B, how is the call authorized, how do you shift traffic to a new version, and where do metrics come from. Day 1, Connecting VPCs gave Lattice one paragraph; this section covers how it works and when ECS Service Connect, PrivateLink or a plain ALB is the better answer.</p>
+
+  <h3>The Lattice building blocks</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="10" y="12" width="130" height="72" rx="10" fill="none" stroke="#8C4FFF" stroke-width="2" stroke-dasharray="5 3"/><rect x="22" y="30" width="44" height="34" rx="6" fill="#8C4FFF"/><text class="w" x="44" y="51" text-anchor="middle" font-size="10">svc</text><rect x="84" y="30" width="44" height="34" rx="6" fill="#8C4FFF"/><text class="w" x="106" y="51" text-anchor="middle" font-size="10">svc</text></svg></div><div><h4>Service network</h4><p>A logical boundary holding services and resource configurations. Consumer VPCs join it with a <b>VPC association</b> (security groups attach here) or a <b>service network VPC endpoint</b> (also reachable from on premises over DX or VPN).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="10" y="30" width="44" height="34" rx="6" fill="#8C4FFF"/><text class="w" x="32" y="51" text-anchor="middle" font-size="9">listener</text><path class="ln" d="M54,47 L72,47" marker-end="url(#va)"/><rect x="74" y="18" width="66" height="26" rx="5" fill="#ED7100"/><text class="w" x="107" y="35" text-anchor="middle" font-size="9">TG v1 90</text><rect x="74" y="52" width="66" height="26" rx="5" fill="#ED7100"/><text class="w" x="107" y="69" text-anchor="middle" font-size="9">TG v2 10</text></svg></div><div><h4>Service</h4><p>Like a small load balancer: <b>listeners</b> (HTTP, HTTPS or TLS passthrough), <b>rules</b> (path, method, header match, by priority) and <b>target groups</b> with weights 0-999. Gets a generated DNS name; custom domains are possible.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="14" width="40" height="28" rx="5" fill="#ED7100"/><text class="w" x="28" y="32" text-anchor="middle" font-size="9">EC2</text><rect x="55" y="14" width="40" height="28" rx="5" fill="#ED7100"/><text class="w" x="75" y="32" text-anchor="middle" font-size="9">IP</text><rect x="102" y="14" width="40" height="28" rx="5" fill="#ED7100"/><text class="w" x="122" y="32" text-anchor="middle" font-size="9">Lambda</text><rect x="8" y="54" width="40" height="28" rx="5" fill="#8C4FFF"/><text class="w" x="28" y="72" text-anchor="middle" font-size="9">ALB</text><rect x="55" y="54" width="40" height="28" rx="5" fill="#ED7100"/><text class="w" x="75" y="72" text-anchor="middle" font-size="9">ECS</text><rect x="102" y="54" width="40" height="28" rx="5" fill="#ED7100"/><text class="w" x="122" y="72" text-anchor="middle" font-size="9">EKS</text></svg></div><div><h4>Target groups</h4><p>Types <b>INSTANCE, IP, LAMBDA, ALB</b>. ECS tasks register into IP target groups natively (Nov 2024); EKS pods through the <b>AWS Gateway API Controller</b>. Not interchangeable with ELB target groups.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="30" width="54" height="34" rx="6" fill="#8C4FFF"/><text class="w" x="35" y="46" text-anchor="middle" font-size="9">resource</text><text class="w" x="35" y="58" text-anchor="middle" font-size="9">gateway</text><path class="ln" d="M62,47 L86,47" marker-end="url(#va)"/><rect x="88" y="30" width="54" height="34" rx="6" fill="#527FFF"/><text class="w" x="115" y="51" text-anchor="middle" font-size="10">RDS</text></svg></div><div><h4>Resource gateway and resource configuration</h4><p><span class="chip v">Dec 2024</span> TCP access to an RDS database, an IP or a domain name (even on premises) in another VPC. The gateway is the way in; the configuration names the resource. <b>Auth policies do not apply</b> here.</p></div></div>
+  </div>
+  <p>Two owners share the work: the <b>service network owner</b> (platform or network team) creates the network, associates VPCs and sets coarse rules; the <b>service owner</b> (app team) creates the service, its routing and its fine-grained policy. Either side can live in another account: share the service network or individual services through <b>AWS RAM</b> (Day 1, Sharing across accounts).</p>
+
+  <h3>What happens on one call</h3>
+  <div class="arch"><svg viewBox="0 0 900 250" role="img" aria-label="VPC Lattice request path">
+    <rect x="10" y="40" width="200" height="170" rx="10" fill="none" stroke="#CD2264" stroke-width="2"/><text x="20" y="60" font-size="12">Account 1, VPC 10.0.0.0/16</text>
+    <rect x="30" y="80" width="160" height="56" rx="8" fill="#ED7100"/><text class="w" x="110" y="104" text-anchor="middle">orders (client)</text><text class="w" x="110" y="122" text-anchor="middle">signs with SigV4</text>
+    <rect x="30" y="150" width="160" height="44" rx="8" class="bx"/><text x="110" y="177" text-anchor="middle" class="m">VPC association + SG</text>
+    <rect x="270" y="20" width="360" height="210" rx="12" fill="none" stroke="#8C4FFF" stroke-width="2" stroke-dasharray="6 4"/><text x="284" y="40" font-size="12">Service network (shared with RAM)</text>
+    <rect x="290" y="56" width="150" height="50" rx="8" fill="#DD344C"/><text class="w" x="365" y="78" text-anchor="middle">2 network</text><text class="w" x="365" y="95" text-anchor="middle">auth policy</text>
+    <rect x="460" y="56" width="150" height="50" rx="8" fill="#DD344C"/><text class="w" x="535" y="78" text-anchor="middle">3 service</text><text class="w" x="535" y="95" text-anchor="middle">auth policy</text>
+    <rect x="290" y="130" width="320" height="80" rx="8" fill="#8C4FFF"/><text class="w" x="450" y="156" text-anchor="middle">4 service "payments": listener rules</text><text class="w" x="450" y="176" text-anchor="middle">path /charge &rarr; TG v1 (90) / TG v2 (10)</text><text class="w" x="450" y="196" text-anchor="middle">health checks, metrics, access logs</text>
+    <rect x="690" y="40" width="200" height="170" rx="10" fill="none" stroke="#CD2264" stroke-width="2"/><text x="700" y="60" font-size="12">Account 2, VPC 10.0.0.0/16</text>
+    <rect x="710" y="80" width="160" height="50" rx="8" fill="#ED7100"/><text class="w" x="790" y="110" text-anchor="middle">ECS tasks v1</text>
+    <rect x="710" y="145" width="160" height="50" rx="8" fill="#ED7100"/><text class="w" x="790" y="175" text-anchor="middle">Lambda v2</text>
+    <path class="ln" d="M190,108 L288,82" marker-end="url(#va)"/><text x="200" y="76" class="m" font-size="11">1 DNS + IAM</text>
+    <path class="ln" d="M440,81 L458,81" marker-end="url(#va)"/><path class="ln" d="M535,106 L535,128" marker-end="url(#va)"/>
+    <path class="ln" d="M610,160 L708,108" marker-end="url(#va)"/><path class="ln" d="M610,180 L708,170" marker-end="url(#va)"/>
+  </svg><div class="cap2">Both VPCs use 10.0.0.0/16: Lattice never routes between them, so overlapping CIDRs do not matter. Step 1 also includes the caller's own IAM policy.</div></div>
+  <ol>
+    <li>The client resolves the service DNS name and gets a Lattice address (link-local and non-routable addresses in the managed prefix list <code>com.amazonaws.<i>region</i>.vpc-lattice</code>). The <b>security group on the VPC association</b> decides which clients may enter.</li>
+    <li>With auth type <code>AWS_IAM</code> the request needs a <b>SigV4 (or SigV4A)</b> signature unless a policy allows anonymous callers. The caller's <b>IAM identity policy</b>, the <b>service network auth policy</b> and the <b>service auth policy</b> must each allow <code>vpc-lattice-svcs:Invoke</code>; any explicit Deny wins.</li>
+    <li>Listener rules pick a weighted target group; health checks steer away from bad targets (all unhealthy: Lattice fails open). Target security groups allow the Lattice prefix list, because traffic arrives from Lattice, not from the client.</li>
+  </ol>
+  <div class="anim" id="a-d3s04-auth"></div>
+
+  <h3>Auth policies: coarse at the network, fine at the service</h3>
+<pre><code>{
+  "Effect": "Allow",
+  "Principal": {"AWS": ["arn:aws:iam::111122223333:role/orders-task"]},
+  "Action": "vpc-lattice-svcs:Invoke",
+  "Resource": "arn:aws:vpc-lattice:us-east-1:444455556666:service/svc-0123456789abcdef0/charge",
+  "Condition": {"StringEquals": {"vpc-lattice-svcs:RequestMethod": "POST"}}
+}</code></pre>
+  <p>A typical split: the <b>network</b> policy allows any authenticated principal in the organization (<code>aws:PrincipalOrgID</code>, and <code>aws:PrincipalType</code> not <code>Anonymous</code>); each <b>service</b> policy names the roles, paths and methods it accepts. Condition keys include <code>RequestMethod</code>, <code>RequestPath</code>, <code>RequestHeader/<i>name</i></code>, <code>SourceVpc</code>, <code>SourceVpcOwnerAccount</code> and principal or resource tags. This is a network-level <b>zero-trust</b> check without code in the service.</p>
+  <div data-opt="Deep dive: listeners, TLS and protocols">
+    <ul>
+      <li><b>HTTPS listeners</b> get a Lattice-managed certificate for the generated name; for a custom domain you bring an ACM certificate. Lattice negotiates HTTP/1.1 or HTTP/2 with ALPN and may use a different protocol to the targets than the client used.</li>
+      <li><b>TLS listeners</b> pass TLS through so the target decrypts; then Lattice sees only TCP connections, so it cannot route by path or header, and you are billed per TCP connection instead of per request.</li>
+      <li>Lattice has <b>no native WebSockets</b>; use a TLS listener or a resource configuration.</li>
+      <li>gRPC auth policies can target <code>service/package.Service/Method</code> resources.</li>
+      <li>ECS blue/green, linear and canary deployments can shift Lattice target groups since Oct 2026.</li>
+    </ul>
+  </div>
+
+  <h3>Pricing in three dimensions</h3>
+  <p>Per <b>service-hour</b>, per <b>GB processed</b>, and per <b>HTTP request</b> (per TCP connection for TLS listeners); resource configurations are charged per GB. There are <b>no inter-AZ data charges</b>, and VPC associations and service network endpoints cost nothing extra. With many tiny services, the hourly fee per service is the number to watch.</p>
+  <div data-opt="Pricing example (us-east-1)">
+    <p>0.025 USD per service-hour, 0.025 USD per GB, the first 300,000 requests per hour free, then 0.10 USD per million. AWS's own example: 100 services at 100 GB a month each and 200,000 requests per hour cost about 1,825 USD in service-hours plus 250 USD in data, with no request charge.</p>
+  </div>
+
+  <h3>ECS Service Connect: the ECS-only option</h3>
+  <ul>
+    <li>You name ports in the task definition and turn on Service Connect in the ECS service with a <b>Cloud Map namespace</b>. ECS injects a managed <b>Service Connect proxy</b> (Envoy) into every task; you never put it in the task definition.</li>
+    <li>Client code calls a short name such as <code>http://payments:8080</code>. The proxy does <b>round-robin load balancing, outlier detection and retries</b>, and both proxies publish standard metrics to CloudWatch and the ECS console. No Route 53 hosted zones are created.</li>
+    <li><b>Client</b> services only discover; <b>client-server</b> services also publish endpoints. Only ECS services in the same namespace resolve the names; anything else needs another method (an ALB, Lattice).</li>
+    <li><b>Cross-account</b> <span class="chip v">Sep 2025</span>: share the namespace through AWS RAM, in the <b>same Region</b>. The proxy connects straight to the other task's IP address, so the VPCs still need a network path (same VPC, shared VPC, peering or Transit Gateway). There are no IAM auth policies.</li>
+  </ul>
+  <div data-opt="Deep dive: Service Connect TLS and health">
+    <ul>
+      <li><b>TLS</b>: point the service at AWS Private CA and ECS issues, rotates (every 5 days by default) and distributes certificates; short-lived CA mode is recommended because Service Connect does not use revocation. Only TLS 1.3 is supported.</li>
+      <li>New tasks get traffic once healthy (an UNKNOWN health status waits up to 8 minutes); after that the proxy uses passive outlier detection.</li>
+      <li>Service Connect creates Cloud Map services for you; editing them by hand can break traffic.</li>
+    </ul>
+  </div>
+  <p><b>AWS App Mesh</b> <span class="chip leg">Legacy</span> reached end of support on 30 Sep 2026; its console and resources are gone. Migrate ECS meshes to Service Connect and mixed meshes to VPC Lattice. Never pick it for a new design.</p>
+
+  <h3>Which one when</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Option</th><th>Choose it when</th><th>Not when</th></tr>
+    <tr><td><b>VPC Lattice</b></td><td>Many HTTP or gRPC services across VPCs and accounts, mixed compute (EC2, ECS, EKS, Lambda), IAM authorization per path or method, overlapping CIDRs, TCP access to RDS through resource configurations</td><td>Clients outside AWS on the internet; protocols beyond HTTP, gRPC and TLS passthrough</td></tr>
+    <tr><td><b>ECS Service Connect</b></td><td>All services run on ECS in one Region, teams want short names, retries and metrics with no extra service to run</td><td>EKS or Lambda services, IAM per-call authorization, no network path between VPCs</td></tr>
+    <tr><td><b>PrivateLink</b> (Day 1)</td><td>One provider service for many consumers or customers, any TCP protocol, consumer-initiated only, behind an NLB</td><td>Dozens of internal services that need routing rules and IAM auth</td></tr>
+    <tr><td><b>Internal ALB</b></td><td>A few services in one VPC (or routed VPCs) that need only HTTP routing</td><td>Cross-account discovery and per-caller authorization</td></tr>
+  </table></div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Let the network team own one service network per environment (prod, non-prod) in a networking account, share it with RAM to the organization, and set a network auth policy that allows only authenticated principals from your organization. App teams own their services and service policies in their own accounts. Use Service Connect inside an ECS-only domain, and Lattice at the boundaries between teams.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Lattice needs peering or a Transit Gateway between the VPCs." It does not route between VPCs at all; that is why overlapping CIDRs work.</li>
+    <li>"The service network auth policy protects my RDS resource configuration." Auth policies do not apply to resource configurations; use security groups on the resource gateway and database authentication.</li>
+    <li>"An auth policy alone is enough for a cross-account caller." The caller's own IAM identity policy must also allow <code>vpc-lattice-svcs:Invoke</code>.</li>
+    <li>"Target security groups should reference the client security group." Traffic arrives from Lattice; allow the Lattice managed prefix list.</li>
+    <li>"Service Connect works across Regions or from Lambda." Same Region, ECS services only.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "service-to-service across accounts", "IAM authorization between microservices", "EC2, containers and Lambda", "overlapping CIDRs", "without managing a mesh" &rarr; VPC Lattice. "Private access to an RDS database in another account" &rarr; Lattice resource configuration and resource gateway. "ECS services discover each other by name with retries and metrics" &rarr; Service Connect. "Currently uses App Mesh" &rarr; migrate.</li>
+    <li><b>Usual distractors:</b> App Mesh (ended), Transit Gateway plus Cloud Map (works, more to run), PrivateLink endpoints per service (one NLB and endpoint per service), Service Connect across Regions.</li>
+    <li><b>Deciding detail:</b> compute mix and authorization. ECS-only and no per-call IAM: Service Connect. Anything mixed, cross-account or with per-caller IAM rules: Lattice.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Do I still need mTLS between services if Lattice uses SigV4?</dt><dd>SigV4 authenticates the caller and protects request integrity; HTTPS listeners encrypt in transit to Lattice. If a rule requires mutual certificates end to end, use a TLS listener with mTLS on the target, or Service Connect TLS inside ECS.</dd>
+    <dt>How do clients sign requests?</dt><dd>With the AWS SDK SigV4 signer using the workload's role credentials (task role, Pod Identity, Lambda role), service name <code>vpc-lattice-svcs</code>. A sidecar or proxy can sign for apps you cannot change.</dd>
+    <dt>Who sees metrics and logs?</dt><dd>Service metrics go to the service owner account; the service owner and the service network owner can each turn on access logs to CloudWatch Logs, Firehose or S3.</dd>
+    <dt>Can on-premises clients call a Lattice service?</dt><dd>Yes, through a service network VPC endpoint reached over Direct Connect or VPN (or through peering and Transit Gateway into that VPC).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how a call from a service in account 1 reaches a service in account 2 through VPC Lattice and which checks it passes.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The network team creates a service network and shares it with RAM; the payments team in account 2 creates a Lattice service with a listener, rules and target groups and associates it with the network; account 1 associates its VPC. The orders client resolves the payments DNS name, which points into Lattice, so nothing routes between the VPCs and overlapping CIDRs are fine. The association security group lets the client in. The client signs the request with SigV4 using its role. Lattice then requires an Allow in the caller's IAM policy, the service network auth policy and the service auth policy, and any Deny wins. Finally the listener rules pick a weighted target group and send the request to healthy ECS tasks or a Lambda function.</div></div>
+  <div class="quiz" data-q="d3s04"></div>
+</section>

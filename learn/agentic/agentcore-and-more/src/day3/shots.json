@@ -1,0 +1,22 @@
+[
+ ["d3-01-top.png", "day3.html", "", "1440,900"],
+ ["d3-02-chooser.png", "day3.html", "el=w-oneormany&click=[data-i]&dark=1", "1440,900"],
+ ["d3-03-tokx.png", "day3.html", "el=w-tokx", "1440,900"],
+ ["d3-04-patterns.png", "day3.html", "el=a-patterns&n=6", "1440,900"],
+ ["d3-05-patterns-dark.png", "day3.html", "el=a-patterns&n=4&dark=1", "1440,900"],
+ ["d3-06-arch3.png", "day3.html", "el=a-arch3&n=4", "1440,900"],
+ ["d3-07-astool.png", "day3.html", "el=a-astool&n=4&dark=1", "1440,900"],
+ ["d3-08-swarm.png", "day3.html", "el=a-swarm&n=3", "1440,900"],
+ ["d3-09-swarm-ping.png", "day3.html", "el=a-swarm&n=7&dark=1", "1440,900"],
+ ["d3-10-graph.png", "day3.html", "el=a-graph&n=3", "1440,900"],
+ ["d3-11-graph-dark.png", "day3.html", "el=a-graph&n=5&dark=1", "1440,900"],
+ ["d3-12-research.png", "day3.html", "el=a-research&n=7", "1440,900"],
+ ["d3-13-dg-research.png", "day3.html", "el=dg-research&n=3", "1440,900"],
+ ["d3-14-dg-research-a2a.png", "day3.html", "el=dg-research&slot=sub:a2a&n=6&dark=1&adark=1", "1440,900"],
+ ["d3-15-mast.png", "day3.html", "el=w-mast", "1440,900"],
+ ["d3-16-spotbug.png", "day3.html", "el=w-spotbug&click=[data-o]&dark=1", "1440,900"],
+ ["d3-17-durable.png", "day3.html", "el=a-durable&n=4", "1440,900"],
+ ["d3-18-dg-durable.png", "day3.html", "el=dg-durable&n=6", "1440,900"],
+ ["d3-19-enforce-870.png", "day3.html", "el=a-enforce&n=5", "870,900"],
+ ["d3-20-phone.png", "day3.html", "el=a-swarm&n=5", "390,844"]
+]

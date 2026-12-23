@@ -1,0 +1,270 @@
+<!-- ================= D2S1 STRANDS IN ONE PICTURE ================= -->
+<section class="sec" id="d2s1" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>Strands in one picture</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="strands">Strands Agents</span> is AWS's open-source (Apache-2.0) SDK for <span class="g" data-g="modeldriven">model-driven</span> agents: you give an <code>Agent</code> a model, a system prompt and tools, and it runs the same loop you wrote by hand on Day 1.</p>
+
+  <div class="callout tip"><b class="h">Coming from Day 1</b>On Day 1 you wrote the Converse tool loop yourself: send <code>toolConfig</code>, branch on <code>stopReason: "tool_use"</code>, run the tool, send a <code>toolResult</code> with the same <code>toolUseId</code>, repeat. A Strands <code>Agent</code> is that loop as a library, plus limits, hooks, conversation management, sessions, streaming and tracing. Today is about those additions.</div>
+
+  <h3 id="planh">Today's plan</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>The parts</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="30" width="38" height="30" rx="5"/><text x="27" y="49" text-anchor="middle" font-size="9">model</text><rect class="bx" x="56" y="30" width="38" height="30" rx="5"/><text x="75" y="49" text-anchor="middle" font-size="9">prompt</text><rect class="bx" x="104" y="30" width="38" height="30" rx="5"/><text x="123" y="49" text-anchor="middle" font-size="9">tools</text><text x="75" y="84" text-anchor="middle" class="m" font-size="8">Agent(model, system_prompt, tools)</text></svg></div><div><h4>Agent</h4><p>Three inputs: a model provider, a system prompt and a list of tools. Calling <code>agent("...")</code> runs the loop and returns an <code>AgentResult</code> with the stop reason, the final message and metrics.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="45" y="14" width="60" height="30" rx="6"/><text x="75" y="33" text-anchor="middle" font-size="9">model plans</text><path d="M75,44 C75,80 25,80 25,50 C25,26 50,22 58,26" fill="none" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><text x="100" y="74" class="m" font-size="8">no workflow</text><text x="100" y="84" class="m" font-size="8">code to write</text></svg></div><div><h4>Model-driven</h4><p>You do not draw a graph or write the control flow. The model reads the tool descriptions and decides the next step. When you do want fixed paths, Strands adds Graph and Workflow (Day 3).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="16" width="40" height="22" rx="4" style="fill:#2d6be0"/><text x="30" y="31" text-anchor="middle" class="w" font-size="8">Python</text><rect x="55" y="16" width="40" height="22" rx="4" style="fill:#159a5a"/><text x="75" y="31" text-anchor="middle" class="w" font-size="8">TypeScript</text><rect x="100" y="16" width="40" height="22" rx="4" style="fill:#e2680a"/><text x="120" y="31" text-anchor="middle" class="w" font-size="8">Rust</text><text x="30" y="54" text-anchor="middle" class="m" font-size="8">1.70.0</text><text x="75" y="54" text-anchor="middle" class="m" font-size="8">1.29.0</text><text x="120" y="54" text-anchor="middle" class="m" font-size="8">0.1.0</text><text x="75" y="80" text-anchor="middle" class="m" font-size="8">one repo: harness-sdk</text></svg></div><div><h4>Three SDKs <span class="chip v">v</span></h4><p>Python <code>strands-agents</code> 1.70.0 and TypeScript <code>@strands-agents/sdk</code> 1.29.0 (both 2026-12-15; TS needs Node 22+), Rust crate <code>strands</code> 0.1.0 <span class="chip prev">Preview</span>. One monorepo, <code>strands-agents/harness-sdk</code>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><circle cx="75" cy="48" r="16" style="fill:#ff9900"/><text x="75" y="52" text-anchor="middle" font-size="8" font-weight="700">SDK</text><g font-size="7.5"><rect class="bx" x="4" y="8" width="40" height="16" rx="3"/><text x="24" y="19" text-anchor="middle">harness</text><rect class="bx" x="106" y="8" width="40" height="16" rx="3"/><text x="126" y="19" text-anchor="middle">Evals</text><rect class="bx" x="4" y="72" width="40" height="16" rx="3"/><text x="24" y="83" text-anchor="middle">Box</text><rect class="bx" x="106" y="72" width="40" height="16" rx="3"/><text x="126" y="83" text-anchor="middle">Stash</text><rect class="bx" x="55" y="2" width="40" height="14" rx="3"/><text x="75" y="12" text-anchor="middle">Shell</text><rect class="bx" x="55" y="80" width="40" height="14" rx="3"/><text x="75" y="90" text-anchor="middle">Decider</text></g></svg></div><div><h4>A family, not one package</h4><p>Around the SDK: the Strands <b>harness</b> (a batteries-included agent), <b>Evals</b>, <b>Box</b> and <b>Shell</b> (sandboxes), <b>Stash</b> (context as files) and <b>Decider</b> (small routing and guardrail models). Table below.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="12" width="56" height="30" rx="5"/><text x="38" y="31" text-anchor="middle" font-size="8.5">laptop</text><rect class="bx" x="84" y="12" width="56" height="30" rx="5"/><text x="112" y="31" text-anchor="middle" font-size="8.5">Lambda</text><rect class="bx" x="10" y="54" width="56" height="30" rx="5"/><text x="38" y="73" text-anchor="middle" font-size="8.5">ECS / EKS</text><rect x="84" y="54" width="56" height="30" rx="5" style="fill:#ff9900"/><text x="112" y="73" text-anchor="middle" font-size="8.5" font-weight="700">AgentCore</text></svg></div><div><h4>Runs anywhere Python or Node runs</h4><p>It is a library, not a service: no Strands bill. You pay for the model calls and wherever you host it. AgentCore Runtime is the AWS-managed home for it (Day 5).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="14" width="130" height="18" rx="4"/><text x="75" y="27" text-anchor="middle" font-size="8.5">Bedrock (default) . Anthropic . OpenAI</text><rect class="bx" x="10" y="38" width="130" height="18" rx="4"/><text x="75" y="51" text-anchor="middle" font-size="8.5">Gemini . LiteLLM . Ollama . Mistral</text><rect class="bx" x="10" y="62" width="130" height="18" rx="4"/><text x="75" y="75" text-anchor="middle" font-size="8.5">SageMaker . llama.cpp . Writer ...</text></svg></div><div><h4>Any model</h4><p>Bedrock is the default provider; a dozen others ship in the Python SDK. Swapping the provider changes one argument (<a href="#d2s4">Model providers in Strands</a>).</p></div></div>
+  </div>
+
+  <div id="dg-family"></div>
+
+  <h3>The Strands family (Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Product</th><th>What it is</th><th class="nw">Version / status</th></tr>
+    <tr><td class="nw">Strands SDK</td><td>The agent loop, tools, providers, hooks, sessions, multi-agent (Swarm, Graph, A2A). Docs now call it "Strands Harness SDK"; the packages keep their names.</td><td class="nw">Py 1.70.0, TS 1.29.0, Rust 0.1.0</td></tr>
+    <tr><td class="nw">Strands harness</td><td><code>create_harness()</code> returns a ready-made <code>Agent</code> with shell and file tools, web fetch, context offload, caching, memory and a subagent (<a href="#d2s8">Three things called harness</a>)</td><td class="nw">0.8.0, a "0.x product"</td></tr>
+    <tr><td class="nw">Evals</td><td>Evaluators, simulated users and tools, red teaming, trace providers; also evaluates Claude Agent SDK, OpenAI Agents and ADK agents (Day 7)</td><td class="nw">1.14.0</td></tr>
+    <tr><td class="nw">Box</td><td>Sandbox: OS isolation plus Dogwood policies on every file, command, HTTP and MCP call. Can run Claude Code, Codex or Kiro CLI; on AgentCore Runtime per session</td><td class="nw">0.4.1; on AgentCore <span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">Shell</td><td>In-process shell sandbox with an MCP server and Lua scripting</td><td class="nw">0.8.0</td></tr>
+    <tr><td class="nw">Stash</td><td>Shows memory, knowledge bases and MCP results to an agent as files; works with Claude Code, Codex, Kiro and Strands</td><td class="nw">new at re:Invent 2026</td></tr>
+    <tr><td class="nw">Decider</td><td>Small open decision models (Gemma 4 and Qwen3.5 based) for routing and guardrails</td><td class="nw">open models</td></tr>
+  </table></div>
+
+  <div class="callout mis"><b class="h">What changed in 2026 (older blogs will mislead you) <span class="chip chg">Changed 2026</span></b><ul>
+    <li><code>strands-agents-tools</code> is <b>deprecated and raises errors at import</b>. Use <code>strands.vended_tools</code> and MCP servers (<a href="#d2s3">Tools</a>).</li>
+    <li>The repo moved to <code>strands-agents/harness-sdk</code>; TypeScript reached 1.0 on 2026-04-30; Rust arrived as a preview on 2026-12-01.</li>
+    <li><code>SlidingWindowConversationManager</code> is deprecated (removal in v2.0.0) but still the default; the file and S3 session managers are deprecated in favour of <code>SnapshotSessionManager</code> (<a href="#d2s5">Context, conversation, sessions</a>).</li>
+    <li><code>A2AServer(agent=...)</code> is deprecated; pass <code>agent_factory=</code> (Day 4).</li>
+    <li>Deploying to AgentCore uses the npm <code>@aws/agentcore</code> CLI; the Python starter toolkit is deprecated (Day 5).</li>
+  </ul></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Strands only works with Bedrock."</b> Bedrock is the default; Anthropic, OpenAI, Gemini, LiteLLM, Ollama and more ship in the SDK.</li>
+    <li><b>"Strands is an AWS service with its own price."</b> It is an Apache-2.0 library. Cost is the model plus where you run it.</li>
+    <li><b>"Strands and AgentCore are the same thing."</b> Strands builds the agent; AgentCore runs, connects and governs agents from any framework. AgentCore Harness happens to run a Strands loop inside.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why Strands, for a startup CTO</summary><div class="in"><p>"Strands is the agent SDK AWS teams use themselves. You describe the agent as a model, a prompt and some Python functions, and the model drives the loop, so a first agent is a few lines. It is open source and model-agnostic, so you are not locked to Bedrock. When you outgrow the basics, the same SDK gives you limits, approval hooks, sessions, tracing and multi-agent patterns, and it deploys to AgentCore Runtime without a rewrite."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Do we have to use Strands to use AgentCore?</dt><dd>No. AgentCore Runtime documents Strands, LangGraph, Google ADK and the OpenAI Agents SDK, and the samples cover many more (<a href="#d2s10">Strands and the other frameworks</a>).</dd>
+    <dt>Is TypeScript a second-class citizen?</dt><dd>It reached 1.0 in April 2026 and covers the same core. Some features differ (voice is Python only on the docs pages; Graph join behaviour differs, Day 3). Check the feature page per language.</dd>
+    <dt>How stable is the API?</dt><dd>The SDK is 1.x with deprecations announced ahead of v2.0.0. The harness is 0.x: minor versions may break.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="TD2ihEBkdkY" data-title="Building Intelligent Agents with Strands: A Hands-On Guide" data-ch="AWS Developers" data-len="10:30" data-min="11" data-why="A first Strands agent built live: model, prompt, tools, the loop."></div>
+  <div class="teach"><p class="tq">Teach it back: what is Strands, and how is it different from AgentCore, in 45 seconds?</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Strands is an open-source SDK in Python, TypeScript and Rust for model-driven agents: an Agent gets a model, a system prompt and tools, and its loop calls the model, runs the requested tools and repeats until the model answers or a limit stops it. It is a library with no price of its own and works with Bedrock and other providers. AgentCore is a set of AWS services that run, connect and govern agents from any framework, Strands included.</div></div>
+  <div class="quiz" data-q="d2s1"></div>
+</section>
+
+<!-- ================= D2S2 THE LOOP AND A FIRST AGENT ================= -->
+<section class="sec" id="d2s2" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>The agent loop and a first agent</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <code>agent("...")</code> calls the model, runs any tools it asks for, appends the results and repeats until the model ends its turn or a limit trips; the <code>AgentResult</code> tells you why it stopped in <code>stop_reason</code>.</p>
+
+  <h3>A first agent</h3>
+<pre class="cp"><code><span class="c"># pip install strands-agents     (Python 3.10+; credentials allowed bedrock:InvokeModelWithResponseStream)</span>
+from strands import Agent, tool
+from strands.models import BedrockModel
+
+@tool
+def get_order(order_id: str) -&gt; dict:
+    """Look up an order by its id. Returns status, amount and days since delivery.
+
+    Args:
+        order_id: The order number, for example "123".
+    """
+    return {"status": "delivered", "amount": 49.0, "days_ago": 12}   <span class="c"># your real lookup</span>
+
+model = BedrockModel(model_id="global.anthropic.claude-sonnet-5-5",  <span class="c"># check list-inference-profiles</span>
+                     region_name="us-east-1", max_tokens=4096)       <span class="c"># set it: the default is the model's maximum</span>
+agent = Agent(model=model, tools=[get_order],
+              system_prompt="You are a support agent. Use tools; never guess order data.")
+
+result = agent("Can I get a refund for order 123?",
+               limits={"turns": 6, "total_tokens": 50000})
+print(result.stop_reason)      <span class="c"># "end_turn" on success; "limit_turns" if the cap tripped</span>
+print(result.message)          <span class="c"># the final assistant message</span></code></pre>
+  <p class="small">Without <code>model=</code> the docs say Strands uses Claude Sonnet 4.6 on Bedrock in your credentials' Region (falling back to us-west-2). Always pass the model and Region explicitly so a laptop and production behave the same. The default read timeout is 120 seconds.</p>
+
+  <div class="anim" id="a-sloop"></div>
+
+  <h3>Why the loop stops: <code>stop_reason</code></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Group</th><th>Values</th><th>What your code does</th></tr>
+    <tr><td class="nw">Normal</td><td><code>end_turn</code>, <code>stop_sequence</code></td><td>Return the answer</td></tr>
+    <tr><td class="nw">Loop continues</td><td><code>tool_use</code></td><td>Internal: Strands runs the tools and calls the model again</td></tr>
+    <tr><td class="nw">Stopped from outside</td><td><code>cancelled</code></td><td><code>agent.cancel()</code> or a <code>cancel_signal</code> fired</td></tr>
+    <tr><td class="nw">A limit was hit</td><td><code>limit_turns</code>, <code>limit_total_tokens</code>, <code>limit_output_tokens</code>, <code>limit_structured_output_attempts</code></td><td>Tell the user, log it, maybe retry with a narrower task</td></tr>
+    <tr><td class="nw">Reply cut off</td><td><code>max_tokens</code> (raises <code>MaxTokensReachedException</code>)</td><td>Raise <code>max_tokens</code> or ask for shorter output</td></tr>
+    <tr><td class="nw">Blocked</td><td><code>content_filtered</code>, <code>guardrail_intervened</code></td><td>Show a safe message; do not retry blindly</td></tr>
+    <tr><td class="nw">Waiting for a human</td><td><code>interrupt</code></td><td>Ask, then resume with the answer (<a href="#d2s6">Hooks, interrupts, approval</a>)</td></tr>
+  </table></div>
+
+  <h3>Limits and cancel</h3>
+  <ul>
+    <li><b>Per-call limits:</b> <code>limits={"turns": 5, "output_tokens": 2000, "total_tokens": 10000}</code>. In Python, sub-agents called as tools do <b>not</b> count against the parent's limits; in TypeScript they share them. Give each sub-agent its own limits (Day 3).</li>
+    <li><b>Cancel:</b> <code>agent.cancel()</code> is thread-safe, or pass <code>cancel_signal=threading.Event()</code>. The loop checks during streaming, before tools, during MCP calls and after tools; long tools should check <code>tool_context.cancel_signal</code> themselves. The result's stop reason is <code>cancelled</code>.</li>
+  </ul>
+  <div class="callout aws"><b class="h">Day 1 tie-in: set max_tokens</b>In <code>BedrockModel</code>, <code>max_tokens</code> defaults to the model's known output limit (128K on Claude 5.6). Bedrock reserves input + max_tokens from your tokens-per-minute quota when each request starts, so the default is the fastest route to <code>ThrottlingException</code> under load. Set it near your real output size.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"The defaults are production defaults."</b> Default model, Region fallback and <code>max_tokens</code> are for getting started. Pin all three.</li>
+    <li><b>"A prompt saying 'use at most 5 tools' is a limit."</b> It is a hint. <code>limits</code> stops the loop in code and gives you a typed <code>limit_turns</code> reason.</li>
+    <li><b>"Sub-agents share my budget."</b> Not in Python: an agent-as-tool runs its own loop outside the parent's limits.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: what the SDK does for you</summary><div class="in"><p>"The loop itself is simple: call the model, run the tools it asks for, send results back. What Strands adds is everything around it that you would otherwise write and test yourself: concurrent tool execution, typed stop reasons, turn and token limits, cancellation, retries, and hooks at every step. So your code is the tools and the policy, not the plumbing."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is it async?</dt><dd>Both. <code>agent(...)</code> is the sync call; <code>invoke_async</code> and <code>stream_async</code> are the async forms (<a href="#d2s7">Streaming, structured output, telemetry</a>).</dd>
+    <dt>Can I call a tool myself, without the model?</dt><dd>Yes: <code>agent.tool.get_order(order_id="123")</code>. Useful in tests and for deterministic steps.</dd>
+    <dt>What does the result carry besides text?</dt><dd><code>stop_reason</code>, the final <code>message</code>, metrics (tokens, latency, cycles) and, when requested, <code>structured_output</code> or <code>interrupts</code>.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name four ways a Strands run can stop, and what your code does for each.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>end_turn: the model answered, return it. limit_turns or limit_total_tokens: a cap in limits tripped, tell the user and log it. interrupt: a hook or tool paused for a human, ask and resume with an interruptResponse. guardrail_intervened or content_filtered: blocked, show a safe message. Also cancelled (agent.cancel) and max_tokens (raise the cap or shorten output).</div></div>
+  <div class="quiz" data-q="d2s2"></div>
+</section>
+
+<!-- ================= D2S3 TOOLS ================= -->
+<section class="sec" id="d2s3" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Tools</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a Python function with <code>@tool</code> becomes a tool spec (docstring = description, <code>Args</code> = parameter text, type hints = schema); tools run <span class="g" data-g="toolexec">concurrently</span> by default; MCP servers plug in through <span class="g" data-g="mcpclient">MCPClient</span>; <span class="g" data-g="vended">vended tools</span> replace the deprecated tools package.</p>
+
+  <h3>How a function becomes a tool spec</h3>
+  <div class="two"><div>
+<pre class="cp"><code>from strands import tool, ToolContext
+
+@tool(context=True)
+def refund_order(order_id: str, amount: float,
+                 tool_context: ToolContext) -&gt; dict:
+    """Refund part or all of an order.
+
+    Args:
+        order_id: The order number.
+        amount: Amount to refund in USD.
+    """
+    user = tool_context.invocation_state.get("user_id")
+    if amount &gt; 500:
+        return {"status": "error", "content": [
+            {"text": "Refunds over $500 need approval."}]}
+    return {"status": "success", "content": [
+        {"text": f"Refunded {amount} on {order_id} for {user}"}]}</code></pre>
+  </div><div>
+  <ul>
+    <li><b>Description</b> = the docstring's first paragraph. The model reads it to decide when to call, so write it for the model (Day 4 covers tool design).</li>
+    <li><b>Parameters</b> = type hints plus the <code>Args</code> text. Inputs are validated against the hints. <code>tool_context</code> is injected, not shown to the model. Gotcha: Pydantic models and dataclass arguments arrive as plain dicts unless you set <code>@tool(typed_input=True)</code>.</li>
+    <li><b><code>ToolContext</code></b> gives the tool its agent, the <code>toolUseId</code>, the per-call <code>invocation_state</code> (here a user id your app passed in) and <code>interrupt()</code>.</li>
+    <li><b>Errors</b>: return <code>{"status": "error", ...}</code> so the model can recover. If a tool raises, the error also goes back to the model as a result and the loop continues.</li>
+    <li>Overrides: <code>@tool(name=..., description=...)</code> or a full <code>inputSchema</code>. TypeScript: <code>tool({name, description, inputSchema: z.object(...), callback})</code>.</li>
+  </ul>
+  </div></div>
+
+  <div class="anim" id="a-concur"></div>
+
+  <h3>MCP tools</h3>
+<pre class="cp"><code>from mcp import stdio_client, StdioServerParameters
+from strands.tools.mcp import MCPClient
+
+docs = MCPClient(lambda: stdio_client(StdioServerParameters(
+           command="uvx", args=["awslabs.aws-documentation-mcp-server"])),  <span class="c"># pin a version in production</span>
+       prefix="aws_docs",                                     <span class="c"># tool names become aws_docs_...</span>
+       tool_filters={"allowed": ["search_documentation", "read_documentation"]})
+remote = MCPClient(url="https://mcp.example.com/mcp")         <span class="c"># Streamable HTTP</span>
+
+agent = Agent(model=model, tools=[get_order, docs, remote])    <span class="c"># managed lifecycle: pass the client itself</span></code></pre>
+  <ul>
+    <li><b>Pass the client in <code>tools=</code></b>: Strands starts it, lists tools, refreshes the list and closes it. Calling <code>list_tools_sync()</code> inside <code>with client:</code> gives a one-time snapshot that never refreshes.</li>
+    <li><b>Filter and prefix</b>: <code>tool_filters</code> takes exact names or compiled regexes, <code>allowed</code> first, then <code>rejected</code>. <code>prefix</code> avoids clashes when two servers both have a <code>search</code> tool. Fewer tools also means fewer tokens per call.</li>
+    <li><b>Transports</b>: stdio, Streamable HTTP, SSE. For servers behind AWS IAM (SigV4), use <code>aws_iam_streamablehttp_client</code> from the <code>mcp-proxy-for-aws</code> package. <code>startup_timeout</code> defaults to 30 seconds.</li>
+  </ul>
+
+  <h3>Vended tools replace <code>strands-agents-tools</code> <span class="chip chg">Changed 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Old tool (deprecated package)</th><th>Replacement</th></tr>
+    <tr><td class="nw"><code>editor</code>, <code>file_read</code>, <code>file_write</code></td><td><code>from strands.vended_tools import read, write, edit</code></td></tr>
+    <tr><td class="nw"><code>batch</code></td><td>Not needed: tools already run concurrently</td></tr>
+    <tr><td class="nw"><code>use_agent</code>, <code>use_llm</code></td><td><code>subagent</code></td></tr>
+    <tr><td class="nw"><code>workflow</code>, <code>agent_graph</code></td><td><code>graph</code> (also <code>swarm</code>, Day 3)</td></tr>
+    <tr><td class="nw"><code>code_interpreter</code></td><td><code>python_repl</code> or <code>shell</code> (or AgentCore Code Interpreter, Day 5)</td></tr>
+    <tr><td class="nw"><code>memory</code>, <code>retrieve</code></td><td><code>MemoryManager</code> with a Bedrock Knowledge Base or AgentCore Memory store</td></tr>
+    <tr><td class="nw"><code>use_aws</code></td><td>The AWS MCP Server</td></tr>
+    <tr><td class="nw"><code>current_time</code></td><td><code>ContextInjector</code></td></tr>
+  </table></div>
+  <p class="small">Other vended tools: <code>http_request</code>, <code>web_fetch</code>, <code>handoff_to_user</code>, <code>stop</code>, <code>sleep</code>, <code>notebook</code>, <code>make_a2a_client</code>, <code>make_mcp_router</code> (limits which MCP servers an agent may connect to at run time).</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"strands-agents-tools still works with a warning."</b> Its tools raise errors at import time. Old samples break.</li>
+    <li><b>"Concurrent tools are always safe."</b> Two tools writing the same record, or steps that must happen in order, need <code>SequentialToolExecutor</code> (or one tool that does both).</li>
+    <li><b>"Connect every MCP server we have."</b> Each tool definition is sent on every call and makes choosing harder. Filter to what the agent needs.</li>
+    <li><b>"The schema stops bad calls."</b> It checks shape. Authorization (is this user allowed to refund this order?) still belongs in the tool or a hook.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: tools in Strands</summary><div class="in"><p>"A tool is a normal Python function with a decorator; the docstring is what the model reads, so we write it carefully. Your existing APIs can come in as MCP servers without new code, and we filter them down to what each agent needs. The SDK runs independent tool calls in parallel, which cuts latency, and the user's identity flows to the tools through invocation state, not through the prompt."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How do I pass the signed-in user to a tool without the model seeing it?</dt><dd><code>agent(prompt, invocation_state={"user_id": uid})</code> and read <code>tool_context.invocation_state</code> in a <code>@tool(context=True)</code> function. It is not sent to the model.</dd>
+    <dt>Can a tool run in the background?</dt><dd>Yes, tools can run as background tasks; <code>agent.cancel(cancel_background_tasks=True)</code> stops them too.</dd>
+    <dt>Where do Gateway tools fit?</dt><dd>AgentCore Gateway is an MCP server, so it is just another <code>MCPClient</code> (Day 6).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: how does Strands turn a Python function into a tool, and how do you keep a tool list small?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The @tool decorator reads the docstring: its first paragraph becomes the description, the Args section describes each parameter, and the type hints give the JSON schema. Context such as the user id comes in through ToolContext and invocation_state, hidden from the model. To keep the list small, connect only the MCP servers an agent needs and use tool_filters allowed and rejected lists, with a prefix to avoid name clashes.</div></div>
+  <div class="quiz" data-q="d2s3"></div>
+</section>
+
+<!-- ================= D2S4 MODEL PROVIDERS ================= -->
+<section class="sec" id="d2s4" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Model providers in Strands</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the model is one constructor argument: <code>BedrockModel</code> is the default and carries Bedrock-only options (caching, Guardrails, service tier), a dozen other providers ship in the Python SDK, and <code>strands.models.routing</code> adds fallback and classifier routing.</p>
+
+  <div id="dg-provider"></div>
+
+  <h3>Built-in providers (Python)</h3>
+  <p><code>bedrock</code> (default), <code>anthropic</code>, <code>openai</code>, <code>openai_responses</code>, <code>gemini</code>, <code>litellm</code>, <code>mistral</code>, <code>ollama</code>, <code>llamaapi</code>, <code>llamacpp</code>, <code>sagemaker</code>, <code>writer</code>, each under <code>strands.models.&lt;name&gt;</code>. Amazon Nova's own API comes through the separate <code>strands-amazon-nova</code> package; TypeScript has <code>VercelModel</code>, which wraps any Vercel AI SDK provider. Community providers include Cohere, Fireworks, NVIDIA NIM, OpenRouter, vLLM, SGLang and xAI.</p>
+
+  <h3><code>BedrockModel</code> options worth knowing</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Key</th><th>What it does</th><th>Day 1 link</th></tr>
+    <tr><td class="nw"><code>model_id</code></td><td>A Bedrock model ID or inference profile, for example <code>global.anthropic.claude-sonnet-5-5</code> or <code>us.anthropic.claude-sonnet-5-6</code></td><td>Profile prefix = where data is processed</td></tr>
+    <tr><td class="nw"><code>max_tokens</code></td><td>Defaults to the model's output limit; <code>None</code> leaves it unset</td><td>Quota reserves it up front: set it</td></tr>
+    <tr><td class="nw"><code>cache_config</code></td><td><code>CacheConfig(strategy="auto")</code> places cache points for you (<code>cache_prompt</code> and <code>cache_tools</code> are deprecated). Auto also appends a cache point after the system prompt on every request: set <code>system_prompt_ttl=False</code> if your system prompt changes per request. TTLs must not increase down the prompt (tools &gt;= system &gt;= messages); a 1-hour messages TTL lifts tools and system to 1 hour (1-hour write price); with more than 4 points Strands drops the earliest and warns</td><td>Reads at 10% of input or less (model-dependent), no quota</td></tr>
+    <tr><td class="nw"><code>model_info</code></td><td>Context size for model IDs Strands does not recognize. It assumes a 200K window for unknown IDs, such as an application inference profile ARN or a proxy alias</td><td>Context window</td></tr>
+    <tr><td class="nw"><code>guardrail_id</code> + <code>guardrail_version</code></td><td>Bedrock Guardrails on every call; set both together. Defaults: <code>guardrail_redact_input</code> True, <code>guardrail_redact_output</code> False (output is not redacted unless you set it), <code>guardrail_trace</code> enabled</td><td>Stop reason <code>guardrail_intervened</code></td></tr>
+    <tr><td class="nw"><code>service_tier</code></td><td><code>"default"</code>, <code>"priority"</code> or <code>"flex"</code></td><td>Claude 5.6 is Standard only</td></tr>
+    <tr><td class="nw"><code>strict_tools</code></td><td>Schema-valid tool inputs</td><td>Strict tools</td></tr>
+    <tr><td class="nw"><code>temperature</code>, <code>top_p</code></td><td>Sampling</td><td>Claude 5.6 accepts only temperature 1.0 or nothing</td></tr>
+    <tr><td class="nw"><code>additional_request_fields</code></td><td>Model-specific fields, for example effort or thinking settings</td><td>Effort levels</td></tr>
+  </table></div>
+<pre class="cp"><code>from strands.models import BedrockModel
+<span class="c"># CacheConfig: import it as the BedrockModel API reference for your SDK version shows</span>
+
+lead = BedrockModel(model_id="us.anthropic.claude-sonnet-5-6", region_name="us-east-1",
+                    max_tokens=8000, cache_config=CacheConfig(strategy="auto"),
+                    guardrail_id="gr-abc123", guardrail_version="1")
+agent = Agent(model=lead, tools=[get_order])      <span class="c"># swap lead for any other provider: nothing else changes</span></code></pre>
+  <p class="small">IAM for Bedrock: <code>bedrock:InvokeModelWithResponseStream</code> (streaming is on by default), plus <code>bedrock:InvokeModel</code> for non-streaming calls, on both the profile ARN and the foundation-model ARNs (Day 1).</p>
+
+  <h3>Routing between models</h3>
+  <p><code>strands.models.routing</code> wraps several models behind one: <b>fallback</b> (try the next model on errors or throttling), <b>classifier</b> (send easy requests to a cheap model) and <b>custom</b> strategies. It sits next to the other levers from Day 1: effort, Bedrock smart routing <span class="chip prev">Gated preview</span>, and AgentCore Gateway inference targets with fallback (Day 6).</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Changing providers is free."</b> The code change is one line; behaviour is not. Tool-calling quality, context size, caching and sampling rules differ. Re-run your evaluations (Day 7).</li>
+    <li><b>"guardrail_id works with any provider."</b> It is a <code>BedrockModel</code> option that uses Bedrock Guardrails on the call. Other providers need their own controls or a separate check.</li>
+    <li><b>"Ollama in dev, Bedrock in prod is the same agent."</b> A small local model may pick tools differently. Fine for wiring tests, not for quality tests.</li>
+    <li><b>"Auto caching keeps working when we switch to an application inference profile for cost tags."</b> <code>strategy="auto"</code> detects "claude" or "anthropic" in <code>model_id</code>, so it silently skips an application inference profile ARN (it only logs it). Use <code>CacheConfig(strategy="anthropic")</code>: same caching, no extra calls or IAM. <span class="chip v">v</span></li>
+  </ul></div>
+  <div class="callout tip"><b class="h">Model lens: what changes when you swap the model behind Strands</b><ul>
+    <li><b>Claude 5.6</b> through <code>BedrockModel</code>: no <code>temperature</code> other than 1.0, no forced tool choice, Standard tier only, so <code>service_tier</code> does nothing useful.</li>
+    <li><b>OpenAI GPT</b>: on Bedrock through <code>BedrockModel</code> (GPT-5.6 Sol needs a <code>us.</code> or <code>global.</code> ID) or direct with <code>openai</code> / <code>openai_responses</code>; GPT-5.6 caching uses <code>prompt_cache_breakpoint</code>, which Converse cannot send.</li>
+    <li><b>Google</b>: Gemini only through the <code>gemini</code> provider (not on Bedrock); Gemma 4 is served only on bedrock-mantle (Responses and Chat Completions), so a Converse-based <code>BedrockModel</code> call does not reach it.</li>
+    <li><b>Amazon</b>: Nova 2 Lite has no structured outputs; Ergo has a fixed effort.</li>
+    <li><b>Open weight</b> (Llama, DeepSeek, Qwen, Kimi, Mistral): serverless on Bedrock through <code>BedrockModel</code>, or self-hosted through <code>ollama</code>, <code>llamacpp</code>, <code>sagemaker</code> or the community vLLM and SGLang providers. Strands writes cache markers only for the Bedrock, Anthropic, LiteLLM, llama.cpp and Vercel providers.</li>
+  </ul>More: <a href="day9.html#d9s1">Deep dive A: How to read a model</a>, <a href="day9.html#d9s7">Deep dive A: Where each model runs</a>, <a href="day12.html#d12s3">Deep dive D: LiteLLM, OpenRouter, Portkey and others</a>.</div>
+  <div class="callout tip"><b class="h">Mental map: the same thing elsewhere</b>Agent frameworks that play the role Strands plays here (as of Dec 2026).
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>Strands Agents</td><td>Microsoft Agent Framework (.NET, Python, Go)</td><td>Agent Development Kit (ADK)</td><td>Runs any harness (LangGraph, CrewAI, Claude Code SDK, OpenAI Agents SDK) on Agent Runtime</td><td>No SDK: Cortex Agents run the loop for you</td><td>OpenAI Agents SDK; Claude Agent SDK</td><td>LangGraph, CrewAI, Agno, Pydantic AI, Mastra</td></tr>
+    </table></div>
+    <a href="day10.html#d10s2">Deep dive B: The layers to compare</a></div>
+  <details class="say" open><summary>Talk track: model choice stays a config decision</summary><div class="in"><p>"In Strands the model is one argument, so model choice is configuration, not architecture. We start on Bedrock for IAM, Guardrails, caching and data residency, and keep the option to route easy steps to a cheaper model or fall back on throttling. When a new model ships, we change the ID, run our evaluation set, and promote it if it wins."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can one agent use two models?</dt><dd>Yes, through a routing model, or by giving sub-agents their own models (lead and workers, Day 1 and Day 3).</dd>
+    <dt>We already pay for an OpenAI key. Can Strands use it?</dt><dd>Yes, with the <code>openai</code> or <code>openai_responses</code> provider. Note that GPT models are also on Bedrock if the goal is AWS billing and IAM.</dd>
+  </dl></div></details>
+  <div class="quiz" data-q="d2s4"></div>
+</section>

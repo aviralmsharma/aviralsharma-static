@@ -1,0 +1,144 @@
+<!-- ================= D5S10 CLOUDFORMATION AND CDK ================= -->
+<section class="sec" id="d5s10" data-title="CloudFormation and CDK" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>CloudFormation, StackSets and CDK: infrastructure as code from one stack to the whole organization</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>CloudFormation</b> turns a declarative template into a <b>stack</b> and changes it safely through <b>change sets</b>; <b>StackSets</b> repeat one template across accounts and Regions (automatically for new accounts in an OU); the <b>CDK</b> lets you write the template as code and <b>synthesizes</b> it to CloudFormation.</p>
+  <h3>Why it matters</h3>
+  <p>Every multi-account design on the exam assumes that baselines, roles and workloads are created by code, not by hand. Stems that say <b>"deploy to every account, including new ones"</b>, <b>"prevent accidental deletion of the database"</b>, <b>"console changes caused drift"</b>, <b>"bring existing resources under management"</b> or <b>"developers want to use a programming language"</b> point here.</p>
+
+  <h3>Declarative and imperative IaC</h3>
+  <div class="cmp">
+    <div><h4>Declarative: CloudFormation template</h4><ul>
+      <li>You describe the <b>end state</b> in JSON or YAML: resources, properties, dependencies.</li>
+      <li>CloudFormation works out the <b>order</b>, the <b>diff</b> against the current stack, and the <b>rollback</b> if a step fails.</li>
+      <li>Weak at loops, conditions and reuse; templates grow long.</li>
+    </ul></div>
+    <div><h4>Imperative code that produces a declaration: CDK <span class="chip new">C03 new</span></h4><ul>
+      <li>You write TypeScript, Python, Java, C# or Go with loops, classes and libraries.</li>
+      <li><code>cdk synth</code> runs your code and emits a <b>CloudFormation template</b>. CloudFormation still deploys it.</li>
+      <li>So CDK inherits every CloudFormation feature on this page: change sets, rollback, drift, policies.</li>
+    </ul></div>
+  </div>
+  <p>A plain CLI or SDK script keeps no state: reruns may duplicate resources and nothing reports drift. Repeatable environments need a template.</p>
+
+  <h3>CloudFormation vocabulary</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="40" y="10" width="70" height="76" rx="6"/><text x="52" y="32" class="m">Resources:</text><text x="58" y="50" class="m">Bucket</text><text x="58" y="68" class="m">Table</text></svg></div><div><h4>Template</h4><p>JSON or YAML with <code>Parameters</code>, <code>Conditions</code>, <code>Resources</code> (the only required part) and <code>Outputs</code>. Each resource has a <b>logical ID</b>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="20" y="14" width="110" height="68" rx="8" style="fill:#E7157B"/><text class="w" x="75" y="44" text-anchor="middle">Stack</text><text class="w" x="75" y="64" text-anchor="middle">logical ID to physical ID</text></svg></div><div><h4>Stack</h4><p>One deployed instance of a template in one account and Region. It maps each logical ID to a real (physical) resource and manages it as a unit.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="10" y="20" width="56" height="56" rx="6"/><text x="38" y="52" text-anchor="middle" class="m">v1</text><rect class="bx" x="84" y="20" width="56" height="56" rx="6"/><text x="112" y="44" text-anchor="middle" class="m">v2</text><text x="112" y="62" text-anchor="middle" style="fill:var(--bad)">Replace</text><line class="ln" x1="66" y1="48" x2="82" y2="48" marker-end="url(#va)"/></svg></div><div><h4>Change set</h4><p>A preview of an update: each resource is Add, Modify or Remove, and a modify shows whether it needs <b>Replacement</b>. Nothing changes until you execute it.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="10" y="24" width="56" height="48" rx="6"/><text x="38" y="52" text-anchor="middle" class="m">template</text><rect x="84" y="24" width="56" height="48" rx="6" style="fill:var(--tint-y);stroke:var(--warn)"/><text x="112" y="52" text-anchor="middle">actual</text><text x="75" y="90" text-anchor="middle" class="m">differ = drift</text></svg></div><div><h4>Drift</h4><p>A resource changed outside CloudFormation (console, CLI, SDK). <b>Drift detection</b> reports it per resource and property; it does not fix it.</p></div></div>
+  </div>
+
+  <h3>Changing stacks safely</h3>
+  <ul>
+    <li><b>Change sets</b> compare the new template with the <b>last deployed template</b>. Review them in every pipeline before production.</li>
+    <li><b>Drift-aware change sets</b> <span class="chip v">2025-11</span> make a <b>three-way diff</b>: new template, last deployed template and the <b>actual state</b>. On execution CloudFormation sets drifted properties back to the template and <b>recreates resources deleted outside IaC</b> (console type "Drift-aware" or <code>--deployment-mode REVERT_DRIFT</code>). If provisioning fails, it restores the state from before the deployment.</li>
+    <li>Change set creation also runs <b>early validation</b> for common errors <span class="chip v">2025-11</span>, so some failures show before execution.</li>
+  </ul>
+
+  <h3>Protecting stateful resources</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Mechanism</th><th>Protects against</th><th>Key facts</th></tr>
+    <tr><td><b>DeletionPolicy</b></td><td>Resource deleted when the stack is deleted or the resource is removed from the template</td><td><code>Delete</code> (default), <code>Retain</code>, <code>RetainExceptOnCreate</code>, <code>Snapshot</code> (RDS, Aurora, EBS volume, ElastiCache, Neptune, DocumentDB, Redshift). Default is <code>Snapshot</code> for <code>AWS::RDS::DBCluster</code> and stand-alone DB instances.</td></tr>
+    <tr><td><b>UpdateReplacePolicy</b></td><td>The <b>old</b> physical resource deleted when an update <b>replaces</b> it</td><td>Same values. DeletionPolicy does not apply to replacement, so stateful resources need both.</td></tr>
+    <tr><td><b>Stack policy</b></td><td>Updates to named resources during stack updates</td><td>JSON with Allow/Deny on <code>Update:Modify</code>, <code>Update:Replace</code>, <code>Update:Delete</code> per logical ID. Once set, everything not allowed is denied.</td></tr>
+    <tr><td><b>Termination protection</b></td><td>Deleting the whole stack</td><td>A stack setting; delete fails until it is turned off.</td></tr>
+  </table></div>
+<pre><code>Resources:
+  OrdersDb:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Snapshot        # stack delete or removal: final snapshot
+    UpdateReplacePolicy: Snapshot   # replacement during update: snapshot the old one
+    Properties:
+      Engine: aurora-postgresql
+      MasterUsername: dbadmin
+      ManageMasterUserPassword: true</code></pre>
+
+  <h3>Composing and evolving stacks</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Need</th><th>Use</th><th>Why</th></tr>
+    <tr><td>Reuse a component inside one deployment unit</td><td><b>Nested stacks</b> (<code>AWS::CloudFormation::Stack</code>)</td><td>Deployed, updated and rolled back with the parent; outputs pass between siblings.</td></tr>
+    <tr><td>Share values between independent stacks (network stack, app stacks)</td><td><b>Exports</b> and <code>Fn::ImportValue</code></td><td>Same account and Region; export names unique per Region; an imported export <b>cannot be changed or deleted</b> until every import is removed.</td></tr>
+    <tr><td>Logic CloudFormation lacks (call an API, look up a value)</td><td><b>Custom resource</b> (<code>Custom::Name</code> with a <code>ServiceToken</code>: Lambda function or SNS topic)</td><td>CloudFormation sends Create, Update and Delete requests and waits for your code's response. Secure dynamic references are not supported in custom resources.</td></tr>
+    <tr><td>Resources created by hand that must come under IaC</td><td><b>IaC generator</b> <span class="chip v">2024-02</span></td><td>Scans the account (targeted scans since 2025-03) and generates a template or CDK app; then import them into a stack.</td></tr>
+    <tr><td>Split a monolith stack or rename logical IDs</td><td><b>Stack refactoring</b> <span class="chip v">2025-02</span></td><td>Moves resources between stacks and renames logical IDs <b>without replacement</b>, previewed and then run atomically.</td></tr>
+  </table></div>
+  <div data-opt="Deep dive: why a renamed logical ID destroys data">
+    <p>CloudFormation identifies a resource by its <b>logical ID</b>, not by its name. If an update renames <code>OrdersTable</code> to <code>OrderTable</code>, CloudFormation sees one resource removed and one added: it creates a new table and deletes the old one (subject to DeletionPolicy). Some property changes also need replacement, for example a new name on a resource with a custom physical name; the change set marks these as <code>Replacement: True</code>.</p>
+    <p>In CDK the logical ID is derived from the <b>construct path</b>. Moving a construct into another construct or stack changes the path and therefore the ID, which used to cause exactly this replacement. <b>cdk refactor</b> (Sep 2025) detects those moves, computes the mapping and calls CloudFormation stack refactoring, so the resource keeps its identity. Environments bootstrapped before the launch must be re-bootstrapped to get its permissions.</p>
+    <p>Three update behaviors appear in the resource reference for each property: <b>no interruption</b>, <b>some interruption</b> and <b>replacement</b>. Reading the change set for Replacement is the cheapest safety check you have.</p>
+  </div>
+
+  <h3>StackSets: one template, many accounts and Regions</h3>
+  <p>A <b>StackSet</b> lives in an <b>administrator account</b> and creates <b>stack instances</b> (ordinary stacks) in target accounts and Regions. Updating the StackSet updates every instance.</p>
+  <div class="cmp">
+    <div><h4>Self-managed permissions</h4><ul>
+      <li>You create an <b>administration role</b> in the administrator account and an <b>execution role</b> in each target account that trusts it.</li>
+      <li>Targets are <b>account IDs</b>; works with accounts outside an organization.</li>
+      <li>No automatic deployment: a new account needs the role and an explicit add.</li>
+    </ul></div>
+    <div><h4>Service-managed permissions</h4><ul>
+      <li>Uses <b>AWS Organizations trusted access</b>; CloudFormation creates the roles in member accounts for you.</li>
+      <li>Targets are <b>OUs</b> (or the root). <b>Automatic deployment</b> adds stacks to accounts that join or move into a target OU, and deletes or retains them when accounts leave.</li>
+      <li>Created from the <b>management account</b> or a <b>delegated administrator</b> (up to five). The StackSets live in the management account either way.</li>
+      <li>Never deploys to the <b>management account</b>, even if it sits in a target OU.</li>
+    </ul></div>
+  </div>
+  <h4>Deployment options</h4>
+  <div class="kv">
+    <b>Maximum concurrent accounts</b><span><code>MaxConcurrentCount</code> or <code>MaxConcurrentPercentage</code> (default 1): accounts deployed at the same time per Region.</span>
+    <b>Failure tolerance</b><span><code>FailureToleranceCount</code> or <code>FailureTolerancePercentage</code> (default 0): failed accounts per Region before CloudFormation stops in that Region and does not start later Regions.</span>
+    <b>Region concurrency and order</b><span><code>SEQUENTIAL</code> (in your <code>RegionOrder</code>) or <code>PARALLEL</code>. Sequential with the least important Region first is a built-in canary.</span>
+  </div>
+  <div data-opt="Concurrency mode and automatic deployments">
+    <p><code>ConcurrencyMode</code> <code>STRICT_FAILURE_TOLERANCE</code> (default) starts at the lower of max concurrency and failure tolerance plus one, and lowers concurrency as failures accumulate, so failures never exceed the tolerance plus one. <code>SOFT_FAILURE_TOLERANCE</code> keeps the configured concurrency regardless of failures: faster, larger blast radius.</p>
+    <p>These operation preferences do not apply to automatic deployments. AWS recommends turning on <b>managed execution</b> with automatic deployment so operations for many new accounts can run concurrently. Automatic deployment is a StackSet-level switch: you cannot turn it on for some OUs or Regions only.</p>
+  </div>
+  <div class="anim" id="a-d5s10-stackset"></div>
+
+  <h3>AWS CDK</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Construct level</th><th>What it is</th><th>Example</th></tr>
+    <tr><td><b>L1</b> (CFN resources)</td><td>Generated from the CloudFormation resource specification, one to one, no defaults</td><td><code>s3.CfnBucket</code></td></tr>
+    <tr><td><b>L2</b> (curated)</td><td>One resource with sensible, secure defaults and helper methods such as <code>grantRead()</code></td><td><code>s3.Bucket</code></td></tr>
+    <tr><td><b>L3</b> (patterns)</td><td>Several resources wired together for one use case</td><td><code>ecsPatterns.ApplicationLoadBalancedFargateService</code></td></tr>
+  </table></div>
+<pre><code>// TypeScript: an encrypted, versioned bucket the app role can read
+const key = new kms.Key(this, 'DataKey', { enableKeyRotation: true });
+const bucket = new s3.Bucket(this, 'Data', {
+  encryption: s3.BucketEncryption.KMS,
+  encryptionKey: key,
+  versioned: true,
+  removalPolicy: cdk.RemovalPolicy.RETAIN,   // DeletionPolicy and UpdateReplacePolicy: Retain
+});
+bucket.grantRead(appRole);                   // adds s3 and kms read permissions to the role</code></pre>
+  <ul>
+    <li><b>Workflow:</b> <code>cdk synth</code> (template into <code>cdk.out</code>), <code>cdk diff</code>, <code>cdk deploy</code> (a change set under the hood).</li>
+    <li><b>Bootstrapping:</b> <code>cdk bootstrap</code> deploys the <b>CDKToolkit</b> stack into each <b>environment</b> (account plus Region): an <b>S3 bucket</b> for assets, an <b>ECR repository</b> for images and the <b>IAM roles</b> the CLI or a pipeline assumes. Every target environment must be bootstrapped, and a pipeline account needs to be trusted by the target accounts' bootstrap roles.</li>
+    <li><b>CDK Pipelines:</b> a construct that builds a CodePipeline for your CDK app. It is <b>self-mutating</b>: a change to the pipeline code updates the pipeline first, then deploys the app stages to other accounts and Regions.</li>
+    <li><b>cdk refactor</b> <span class="chip v">2025-09</span>: rename or move constructs without replacing the resources (deep dive above).</li>
+  </ul>
+  <div class="callout first"><b class="h">First look: cross-account pipelines</b>CDK Pipelines and CodePipeline deploy from a tooling account into workload accounts by assuming roles there. Pipeline structure, artifact encryption and approvals are covered in full in the next sections (Day 5, Pipelines across accounts and Regions).</div>
+  <div class="anim" id="a-d5s10-pick"></div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Put the organization baseline (Config recorder settings, roles, log forwarding, hooks) in <b>service-managed StackSets with automatic deployment</b> run from a <b>delegated administrator</b>, rolled out <b>sequentially by Region</b> with a small failure tolerance. Keep workloads in CDK apps deployed by pipelines. Give every database and bucket <b>DeletionPolicy and UpdateReplacePolicy</b> of Retain or Snapshot.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"DeletionPolicy: Retain protects my database during updates." Not when the update <b>replaces</b> it: that needs UpdateReplacePolicy.</li>
+    <li>"Drift detection fixes drift." It only reports. A drift-aware change set, or a template update, brings resources back.</li>
+    <li>"CDK deploys resources through its own engine." CDK synthesizes CloudFormation templates; CloudFormation deploys them.</li>
+    <li>"A service-managed StackSet covers the management account." It never deploys there; use a separate stack.</li>
+    <li>"An export can be updated whenever I like." Not while any stack imports it.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "every account in the OU, including accounts created later" = service-managed StackSet with automatic deployment. "Accounts not in our organization" = self-managed. "Roll out to one Region first" = sequential Region order with failure tolerance. "Must keep the data if the stack is deleted" = DeletionPolicy Retain or Snapshot. "Preview changes" = change set. "Resources created in the console" = IaC generator and import.</li>
+    <li><b>Usual distractors:</b> self-managed StackSets plus a Lambda on CreateAccount events (works, more overhead); custom scripts with the SDK; DeletionPolicy alone for replacement; nested stacks to share a VPC across independent teams.</li>
+    <li><b>Deciding detail:</b> whether targets are OUs in your organization (service-managed, automatic) or individual accounts with your own roles (self-managed).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>CDK or plain CloudFormation?</dt><dd>CDK when teams write code and want reusable, opinionated constructs; plain templates when the artifact must be reviewed as data or used by tools that expect templates (StackSets baselines, IaC generator output). Both end as CloudFormation stacks.</dd>
+    <dt>Can a StackSet's stacks be changed by the member account?</dt><dd>They are ordinary stacks, so an account with enough IAM permissions could change or delete them. Protect them with an SCP that denies changes to those stacks and their roles except by the StackSets execution role.</dd>
+    <dt>How do I pass a value from the network account to app accounts?</dt><dd>Exports do not cross accounts. Write the value to a shared parameter (Parameter Store advanced parameters can be shared through RAM) or pass it as a StackSet parameter.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how a security baseline reaches a brand-new account in the Workloads OU, and what protects the baseline and a production database from accidental change.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The baseline is a template in a service-managed StackSet created by the StackSets delegated administrator. It targets the Workloads OU in the governed Regions with automatic deployment on, so when a new account lands in the OU, CloudFormation creates the stack instances with roles it made through trusted access, using the default parameters. Updates roll out sequentially by Region with a low failure tolerance, and an SCP stops member accounts from editing the baseline stacks. For the database, change sets show replacements before execution, DeletionPolicy and UpdateReplacePolicy are Snapshot or Retain, a stack policy denies Update:Replace, and termination protection blocks stack deletion. Console edits show up in drift detection and a drift-aware change set reverts them.</div></div>
+  <div class="quiz" data-q="d5s10"></div>
+</section>

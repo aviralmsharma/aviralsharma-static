@@ -1,0 +1,137 @@
+<!-- ================= D4S11 PURCHASE OPTIONS ================= -->
+<section class="sec" id="d4s11" data-title="Purchase options" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Purchase options: matching On-Demand, Spot, Savings Plans, reservations and capacity to the usage curve</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> cover the <b>steady base</b> of your usage with a <b>commitment</b> (Savings Plans, or reservations for services Savings Plans do not cover), run <b>interruption-tolerant</b> work on <b>Spot</b>, pay <b>On-Demand</b> for the rest, and buy a <b>capacity reservation</b> only when you need guaranteed capacity, because discounts and capacity are two different things.</p>
+
+  <h3>Why it matters</h3>
+  <p>Compute and databases are most of a typical bill, and the same workload can cost very different amounts depending only on how you pay for it. Skill 3.1.1 asks you to pick purchase options by usage pattern. Stems give the pattern away: "steady 24/7 baseline", "can be interrupted", "migrating to containers next year", "must have GPUs on a specific date", "40 accounts".</p>
+
+  <h3>Two separate questions: price or capacity?</h3>
+  <p>Most confusion comes from mixing two ideas. A <b>discount</b> is a billing construct: AWS lowers the rate it charges for usage that matches your commitment. A <b>capacity reservation</b> is a promise that instances will be there when you launch them. Most discounts reserve nothing, and most reservations discount nothing.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Option</th><th>You commit to</th><th>Discount (up to)</th><th>Capacity guaranteed?</th><th>Fits</th></tr>
+    <tr><td>On-Demand</td><td>Nothing; per-second or per-hour</td><td>None (the reference price)</td><td>No</td><td>Spiky, short, unknown or new workloads</td></tr>
+    <tr><td>Spot</td><td>Nothing; AWS can reclaim with a 2-minute notice</td><td>90%</td><td>No, and it can be taken back</td><td>Stateless, checkpointed, flexible work: batch, CI, rendering, stateless web tiers</td></tr>
+    <tr><td>Savings Plans</td><td>A $/hour spend for 1 or 3 years</td><td>Compute 66%, EC2 Instance 72%, SageMaker AI 64%, Database 35%</td><td>No</td><td>The steady base</td></tr>
+    <tr><td>Reserved Instances (EC2)</td><td>An instance configuration for 1 or 3 years</td><td>Standard 72%, Convertible 66%</td><td>Only zonal RIs, in one AZ</td><td>Existing estates; AWS now prefers Savings Plans</td></tr>
+    <tr><td>On-Demand Capacity Reservation</td><td>Capacity in one AZ, any duration</td><td>None by itself (On-Demand rate)</td><td>Yes</td><td>Launches that must not fail: DR, events, regulated workloads</td></tr>
+    <tr><td>Capacity Blocks for ML</td><td>GPU or Trainium instances for fixed days</td><td>None; market-priced, paid upfront</td><td>Yes, for the block</td><td>Training runs and experiments on a date</td></tr>
+  </table></div>
+  <p class="small">Discounts are AWS's "up to" maximums (longest term, most upfront), read Dec 2026.</p>
+
+  <div class="arch"><svg viewBox="0 0 900 250" role="img" aria-label="A daily usage curve split into a committed base, On-Demand and Spot">
+    <path class="ln" d="M60,210 L860,210"/><path class="ln" d="M60,210 L60,20"/>
+    <text class="m" x="460" y="236" text-anchor="middle">hour of the day (0 to 24)</text><text class="m" x="20" y="120" transform="rotate(-90 20 120)" text-anchor="middle">instances in use</text>
+    <rect x="62" y="150" width="796" height="58" fill="#527FFF" opacity="0.85"/><text class="w" x="460" y="185" text-anchor="middle">Committed base: Savings Plans (runs every hour, so every hour is discounted)</text>
+    <path d="M62,150 L200,150 C260,150 300,60 360,55 L640,55 C700,60 740,150 800,150 L858,150 Z" fill="#ED7100" opacity="0.85"/>
+    <text class="w" x="500" y="110" text-anchor="middle">Daytime peak: On-Demand (or scaling)</text>
+    <path d="M360,55 C380,40 420,32 470,32 L560,32 C600,32 620,42 640,55 Z" fill="#8C4FFF" opacity="0.9"/>
+    <text class="w" x="500" y="48" text-anchor="middle">Spot</text>
+    <text class="m" x="870" y="40" text-anchor="end">interruptible part</text>
+  </svg><div class="cap2">Layer the curve: commit to what runs all the time, pay On-Demand for the predictable peak, and move the part of the peak that tolerates interruption to Spot. The widget below lets you try the levels.</div></div>
+
+  <h3>Spot: cheapest, but AWS can take it back</h3>
+  <ul>
+    <li>Spot Instances use spare EC2 capacity at <b>up to 90%</b> off On-Demand. When EC2 needs the capacity back it sends a <b>2-minute interruption notice</b>; the default action is terminate (stop or hibernate if you set it at launch).</li>
+    <li>A <b>rebalance recommendation</b> can arrive <b>before</b> the 2-minute notice when interruption risk rises. With <b>Capacity Rebalancing</b> on, an Auto Scaling group or EC2 Fleet launches a replacement Spot Instance before the at-risk one is interrupted.</li>
+    <li><b>Diversify</b>: many instance types and all AZs. Each type in each AZ is a separate Spot pool. The recommended allocation strategy is <b>price-capacity-optimized</b>: pick the pools with the most spare capacity, then the cheapest of those. <code>lowest-price</code> has the highest interruption risk.</li>
+    <li><b>Spot placement score</b> rates a Region or AZ from <b>1 to 10</b> for how likely a request of your size and instance mix is to succeed. Use it to choose where to run a large Spot fleet.</li>
+    <li><b>Fargate Spot</b> gives up to 70% off Fargate for ECS tasks, with the same 2-minute warning (more in the next section, Cost-aware design and rightsizing).</li>
+    <li><b>Savings Plans do not discount Spot usage.</b> Spot is already the deepest discount.</li>
+  </ul>
+
+  <h3>Savings Plans: commit to dollars per hour, not to instances</h3>
+  <p>You commit to a <b>spend per hour</b> (for example 10 USD/hour of Savings Plans rate) for <b>1 or 3 years</b>, paid <b>All Upfront, Partial Upfront or No Upfront</b>. Every hour, eligible usage up to that amount is billed at the lower Savings Plans rate; usage above it is On-Demand. An hour in which you use less than the commitment still costs the full commitment. You cannot change the terms after purchase.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Plan</th><th>Up to</th><th>Covers</th><th>Flexibility</th></tr>
+    <tr><td>Compute Savings Plans</td><td>66%</td><td>EC2, <b>Fargate</b> and <b>Lambda</b></td><td>Any family, size, AZ, <b>Region</b>, OS, tenancy: an EC2 to Fargate migration keeps the discount</td></tr>
+    <tr><td>EC2 Instance Savings Plans</td><td>72%</td><td>EC2 only</td><td>One instance family in one Region; any size, OS and tenancy within it</td></tr>
+    <tr><td>SageMaker AI Savings Plans</td><td>64%</td><td>SageMaker AI instance usage</td><td>Any family, size, Region and component (notebooks, training, inference)</td></tr>
+    <tr><td>Database Savings Plans <span class="chip new">C03 new</span> <span class="chip v">2025-12</span></td><td>35%</td><td>Managed databases (below)</td><td>Engine, family, size, deployment option and Region</td></tr>
+  </table></div>
+  <p><b>How AWS applies them each hour:</b> EC2 Reserved Instances first, then <b>EC2 Instance</b> Savings Plans, then <b>Compute</b> Savings Plans (the broader plan is kept for usage the narrow one cannot cover). Within that, a plan goes first to the usage with the <b>highest savings percentage</b>. A plan of 100 USD/hour or less can be <b>returned within 7 days</b> if bought in the same calendar month <span class="chip v">2024-03</span>.</p>
+  <div data-opt="Deep dive: what Savings Plans do not discount">
+    <ul>
+      <li>Spot usage, and the 2 USD/hour Regional fee for Dedicated Instances.</li>
+      <li>EKS control plane fees: the worker nodes are discounted as EC2, the cluster fee is not.</li>
+      <li>Capacity Blocks for ML (fixed market price, paid upfront).</li>
+      <li>Services outside the plan's list: Compute Savings Plans do not touch RDS or Redshift. That gap is what Database Savings Plans and service reservations fill.</li>
+    </ul>
+    <p>Cost Explorer shows Savings Plans <b>utilization</b> (how much of the commitment you used) and <b>coverage</b> (how much eligible usage was discounted); Budgets can alert on both (d4s14).</p>
+  </div>
+
+  <h3>Database Savings Plans</h3>
+  <ul>
+    <li>Launched <b>2 Dec 2025</b>. A <b>1-year</b>, <b>No Upfront</b> $/hour commitment (the only term and payment option), in all Regions except China.</li>
+    <li>Covers <b>Aurora, RDS, DynamoDB, ElastiCache, DocumentDB, Neptune, Keyspaces, Timestream and DMS</b>; OpenSearch Service and Neptune Analytics were added on 5 Mar 2026. <b>Redshift is not covered.</b></li>
+    <li>Discount depends on usage type: serverless up to 35%, provisioned instances up to 20%, DynamoDB and Keyspaces on-demand throughput up to 18%, provisioned capacity up to 12%.</li>
+    <li>It follows the workload across engine and Region, for example from RDS for Oracle to Aurora PostgreSQL, or from RDS to DynamoDB. It applies to latest-generation usage only.</li>
+    <li>It <b>cannot be combined</b> with RDS reserved instances or DynamoDB reserved capacity on the same usage, and it does not discount SQL Server or Windows license fees.</li>
+  </ul>
+
+  <h3>Reserved Instances and reservations for managed services</h3>
+  <p><span class="chip chg">Changed Jun 2026</span> AWS's EC2 purchasing guide now calls EC2 Reserved Instances an <b>older option</b>, generally recommends Savings Plans instead, and warns that newer instance families may not offer RI pricing. You still meet them in existing estates and in exam stems.</p>
+  <div class="cmp"><div><h4>Standard vs Convertible</h4><ul>
+    <li><b>Standard</b>: up to 72% off, 1 or 3 years. Can be modified (AZ, scope, size within the family) but not exchanged. Only Standard RIs can be sold in the <b>RI Marketplace</b>.</li>
+    <li><b>Convertible</b>: up to 66% off. Can be <b>exchanged</b> for another family, OS, tenancy or scope.</li>
+  </ul></div><div><h4>Regional vs zonal scope</h4><ul>
+    <li><b>Regional</b>: applies in any AZ and is <b>size-flexible</b> within the family (Linux/Unix, default tenancy). <b>Reserves no capacity.</b></li>
+    <li><b>Zonal</b>: <b>reserves capacity</b> in one AZ, but has no size flexibility. Same price as regional.</li>
+  </ul></div></div>
+  <p>Managed services keep their own reservations: RDS and Aurora reserved DB instances, ElastiCache reserved nodes, DynamoDB reserved capacity, OpenSearch Service RIs, Redshift reserved nodes and Redshift Serverless Reservations. Since Database Savings Plans, the database question is "flexible plan or deeper service reservation?". <b>Redshift</b> has only its own reservations.</p>
+  <div data-opt="Deep dive: reservations for RDS, ElastiCache, DynamoDB, OpenSearch and Redshift">
+  <div class="tw"><table class="t">
+    <tr><th>Service</th><th>Reservation</th><th>Notes (fact base, Dec 2026)</th></tr>
+    <tr><td>RDS and Aurora</td><td>Reserved DB instances</td><td>Size-flexible for Aurora, MySQL, MariaDB, PostgreSQL, Db2 and Oracle BYOL</td></tr>
+    <tr><td>ElastiCache</td><td>Reserved nodes</td><td>Size-flexible within a node family and Region since Oct 2024</td></tr>
+    <tr><td>DynamoDB</td><td>Reserved capacity</td><td>Provisioned mode, Standard table class only; up to 54% (1 year) or 77% (3 years, select Regions)</td></tr>
+    <tr><td>OpenSearch Service</td><td>Reserved Instances</td><td>No Upfront: 31% (1 year), 48% (3 years)</td></tr>
+    <tr><td>Redshift provisioned</td><td>Reserved nodes</td><td>Up to 75%</td></tr>
+    <tr><td>Redshift Serverless</td><td>Serverless Reservations (commit RPUs, payer level, shareable)</td><td>1 year up to 24% (Apr 2025); 3 years up to 45% (Feb 2026); 3-year All Upfront up to 50% <span class="chip chg">Changed Jul 2026</span></td></tr>
+  </table></div>
+  </div>
+  <div data-opt="Deep dive: the RI Marketplace and volume discounts">
+    <ul>
+      <li>You can sell a <b>Standard</b> RI you no longer need after holding it active for <b>30 days</b> and paying any upfront fee. Convertible RIs cannot be sold; you exchange them instead.</li>
+      <li>Once the list value of active Standard RIs in a Region passes 500,000 USD, future Standard RI purchases there get 5% off upfront and hourly fees.</li>
+    </ul>
+  </div>
+
+  <h3>Capacity: when the launch must not fail</h3>
+  <ul>
+    <li><b>On-Demand Capacity Reservations</b> reserve instances of one type in <b>one AZ</b> for any duration, billed at the <b>On-Demand rate whether used or not</b>. Savings Plans or regional RIs <b>discount the reservation</b>, so the usual pattern is "ODCR for capacity, Savings Plan for price". They can be <b>open</b> (any matching instance uses them) or <b>targeted</b>, and shared with AWS RAM.</li>
+    <li><b>Future-dated</b> ODCRs <span class="chip v">2024-11</span> are scheduled up to <b>120 days</b> ahead with a commitment of at least <b>14 days</b>; billing starts on the start date, and cancelling during the commitment still costs.</li>
+    <li><b>Capacity Blocks for ML</b> reserve GPU or Trainium instances for 1-14 days (1-day steps) or in 7-day steps up to 182 days, starting up to 8 weeks out; up to 64 instances per block. You pay upfront at a supply-and-demand price that can be above On-Demand, and no Savings Plan or RI applies.</li>
+  </ul>
+  <div data-opt="Deep dive: newer capacity options">
+    <ul>
+      <li><b>Interruptible</b> ODCRs <span class="chip v">2025-11</span> lend your unused reserved capacity to other workloads; when you reclaim it, the borrowing instances are terminated. Useful when a DR or event reservation sits idle most of the time.</li>
+      <li><span class="chip chg">New Oct 2026</span> Aurora and RDS can reserve DB instance capacity per AZ the same way (immediate or future-dated), billed at On-Demand rates and discounted by reserved DB instances or Database Savings Plans.</li>
+    </ul>
+  </div>
+
+  <h3>Sharing commitments across the organization</h3>
+  <p>In an organization (consolidated billing), a Savings Plan or RI applies <b>first to the account that owns it</b>, then to other accounts. The default is <b>open sharing</b> with every sharing-activated account. <b>Group sharing</b> <span class="chip v">2025-11</span> keeps benefits inside a group of accounts first: <b>prioritized</b> then lets leftovers flow to the rest of the organization, <b>restricted</b> does not. Level sharing sets this per plan. Restricting sharing can lower total savings, because unused commitment is wasted instead of discounting another account.</p>
+  <div class="anim" id="a-d4s11-mix"></div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Rightsize and delete idle resources <b>before</b> you commit (next section), then buy in layers: a first Compute Savings Plan sized to the lowest steady usage, more as usage proves stable. Buying centrally with open or prioritized sharing keeps commitment from sitting idle in one account while another pays On-Demand.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"A Savings Plan guarantees capacity." No discount reserves capacity except a zonal RI; for capacity use an ODCR or a Capacity Block.</li>
+    <li>"A Capacity Reservation is discounted because it is a reservation." It bills at On-Demand rates; only a Savings Plan or regional RI lowers that.</li>
+    <li>"Commit to the peak to save the most." Commitment above your usage in an hour is paid and wasted; the right level is where usage stays above the line most of the time.</li>
+    <li>"Compute Savings Plans cover RDS." They cover EC2, Fargate and Lambda; databases need Database Savings Plans or service reservations.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "steady baseline, moving to containers or serverless, multiple Regions" &rarr; Compute Savings Plans. "Same instance family, one Region, maximum discount" &rarr; EC2 Instance Savings Plans. "Fault tolerant, can be interrupted, lowest cost" &rarr; Spot with diversification and price-capacity-optimized. "Guaranteed capacity in an AZ" &rarr; ODCR (plus a Savings Plan for price). "GPUs for a training run on a date" &rarr; Capacity Blocks for ML. "Database engine migration, keep the discount" &rarr; Database Savings Plans.</li>
+    <li><b>Usual distractors:</b> Spot for a stateful database or a job that cannot checkpoint; Standard RIs when the stem says the instance family or service will change; buying commitments sized to peak; regional RIs when capacity must be guaranteed.</li>
+    <li><b>Deciding detail:</b> what the stem says will change (family, Region, service, engine) picks the plan type; whether it says "guaranteed capacity" decides if you add a reservation.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>1-year or 3-year, All Upfront or No Upfront?</dt><dd>Longer terms and more upfront give deeper discounts but lock in more cash and more risk of change. A common split: 3-year for the part you are sure of, 1-year No Upfront for the uncertain layer.</dd>
+    <dt>Database Savings Plans or RDS reserved instances?</dt><dd>Reserved DB instances can be deeper for a fixed engine and Region; Database Savings Plans trade some discount for flexibility across engines, services and Regions. They cannot both cover the same usage, so pick per workload by how likely it is to change.</dd>
+    <dt>How do I find where Spot capacity is likely to be available?</dt><dd>Ask for a Spot placement score with your target capacity and instance types, run in the best Region or AZs, and keep the fleet flexible across many instance types so the allocation strategy has pools to choose from.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how you would pay for a fleet with a steady base, a daytime peak and some batch jobs, and where capacity guarantees come in.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>I separate price from capacity. For price, I cover the usage that runs every hour with a Savings Plan: Compute Savings Plans if the family, Region or compute service may change, EC2 Instance Savings Plans for the deepest discount on a fixed family. I do not commit to the peak, because unused commitment is paid anyway. The daytime peak runs On-Demand with Auto Scaling, and the batch jobs, which can checkpoint, run on Spot across many instance types and AZs with price-capacity-optimized and Capacity Rebalancing. Databases get Database Savings Plans or service reservations, since Compute Savings Plans do not cover them. Only if a launch must never fail do I add an On-Demand Capacity Reservation, which bills at On-Demand rates but is discounted by the Savings Plan; for GPU training on a date, a Capacity Block for ML.</div></div>
+  <div class="quiz" data-q="d4s11"></div>
+</section>

@@ -1,0 +1,22 @@
+[
+ ["d4-01-top.png", "day4.html", "", "1440,900"],
+ ["d4-02-protomap.png", "day4.html", "el=dg-protomap&n=4", "1440,900"],
+ ["d4-03-protomap-eks-dark.png", "day4.html", "el=dg-protomap&slot=host:eks&n=8&dark=1&adark=1", "1440,900"],
+ ["d4-05-mcpflow.png", "day4.html", "el=a-mcpflow&n=4", "1440,900"],
+ ["d4-06-inspector-dark.png", "day4.html", "el=w-mcpinspect&dark=1", "1440,900"],
+ ["d4-07-mcpold.png", "day4.html", "el=a-mcpold&n=4", "1440,900"],
+ ["d4-08-mrtr-dark.png", "day4.html", "el=a-mrtr&n=5&dark=1", "1440,900"],
+ ["d4-09-oauth.png", "day4.html", "el=a-oauth&n=5", "1440,900"],
+ ["d4-11-ssrf.png", "day4.html", "el=a-ssrf&n=5", "1440,900"],
+ ["d4-12-a2atask.png", "day4.html", "el=a-a2atask&n=4", "1440,900"],
+ ["d4-14-a2aaws.png", "day4.html", "el=dg-a2aaws&n=3", "1440,900"],
+ ["d4-15-a2aaws-runtime-dark.png", "day4.html", "el=dg-a2aaws&slot=p:runtime&n=3&dark=1&adark=1", "1440,900"],
+ ["d4-17-agui.png", "day4.html", "el=a-agui&n=7", "1440,900"],
+ ["d4-18-skills-dark.png", "day4.html", "el=a-skills&n=6&dark=1", "1440,900"],
+ ["d4-19-x402.png", "day4.html", "el=a-x402&n=6", "1440,900"],
+ ["d4-20-pay-ap2.png", "day4.html", "el=dg-pay&slot=proto:ap2&n=3", "1440,900"],
+ ["d4-21-pay-acp-dark.png", "day4.html", "el=dg-pay&slot=proto:acp&n=2&dark=1&adark=1", "1440,900"],
+ ["d4-23-toolba.png", "day4.html", "el=w-toolba&click=.btn", "1440,900"],
+ ["d4-24-870.png", "day4.html", "el=dg-pay&dark=1", "870,900"],
+ ["d4-25-phone.png", "day4.html", "el=a-oauth&n=2", "390,844"]
+]

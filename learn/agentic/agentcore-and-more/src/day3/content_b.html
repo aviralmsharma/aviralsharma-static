@@ -1,0 +1,236 @@
+<!-- ================= D3S5 SWARM ================= -->
+<section class="sec" id="d3s5" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Strands: Swarm</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <span class="g" data-g="swarm">Swarm</span> is a pool of agents that hand control to each other with an injected <code>handoff_to_agent</code> tool and a shared context; the Python defaults cap it at 20 handoffs, 20 iterations, 900 s in total and 300 s per agent, and <span class="g" data-g="pingpong">ping-pong detection</span> is off until you turn it on.</p>
+
+<pre class="cp"><code>from strands import Agent
+from strands.multiagent import Swarm
+
+researcher = Agent(name="researcher", description="Finds facts and sources.", system_prompt="You are a research specialist...")
+architect  = Agent(name="architect",  description="Designs the API and data model.", system_prompt="...")
+coder      = Agent(name="coder",      description="Writes the code.", system_prompt="...")
+reviewer   = Agent(name="reviewer",   description="Reviews code and gives the final answer.", system_prompt="...")
+
+swarm = Swarm([coder, researcher, reviewer, architect],
+              entry_point=researcher,                    <span class="c"># default: the first agent in the list</span>
+              max_handoffs=20, max_iterations=20,        <span class="c"># the defaults, written out</span>
+              execution_timeout=900.0, node_timeout=300.0,
+              repetitive_handoff_detection_window=8,     <span class="c"># default 0 = off: turn it on</span>
+              repetitive_handoff_min_unique_agents=3)    <span class="c"># >= 3 unique agents in the last 8</span>
+
+result = swarm("Design and implement a simple REST API for a todo app",
+               invocation_state={"tenant": tenant_id})   <span class="c"># reaches tools and hooks, not the model</span>
+print(result.status, [n.node_id for n in result.node_history], result.accumulated_usage)</code></pre>
+
+  <div class="anim" id="a-swarm"></div>
+
+  <h3>How a handoff works</h3>
+  <ul>
+    <li><b>The tool:</b> every agent gets <code>handoff_to_agent(agent_name, message, context)</code>. The model calls it when another agent should take over; replying without it ends the swarm, and that reply is the final answer.</li>
+    <li><b>What the next agent receives (Python):</b> the handoff message, the original request, the chain of agents that worked so far, the shared knowledge each contributed, and the names and descriptions of the other agents. Descriptions are how agents choose whom to call, so write them.</li>
+    <li><b>Events:</b> <code>stream_async</code> yields <code>multiagent_node_start</code>, <code>multiagent_node_stream</code>, <code>multiagent_handoff</code> (from and to node ids) and <code>multiagent_result</code>.</li>
+    <li><b>Result:</b> <code>status</code> (COMPLETED, FAILED, ...), <code>node_history</code>, <code>results</code> per agent, <code>execution_count</code>, <code>execution_time</code> in ms and <code>accumulated_usage</code> (tokens across all agents).</li>
+  </ul>
+
+  <h3>Python and TypeScript differ</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Topic</th><th>Python</th><th>TypeScript</th></tr>
+    <tr><td class="nw">Handoff mechanism</td><td>Injected <code>handoff_to_agent</code> tool</td><td>Structured output <code>{agentId, message, context}</code>; no <code>agentId</code> ends the swarm</td></tr>
+    <tr><td class="nw">Limits</td><td><code>max_handoffs</code> 20 and <code>max_iterations</code> 20, 900 s, 300 s per node</td><td>One <code>maxSteps</code> (all executions, start agent included), <code>timeout</code>, <code>nodeTimeout</code> in ms: <b>all default to Infinity</b>; a one-time warning if neither maxSteps nor timeout is set</td></tr>
+    <tr><td class="nw">Shared context</td><td>A mutable <code>SharedContext</code> every agent reads and writes</td><td>Serialized JSON passed in the handoff; no shared mutable state</td></tr>
+    <tr><td class="nw">Going over the step limit</td><td>Returns a FAILED result</td><td>Throws</td></tr>
+    <tr><td class="nw">When ping-pong detection fires</td><td>Once the last <code>repetitive_handoff_detection_window</code> handoffs have fewer unique agents than the minimum</td><td>Only once the window is full, so <code>maxSteps</code> must be larger than the window</td></tr>
+    <tr><td class="nw">Ping-pong window and resume</td><td>Restored across interrupt and resume</td><td>Resets on every resume: set <code>maxSteps</code> if the swarm can interrupt</td></tr>
+    <tr><td class="nw">Cancelled node (from a hook)</td><td>FAILED</td><td>CANCELLED</td></tr>
+  </table></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"The defaults stop ping-pong."</b> Detection is off (window 0). With defaults, two agents can bounce up to 20 handoffs before <code>max_handoffs</code> fails the run, paying for every call.</li>
+    <li><b>"A TypeScript swarm has the same safety net."</b> Its limits default to Infinity. Always set <code>maxSteps</code> and <code>timeout</code>.</li>
+    <li><b>"Any agent can join a swarm."</b> A remote <code>A2AAgent</code> works as a Graph node or a tool, not as a Swarm member.</li>
+    <li><b>"Timeouts kill a running tool."</b> Cancellation is cooperative: a tool that ignores its cancel signal can run past the deadline.</li>
+  </ul></div>
+  <div class="callout tip"><b class="h">Mental map: the same thing elsewhere</b>Agents as tools and handoffs on other platforms (as of Dec 2026).
+    <div class="tw"><table class="t">
+      <tr><th>Primitive</th><th>AWS / Strands</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td class="nw">Agents as tools</td><td>An <code>Agent</code> in <code>tools=[...]</code> or <code>.as_tool()</code></td><td>Agent Framework: agents can be exposed as MCP tools</td><td>ADK <code>AgentTool</code></td><td>Genie Agents served as MCP servers; the legacy Supervisor Agent is "no longer recommended for new agents"</td><td>Managed MCP server tool <code>CORTEX_AGENT_RUN</code>; Snowflake recommends one Cortex Agent as the client-facing tool (recursion depth limit 10)</td><td>OpenAI Agents SDK agents as tools; Claude Agent SDK <code>AgentDefinition</code> subagents, called through the Agent tool</td><td>LangChain Subagents; Mastra <code>agents</code> (each an <code>agent-&lt;key&gt;</code> tool); Pydantic AI <code>delegate_task</code>; smolagents <code>managed_agents</code>; Agent Squad <code>SupervisorAgent</code></td></tr>
+      <tr><td class="nw">Handoffs / swarm</td><td>Strands Swarm, <code>handoff_to_agent</code></td><td>Agent Framework handoff orchestration (also group chat and magentic)</td><td>ADK <code>sub_agents</code> with model-driven transfer; block ping-pong with <code>disallow_transfer_to_parent</code> and <code>disallow_transfer_to_peers</code>; <code>mode='task'</code> or <code>'single_turn'</code> for schema-validated delegation</td><td>Bring a harness that has it (LangGraph, CrewAI, OpenAI Agents SDK) to Agent Runtime</td><td>not mapped in this guide</td><td>OpenAI Agents SDK handoffs; Claude subagents report back to the parent (no peer handoff)</td><td>LangChain Handoffs (a state variable switches the agent); LlamaIndex <code>AgentWorkflow</code> with <code>can_handoff_to</code>; Agno <code>TeamMode.route</code></td></tr>
+    </table></div>
+    <a href="day10.html#d10s2">Deep dive B: The layers to compare</a></div>
+  <details class="say" open><summary>Talk track: when a swarm fits</summary><div class="in"><p>"A swarm is for problems where the path emerges from the work, like an incident where monitoring finds a symptom, hands it to the network specialist, who finds a database issue and hands it to the DBA. Nobody draws that path in advance. The price is less control: so we set the step, time and ping-pong limits explicitly, write good agent descriptions because that's how they choose each other, and watch the handoff events in our traces."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can a human approve a step inside a swarm?</dt><dd>Yes. A <code>BeforeNodeCallEvent</code> hook can raise an interrupt before an agent runs; the swarm returns INTERRUPTED and resumes with an interrupt response, as on Day 2.</dd>
+    <dt>Swarm or agents as tools?</dt><dd>Agents as tools when one agent should own the conversation and decide; a swarm when the specialist should take over and the next step depends on what it finds.</dd>
+    <dt>How do I see cost per run?</dt><dd><code>result.accumulated_usage</code> sums tokens across every agent; per-agent usage is in <code>result.results</code>.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="yG-5rIJoh_8" data-title="Multi-Agent Patterns: Agent Swarms" data-ch="AWS Developers" data-len="5:56" data-min="6" data-why="Peer agents handing off to each other in a Strands Swarm."></div>
+  <div class="opt-blk" data-t="Video: Strands at L400 (re:Invent 2025, AIM426)" data-min="62">
+    <div class="yt" data-id="RQfW7eQsXqk" data-title="AWS re:Invent 2025 - Using Strands Agents to build autonomous, self-improving AI agents (AIM426)" data-ch="AWS Events" data-len="1:02:26" data-min="62" data-why="A one-hour L400 session on Strands agents; watch after this day."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: list the Python Swarm defaults and explain how to stop two agents bouncing a task between them.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Python Swarm defaults: entry point is the first agent, max_handoffs 20, max_iterations 20, execution_timeout 900 seconds, node_timeout 300 seconds, and repetitive handoff detection off (window 0, minimum unique agents 0). To stop ping-pong, set repetitive_handoff_detection_window, for example 8, and repetitive_handoff_min_unique_agents, for example 3: once the last 8 agents include fewer than 3 different ones, the swarm stops with FAILED. In TypeScript the limits default to Infinity, so set maxSteps and timeout too.</div></div>
+  <div class="quiz" data-q="d3s5"></div>
+</section>
+
+<!-- ================= D3S6 GRAPH AND WORKFLOW ================= -->
+<section class="sec" id="d3s6" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Strands: Graph and Workflow</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <span class="g" data-g="sgraph">Graph</span> runs agents along edges you define, with <span class="g" data-g="condedge">conditional edges</span>, parallel branches and capped cycles; a node with several parents runs when <b>any</b> parent finishes in Python but waits for <b>all</b> in TypeScript, and a Workflow is simply agents called in order by your own code.</p>
+
+<pre class="cp"><code>from strands.multiagent import GraphBuilder
+from strands.multiagent.base import Status
+
+def premium_only(state, *, invocation_state, **kwargs) -&gt; bool:   <span class="c"># reads runtime context, Python only</span>
+    return invocation_state.get("tier") == "premium"
+
+def all_done(required):                                          <span class="c"># AND join for Python</span>
+    def check(state) -&gt; bool:
+        return all(n in state.results and state.results[n].status == Status.COMPLETED for n in required)
+    return check
+
+b = GraphBuilder()
+for agent, node_id in [(researcher, "research"), (analyst, "analysis"), (checker, "fact_check"),
+                       (verifier, "verify"), (deep, "deep_dive"), (writer, "report")]:
+    b.add_node(agent, node_id)
+b.add_edge("research", "analysis")
+b.add_edge("research", "fact_check")
+b.add_edge("fact_check", "verify")
+b.add_edge("research", "deep_dive", condition=premium_only)
+b.add_edge("analysis", "report", condition=all_done(["analysis", "verify"]))
+b.add_edge("verify", "report", condition=all_done(["analysis", "verify"]))
+b.set_entry_point("research")                 <span class="c"># optional for a DAG; required when a cycle exists</span>
+b.set_execution_timeout(600)
+graph = b.build()
+
+result = graph("Assess the market for EV chargers in Spain", invocation_state={"tier": "free"})
+print(result.status, [n.node_id for n in result.execution_order], result.accumulated_usage)</code></pre>
+
+  <div class="anim" id="a-graph"></div>
+
+  <h3>What else a Graph can do</h3>
+  <ul>
+    <li><b>Cycles with limits.</b> A writer and reviewer loop with <code>add_edge("reviewer", "writer", condition=needs_revision)</code>, capped by <code>set_max_node_executions(10)</code> and <code>set_execution_timeout(300)</code>; <code>reset_on_revisit(True)</code> clears a node's state on each pass (Python otherwise accumulates it).</li>
+    <li><b>Nested patterns and remote agents.</b> A node can be a Swarm, another Graph, an <code>A2AAgent</code>, or a custom node (subclass <code>MultiAgentBase</code>) that runs plain code with no model call, such as a validator.</li>
+    <li><b>Input propagation.</b> Entry nodes get the task; every other node gets the task plus the outputs of its finished dependencies.</li>
+    <li><b>Supervision.</b> <code>set_node_timeout</code>, <code>set_execution_timeout</code> and a <code>BeforeNodeCallEvent</code> hook that logs each node, raises an interrupt before a high-impact node, or sets <code>event.cancel_node</code> to deny it.</li>
+    <li><b>Errors.</b> A conditional edge can route on a verdict a node returns; an exception inside a node is never routed. Python node failures raise; TypeScript records FAILED and lets parallel branches continue.</li>
+  </ul>
+
+  <h3>Python vs TypeScript Graph</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Topic</th><th>Python</th><th>TypeScript</th></tr>
+    <tr><td class="nw">Node with several parents</td><td><b>OR</b>: fires when any incoming edge's source completes; add an all-parents condition to join</td><td><b>AND</b>: waits for all parents</td></tr>
+    <tr><td class="nw">Scheduling</td><td>Discrete batches: the whole batch finishes before the next is scheduled</td><td>Each node starts as soon as it is ready, up to <code>maxConcurrency</code></td></tr>
+    <tr><td class="nw">Revisited node state</td><td>Accumulates unless <code>reset_on_revisit(True)</code></td><td>Stateless by default; <code>preserveContext: true</code> to accumulate</td></tr>
+    <tr><td class="nw">Errors</td><td>Node failure raises; limit violations return FAILED</td><td>Node failure returns FAILED; <code>maxSteps</code> throws</td></tr>
+  </table></div>
+
+  <h3>Workflow: agents in your own code</h3>
+  <p>Strands' Workflow is not a class: your application calls agents in a fixed order and passes each result on (the prompt chaining code in <a href="#d3s2">Workflow patterns</a> is one). Use it for short, fixed sequences where ordinary error handling is enough. Move to a Graph when you need parallel branches, conditional edges or cycles, and give an agent the vended <code>graph</code> tool when the model itself should build an acyclic task graph at run time (its root nodes run in parallel).</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A join node waits for all its inputs."</b> Only in TypeScript. In Python it can start as soon as one parent finishes, without the other's output, unless you add an all-parents condition.</li>
+    <li><b>"Graphs cannot loop."</b> They can, with conditions and <code>set_max_node_executions</code>. The vended <code>graph</code> tool is the one that only accepts acyclic graphs.</li>
+    <li><b>"Every node needs a model."</b> Custom nodes run deterministic code: validation, a database lookup, a business rule. They are cheaper and never improvise.</li>
+    <li><b>"The execution timeout stops a slow node."</b> It is checked before each batch, so it does not stop a node that is already running. Set both: <code>set_node_timeout</code> bounds one slow node, <code>set_execution_timeout</code> bounds the run.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: when to draw the graph</summary><div class="in"><p>"When you can sketch the steps on a whiteboard, draw them as a graph. You get a fixed order you can audit, parallel branches for speed, conditions that read things like the user's plan, and plain-code nodes for rules that must not be left to a model. One gotcha for Python teams: a step with two inputs starts when the first one arrives unless you say 'wait for both'. TypeScript waits by default."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can a Graph pause for a human?</dt><dd>Yes: raise an interrupt from a <code>BeforeNodeCallEvent</code> hook; <code>invocation_state</code> and the graph state persist across interrupt and resume.</dd>
+    <dt>Graph or Step Functions?</dt><dd>A Graph lives in the agent's process and passes agent outputs along edges. Step Functions runs outside it with audit history, long waits and many AWS integrations. Teams often put a Graph inside one Step Functions or durable-function step (<a href="#d3s9">Long-running and durable agents</a>).</dd>
+    <dt>Is Graph available in Rust?</dt><dd>No. Rust has agents as tools and workflows in your code; Graph and Swarm are Python and TypeScript.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="jDeV2V5fJUQ" data-title="Multi-Agent Patterns: Graph Workflows" data-ch="AWS Developers" data-len="5:20" data-min="5" data-why="A deterministic graph of Strands agents, built step by step."></div>
+
+  <div class="opt-blk" data-t="Lab 3: Swarm vs Graph on one task" data-min="40">
+    <h3>Lab 3: the same task as a Swarm and as a Graph <span class="chip aws">AWS</span></h3>
+    <p>Run in a sandbox account only. Needs Python 3.10+, <code>pip install strands-agents</code>, and credentials for a role allowed <code>bedrock:InvokeModel</code> and <code>bedrock:InvokeModelWithResponseStream</code> on the inference profile and model you use. Creates no AWS resources, so there is nothing to clean up; the cost is the model tokens (both runs print them).</p>
+<pre class="cp"><code>from strands import Agent
+from strands.models import BedrockModel
+from strands.multiagent import Swarm, GraphBuilder
+
+MODEL_ID = "us.anthropic.claude-sonnet-5-6"   <span class="c"># check: aws bedrock list-inference-profiles</span>
+def mk(name, desc, prompt):
+    return Agent(name=name, description=desc, system_prompt=prompt, callback_handler=None,
+                 model=BedrockModel(model_id=MODEL_ID, region_name="us-east-1", max_tokens=2048))
+
+TASK = "Write a one-page plan to add CSV export to a todo app: requirements, API design, risks."
+
+def team():
+    return [mk("analyst", "Turns a request into requirements.", "List requirements only."),
+            mk("architect", "Designs the API from requirements.", "Design the API only."),
+            mk("reviewer", "Reviews the plan and writes the final page.", "Review and finalize.")]
+
+a, r, v = team()
+swarm = Swarm([a, r, v], entry_point=a, max_handoffs=6, max_iterations=6,
+              repetitive_handoff_detection_window=4, repetitive_handoff_min_unique_agents=2)
+s = swarm(TASK)
+print("SWARM", s.status, [n.node_id for n in s.node_history], s.accumulated_usage)
+
+a, r, v = team()
+b = GraphBuilder()
+b.add_node(a, "analyst"); b.add_node(r, "architect"); b.add_node(v, "reviewer")
+b.add_edge("analyst", "architect"); b.add_edge("architect", "reviewer")
+b.set_execution_timeout(300)
+g = b.build()(TASK)
+print("GRAPH", g.status, [n.node_id for n in g.execution_order], g.accumulated_usage)</code></pre>
+    <p class="small">Compare: the order each ran in, the total tokens in <code>accumulated_usage</code>, and the final page. Then try: set the detection window to 2 and see the swarm fail early; add a second parent to <code>reviewer</code> and watch the Python OR join start it early. Model IDs change: check the list in your Region first.</p>
+  </div>
+
+  <div class="teach"><p class="tq">Teach it back: in a Python Graph, report has two parents. When does it run, and how do you make it wait for both?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Python uses OR semantics: report fires when any incoming edge's source completes, so it can start after the first parent finishes and miss the second parent's output. To wait for both, put a condition on both incoming edges that checks every required parent is in state.results with status COMPLETED. TypeScript uses AND semantics and waits for all parents by default.</div></div>
+  <div class="quiz" data-q="d3s6"></div>
+</section>
+
+<!-- ================= D3S7 CASE STUDY ================= -->
+<section class="sec" id="d3s7" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Case study: a research system</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Anthropic's Research feature is an <span class="g" data-g="orchworker">orchestrator-workers</span> system, an Opus 4 lead that plans and spawns parallel Sonnet 4 subagents, which beat a single Opus 4 agent by 90.2% on breadth-first research, mostly because it spends more tokens (usage alone explained 80% of the variance on BrowseComp) at about 15x the tokens of chat.</p>
+
+  <div class="kpis"><div><b>+90.2%</b><span>multi-agent (Opus 4 lead, Sonnet 4 subagents) vs single-agent Opus 4, internal research eval</span></div><div><b>80%</b><span>of BrowseComp variance explained by token usage alone (95% with tool calls and model choice)</span></div><div><b>~15x</b><span>tokens of a chat interaction (a single agent: about 4x)</span></div><div><b>up to 90%</b><span>less research time from 3-5 parallel subagents, each making 3+ parallel tool calls</span></div></div>
+
+  <div class="anim" id="a-research"></div>
+
+  <h3>The lessons, as design rules</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Rule</th><th>What Anthropic saw</th><th>How you apply it</th></tr>
+    <tr><td class="nw">Brief every subagent fully</td><td>One-line briefs ("research the semiconductor shortage") made subagents duplicate searches and miss gaps</td><td>Objective, output format, tools and sources to use, and boundaries in every delegation</td></tr>
+    <tr><td class="nw">Scale effort to the query</td><td>Early versions spawned 50 subagents for simple questions</td><td>Put rules in the lead's prompt: 1 agent and 3-10 tool calls for a fact; 2-4 subagents with 10-15 calls each for a comparison; more than 10 for complex research</td></tr>
+    <tr><td class="nw">Return summaries, not transcripts</td><td>Subagents act as filters that compress what they found</td><td>Ask for a condensed result (Anthropic's context guidance: 1,000-2,000 tokens); write bulky outputs to a file store and pass a reference</td></tr>
+    <tr><td class="nw">Fix the tools first</td><td>A tool-testing agent that rewrote tool descriptions cut task time by 40%</td><td>Test each MCP tool with the model and rewrite unclear descriptions (Day 4)</td></tr>
+    <tr><td class="nw">Search broad, then narrow</td><td>Agents defaulted to long, specific queries that returned little</td><td>Prompt for short broad queries first</td></tr>
+    <tr><td class="nw">Think between tool calls</td><td>The lead used extended thinking to plan; subagents used interleaved thinking after each tool result</td><td>Turn on thinking for the lead's plan and between a worker's tool calls</td></tr>
+    <tr><td class="nw">Evaluate from day one</td><td>About 20 real queries were enough to see a prompt change move success from 30% to 80%</td><td>One LLM-judge call with a rubric (factual accuracy, citation accuracy, completeness, source quality, tool efficiency) scoring 0.0-1.0 plus pass/fail, and human testers</td></tr>
+    <tr><td class="nw">Keep humans in the eval loop</td><td>Human testers found agents preferred content-farm sources, a bias the LLM judge missed</td><td>Have people read a sample of runs; add source-quality rules to the prompt and the rubric</td></tr>
+    <tr><td class="nw">Resume, do not restart</td><td>Errors compound over long runs; restarts are expensive</td><td>Checkpoints, retries, full tracing, rainbow deployments for agents mid-run (<a href="#d3s9">Long-running and durable agents</a>)</td></tr>
+  </table></div>
+
+  <div id="dg-research"></div>
+
+  <div class="callout claude"><b class="h">Claude lens (CCAR-F)</b>Multi-agent research is one of the CCAR-F scenarios in the published exam guide summaries. The names to know are Anthropic's: a lead (coordinator) agent, subagents with their own context windows, the lead's explicit delegation brief, and subagents returning condensed results. In Claude Code and the Agent SDK, subagents are defined with a description that tells Claude when to delegate (Day 2).</div>
+  <div class="callout tip"><b class="h">Model lens: lead and workers today (Dec 2026)</b>Anthropic's study used Opus 4 and Sonnet 4. The same split with current models, as starting points for your own eval:
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Family</th><th>Lead (plan, check)</th><th>Workers (many tool calls)</th><th>What to know</th></tr>
+      <tr><td class="nw">Anthropic Claude</td><td>Opus 5.6; Fable 5.2 for the hardest long-horizon work</td><td>Sonnet 5.6; Haiku 5.5 for routing and extraction</td><td>AWS's 5.6 launch guidance: Opus 5.6 or Fable 5.2 lead, many parallel Sonnet 5.6 workers. Thinking is adaptive and always on for Opus and Sonnet 5.6</td></tr>
+      <tr><td class="nw">OpenAI GPT</td><td>GPT-6.3 Astra</td><td>GPT-6.2 Sol; GPT-6 Luna for high volume</td><td>OpenAI's own tiering; GPT-5.6 Sol on Bedrock is Standard tier only</td></tr>
+      <tr><td class="nw">Google Gemini</td><td>Gemini Carbon</td><td>Gemini Neon; Gemini Helium (Google lists "parallel subagents")</td><td>Not on Bedrock; Gemma 4 is</td></tr>
+      <tr><td class="nw">Amazon Ergo, Nova</td><td>-</td><td>Ergo-1.0 ($1.00 / $3.00 per 1M tokens, global); Nova 2 Lite for routing</td><td>Ergo's effort is fixed. Nova 2 Lite has no structured outputs and reasoning is off by default</td></tr>
+      <tr><td class="nw">Open weight</td><td>-</td><td>Kimi K3.1 Pro, Qwen3 Coder Next, DeepSeek V3.2</td><td>Check context and output caps (DeepSeek V3.2: 164K / 8K) and the lifecycle (Kimi K3 is on a 45-day policy)</td></tr>
+    </table></div>
+    Workers multiply the token bill, so a cheaper worker is where most of the saving is; judge it by cost per completed task. <a href="day9.html#d9s8">Deep dive A: Picking models for agent roles</a></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"The gain comes from clever agent roles."</b> Anthropic's analysis credits token spend first (80% of variance), then the number of tool calls and the model. Multi-agent is a way to spend more tokens usefully in parallel.</li>
+    <li><b>"A better model is the same as more tokens."</b> They found upgrading to Sonnet 4 gave a bigger gain than doubling the token budget on Sonnet 3.7.</li>
+    <li><b>"This design fits coding agents."</b> Anthropic says most coding has fewer truly parallel tasks and needs shared context, so it fits poorly today.</li>
+    <li><b>"Subagents must run synchronously."</b> Anthropic's do, and they name it as a bottleneck; asynchronous subagents add coordination and consistency problems.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: what Anthropic's numbers mean for you</summary><div class="in"><p>"Anthropic's research agent beat a single agent by ninety percent, but read why: most of the gain came from spending more tokens in parallel, about fifteen times a chat, on questions that need many independent searches. So the design fits research, due diligence, and competitive analysis, where an answer is worth real money. It doesn't fit a chatbot or most coding. If you build one, copy the boring parts too: detailed briefs, effort rules, a twenty-question eval set, and checkpoints."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Which models should play lead and worker on Bedrock today?</dt><dd>Day 1 covered it: a strong model (Opus or Fable class) as lead, Sonnet-class workers for tool-heavy steps, Haiku for bulk classification. Re-run your eval when you swap a model.</dd>
+    <dt>How do we stop a runaway research run?</dt><dd>Effort rules in the prompt, plus hard caps in code: limits per subagent (Python does not share them), a cap on subagents per query in the tool that spawns them, and an overall timeout.</dd>
+    <dt>Where do citations come from?</dt><dd>From the sources the subagents return; the judge's rubric checks that cited sources support the claims.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: why did the multi-agent research system win, and what does it cost?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>A lead agent plans and spawns 3-5 parallel subagents with their own context windows; each searches with parallel tool calls and returns a condensed result. It beat single-agent Opus 4 by 90.2% on breadth-first research, and token usage alone explained 80% of BrowseComp variance, so the main lever is spending more tokens in parallel. The cost is about 15x the tokens of chat, so it only pays for high-value, parallel, read-heavy tasks. It needs detailed briefs, effort scaling rules, a small eval set from day one, and checkpoints.</div></div>
+  <div class="quiz" data-q="d3s7"></div>
+</section>

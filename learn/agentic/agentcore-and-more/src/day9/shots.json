@@ -1,0 +1,22 @@
+[
+ ["d9-01-top.png", "day9.html", "", "1440,900"],
+ ["d9-02-card-opus.png", "day9.html", "el=a-d9card&n=10", "1440,900"],
+ ["d9-03-card-mav-dark.png", "day9.html", "el=a-d9card&n=11&click=[data-d9card=mav]&dark=1", "1440,900"],
+ ["d9-04-params.png", "day9.html", "el=a-d9params&n=6", "1440,900"],
+ ["d9-05-params-dark.png", "day9.html", "el=a-d9params&n=3&dark=1", "1440,900"],
+ ["d9-06-oai-gpt56.png", "day9.html", "el=dg-d9oai&slot=model:gpt56&n=4", "1440,900"],
+ ["d9-07-oai-oss-dark.png", "day9.html", "el=dg-d9oai&slot=model:oss&n=5&dark=1&adark=1", "1440,900"],
+ ["d9-08-gemini-dark.png", "day9.html", "el=dg-d9gemini&n=4&dark=1&adark=1", "1440,900"],
+ ["d9-09-atlas-legacy.png", "day9.html", "el=w-d9atlas&click=[data-f='st:Legacy']", "1440,900"],
+ ["d9-10-atlas-dark.png", "day9.html", "el=w-d9atlas&dark=1", "1440,900"],
+ ["d9-11-where-eks.png", "day9.html", "el=dg-d9where&slot=src:eks&n=4", "1440,900"],
+ ["d9-12-where-cpoa-dark.png", "day9.html", "el=dg-d9where&slot=src:cpoa&n=3&dark=1&adark=1", "1440,900"],
+ ["d9-13-where-prov.png", "day9.html", "el=dg-d9where&slot=src:prov&n=4", "1440,900"],
+ ["d9-14-pick-router-eu.png", "day9.html", "el=w-d9pick&click2=%23w-d9pick%20[data-r=router]&click=input[data-k=eu]", "1440,900"],
+ ["d9-15-pick-dark.png", "day9.html", "el=w-d9pick&dark=1", "1440,900"],
+ ["d9-16-migrate.png", "day9.html", "el=a-d9migrate&n=8", "1440,900"],
+ ["d9-17-migrate-new-dark.png", "day9.html", "el=a-d9migrate&n=8&click=[data-d9mig=nw]&dark=1", "1440,900"],
+ ["d9-18-870.png", "day9.html", "el=dg-d9where&slot=src:mt&n=3&dark=1", "870,900"],
+ ["d9-19-phone-atlas.png", "day9.html", "el=w-d9atlas", "390,844"],
+ ["d9-20-phone-card.png", "day9.html", "el=a-d9card&n=10&dark=1", "390,844"]
+]

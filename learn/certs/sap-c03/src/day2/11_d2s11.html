@@ -1,0 +1,138 @@
+<!-- ================= D2S11 AUTOMATED COMPLIANCE ================= -->
+<section class="sec" id="d2s11" data-title="Automated compliance" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Automated compliance: Config rules, conformance packs, remediation and Security Hub CSPM</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>AWS Config rules</b> evaluate every recorded resource change, <b>conformance packs</b> deploy whole rule sets to the organization, <b>Systems Manager Automation</b> fixes what fails, and <b>Security Hub CSPM</b> scores every account against standards such as FSBP, CIS and PCI DSS.</p>
+
+  <h3>Why it matters</h3>
+  <p>Auditors do not accept "we think everything is encrypted". They want continuous evidence per resource, per account, and proof that drift is fixed. Stems that say <b>"continuously evaluate"</b>, <b>"automatically remediate"</b>, <b>"deploy compliance checks to all accounts"</b>, <b>"report against PCI DSS"</b> or <b>"least operational overhead to stay compliant"</b> point here.</p>
+
+  <h3>Four kinds of control</h3>
+  <p>Day 1 (Control Tower) introduced three control behaviors. Automated compliance adds a fourth, the fix:</p>
+  <div class="tw"><table class="t">
+    <tr><th>Control</th><th>Acts</th><th>Mechanisms</th></tr>
+    <tr><td><b>Preventive</b></td><td>Blocks the API call</td><td>SCPs, RCPs, declarative policies</td></tr>
+    <tr><td><b>Proactive</b></td><td>Checks a resource before it is provisioned</td><td>CloudFormation hooks; Config rules in proactive mode</td></tr>
+    <tr><td><b>Detective</b></td><td>Reports a resource that already exists</td><td>Config rules (detective mode), Security Hub CSPM controls</td></tr>
+    <tr><td><b>Responsive</b></td><td>Changes the resource back to compliant</td><td>Config remediation with SSM Automation; EventBridge plus Lambda or SSM</td></tr>
+  </table></div>
+  <p>Detective plus responsive is the safety net for what preventive and proactive controls miss: console clicks, Terraform, old resources, settings with no condition key.</p>
+
+  <h3>AWS Config rules</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Rule type</th><th>Logic written in</th><th>Use it when</th></tr>
+    <tr><td><b>Managed rule</b></td><td>AWS (you set parameters), for example <code>s3-bucket-versioning-enabled</code>, <code>restricted-ssh</code></td><td>A managed rule exists: always the first choice, nothing to maintain.</td></tr>
+    <tr><td><b>Custom policy rule</b></td><td><b>CloudFormation Guard</b>, a policy-as-code language. No Lambda.</td><td>Checks on resource properties that a managed rule lacks. Triggered by configuration changes only.</td></tr>
+    <tr><td><b>Custom Lambda rule</b></td><td>Your Lambda function (for example Python or Java) that receives the configuration item and returns evaluations</td><td>Logic that needs code, other API calls or periodic checks of things Config does not record.</td></tr>
+  </table></div>
+<pre><code># Guard custom policy rule: bucket versioning must be on
+rule versioning_enabled when resourceType == "AWS::S3::Bucket" {
+  supplementaryConfiguration.BucketVersioningConfiguration.status == "Enabled"
+}</code></pre>
+  <h4>Triggers and results</h4>
+  <ul>
+    <li><b>Configuration change</b>: runs when a resource in the rule's <b>scope</b> changes (resource types, one type plus resource ID, or a tag key and value). Needs the recorder to record those types.</li>
+    <li><b>Periodic</b>: runs every 1, 3, 6, 12 or 24 hours (default 24). <b>Hybrid</b> rules have both triggers.</li>
+    <li>Results: <code>COMPLIANT</code>, <code>NON_COMPLIANT</code>, <code>NOT_APPLICABLE</code> (resource out of the rule's logic) or <code>ERROR</code> (bad parameters).</li>
+  </ul>
+  <h4>Detective and proactive evaluation modes</h4>
+  <p>The default mode is <b>detective</b>: evaluate resources that exist. In <b>proactive</b> mode, a supporting rule evaluates a set of resource properties <b>before</b> deployment, for example from a pipeline (<code>StartResourceEvaluation</code>) or a CloudFormation hook. A proactive result is only an answer: it <b>does not block or remediate</b> anything by itself; the pipeline or hook must fail on <code>NON_COMPLIANT</code>.</p>
+
+  <h3>Rolling rules out to the organization</h3>
+  <div class="cmp">
+    <div><h4>Organization Config rules</h4><ul>
+      <li><code>PutOrganizationConfigRule</code> from the <b>management account</b> or a <b>Config delegated administrator</b>; API or CLI only, no console.</li>
+      <li><b>Member accounts cannot modify</b> the rules. New accounts get them; leaving accounts lose them.</li>
+      <li><b>Regional</b>: call the API in each Region.</li>
+      <li>Each account needs a recorder; deployment to a new account retries for only 7 hours.</li>
+    </ul></div>
+    <div><h4>Conformance packs</h4><ul>
+      <li>A <b>YAML template</b> of Config rules plus <b>remediation actions</b>, deployed as one unit to an account and Region or <b>across the organization</b>.</li>
+      <li>AWS <b>sample templates</b>: "Operational Best Practices for PCI DSS 4.0", "... for HIPAA Security", "... for NIST 800-53 rev 5", CIS, FedRAMP and many more.</li>
+      <li>A <b>compliance score</b> per pack and <b>process checks</b> for manual controls give auditors one view.</li>
+    </ul></div>
+  </div>
+  <p>The results roll up in the <b>organization aggregator</b> from d2s10, which is read-only: you deploy through organization rules or packs, and you view through the aggregator.</p>
+
+  <h3>Remediation with Systems Manager Automation</h3>
+  <p>A remediation action links a rule to an <b>SSM Automation runbook</b>: AWS-owned (for example <code>AWS-ConfigureS3BucketVersioning</code>, <code>AWSConfigRemediation-...</code>) or your own.</p>
+  <div class="kv">
+    <b>Manual or automatic</b><span>Manual: an operator chooses Remediate in the console. Automatic: Config starts the runbook for every <code>NON_COMPLIANT</code> resource.</span>
+    <b>Parameters</b><span>Static values, plus a <b>resource ID parameter</b> that Config fills with the noncompliant resource's ID at run time.</span>
+    <b>IAM role</b><span>The runbook's <code>AutomationAssumeRole</code>: a role in the account that can make the fix, and nothing more. Without one, the runbook uses the caller's permissions.</span>
+    <b>Retries</b><span><code>MaximumAutomaticAttempts</code> (1 to 25, default 5) within <code>RetryAttemptSeconds</code> (default 60). After that, Config adds a <b>remediation exception</b> to stop endless loops.</span>
+    <b>Concurrency</b><span><code>ConcurrentExecutionRatePercentage</code> (default 10%) of noncompliant resources fixed in parallel, and <code>ErrorPercentage</code> (default 50%) after which SSM stops.</span>
+  </div>
+  <p>You can attach remediation only to <b>your own</b> rules, not to <b>service-linked rules</b> created by Security Hub CSPM or Control Tower; those findings are fixed through EventBridge (below). Auto remediation works from a periodic compliance snapshot, so it can occasionally run on an already fixed resource: write runbooks that are safe to run twice.</p>
+  <div class="anim" id="a-d2s11-remediate"></div>
+
+  <h3>Security Hub CSPM: standards and controls</h3>
+  <p>Security Hub CSPM (the original Security Hub, d2s10) runs <b>controls</b> grouped into <b>standards</b>. Most controls are <b>service-linked Config rules</b>, so Config must record the relevant resources (or the service-linked recorder does it for you).</p>
+  <div class="tw"><table class="t">
+    <tr><th>Standard</th><th>Pick it for</th></tr>
+    <tr><td><b>AWS Foundational Security Best Practices (FSBP)</b></td><td>AWS's own baseline across many services; the recommended default</td></tr>
+    <tr><td><b>CIS AWS Foundations Benchmark</b></td><td>Industry hardening benchmark (several versions)</td></tr>
+    <tr><td><b>PCI DSS</b></td><td>Card payment workloads</td></tr>
+    <tr><td><b>NIST SP 800-53 Rev. 5</b>, <b>NIST SP 800-171 Rev. 2</b></td><td>US federal and regulated workloads</td></tr>
+    <tr><td>Resource Tagging, AI Security Best Practices <span class="chip v">2026-06</span>, service-managed (Control Tower)</td><td>Tag hygiene, AI workloads, controls owned by another service</td></tr>
+  </table></div>
+  <h4>Configure it once for the organization</h4>
+  <ul>
+    <li><b>Central configuration</b>: the <b>delegated administrator</b> (Security Tooling) picks a <b>home Region</b> and <b>linked Regions</b>, then applies <b>configuration policies</b> (CSPM on or off, which standards, which controls, control parameters) to the root, OUs or accounts. Policies are inherited like other Organizations policies.</li>
+    <li><b>Centrally managed</b> targets can be changed only by the delegated administrator, which prevents drift; <b>self-managed</b> targets configure themselves.</li>
+    <li>Without it (<b>local configuration</b>) auto-enable covers only <b>new</b> accounts in the <b>current Region</b>.</li>
+    <li>The home Region is also the <b>aggregation Region</b> for findings from linked Regions.</li>
+  </ul>
+  <div class="callout aws"><b class="h">Security Hub CSPM declarative policies <span class="chip v">2026-12 docs</span></b>Current documentation calls central configuration a <b>legacy</b> feature and recommends <b>Security Hub CSPM policies</b>, an AWS Organizations declarative policy type, to enable CSPM, standards, controls and parameters across accounts and Regions. The two cannot be used together in one organization. Older questions will say central configuration; both meet "configure all accounts and Regions from one place".</div>
+
+  <h3>Auto-remediation patterns</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Pattern</th><th>How</th><th>Best for</th></tr>
+    <tr><td><b>Config remediation</b></td><td>Rule + SSM Automation runbook, automatic or manual; ships inside conformance packs</td><td>Your own Config rules; configuration drift</td></tr>
+    <tr><td><b>EventBridge on findings</b></td><td>Rule on <code>Security Hub Findings - Imported</code> (CSPM) or <code>GuardDuty Finding</code>, filtered on control or type, targeting Lambda, Step Functions or SSM Automation</td><td>CSPM controls, GuardDuty threats (isolate an instance, revoke sessions)</td></tr>
+    <tr><td><b>Custom action</b></td><td>An analyst selects findings in CSPM; EventBridge receives <code>Security Hub Findings - Custom Action</code></td><td>Human-in-the-loop fixes and ticketing</td></tr>
+    <tr><td><b>Automation rules</b></td><td>Change <b>finding</b> fields (severity, workflow status, suppress) as they arrive</td><td>Triage noise. They never change resources.</td></tr>
+  </table></div>
+  <p>In a multi-account setup, put the EventBridge rule in the Security Hub administrator account and let the fix assume a narrow <b>remediation role</b> in the member account; CSPM sends findings from member accounts and linked Regions to the administrator's event feed.</p>
+
+  <h3>Cost tips</h3>
+  <ul>
+    <li>Config charges per <b>configuration item recorded</b>, per <b>rule evaluation</b> and per <b>conformance pack evaluation</b>.</li>
+    <li>Use <b>daily recording</b> for high-churn resource types where a 24-hour delay is acceptable; keep <b>continuous</b> for security-critical types.</li>
+    <li>Record only the <b>resource types</b> your rules and controls need (inclusion list or exclusions), and record <b>global IAM resources in one Region</b>.</li>
+    <li>Avoid duplicate checks: if CSPM FSBP already covers a control, do not deploy the same managed rule again in a pack.</li>
+  </ul>
+  <div data-opt="Deep dive: Config cost numbers and recording choices">
+    <p>The Config pricing page (us-east-1) shows a continuous configuration item at 0.003 USD and a periodic (daily) item at 0.012 USD. In its example, 100 instances each changing 10 times a day cost 3.00 USD a day with continuous recording and 1.20 USD with daily recording, because daily recording writes at most one item per resource per day. So daily recording pays off only for resources that change more than about four times a day.</p>
+    <ul>
+      <li>Daily recording delays change-triggered CSPM findings until the 24-hour period ends.</li>
+      <li>Non-recorded resource types still produce free create and delete notices, but rules cannot evaluate their configuration.</li>
+      <li>Firewall Manager needs continuous recording.</li>
+      <li>Rule evaluations in proactive mode are charged like detective ones.</li>
+    </ul>
+  </div>
+
+  <div class="anim" id="a-d2s11-choose"></div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Turn on CSPM with FSBP (plus the standard your regulator names) organization-wide from the Security Tooling account for the scorecard. Add <b>organization conformance packs</b> only for the gaps, with <b>automatic remediation</b> for safe, idempotent fixes and manual remediation for risky ones. Fix CSPM findings through one <b>EventBridge</b> rule per Region in the administrator account.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"A Config rule prevents noncompliant resources." Detective rules report afterwards; proactive results are advice the pipeline must act on. Prevention is an SCP, RCP, declarative policy or a failing hook.</li>
+    <li>"I can attach Config auto remediation to Security Hub CSPM controls." No: those are service-linked rules. Use EventBridge on the findings.</li>
+    <li>"Security Hub CSPM automation rules fix resources." They only update finding fields.</li>
+    <li>"An organization Config rule deploys to all Regions." The API is Regional; repeat it per Region.</li>
+    <li>"Custom rules need Lambda." Custom policy rules are written in Guard with no Lambda.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "automatically remediate noncompliant resources" = Config rule plus SSM Automation remediation. "Deploy a set of rules and remediations to all accounts", "PCI DSS or HIPAA template" = organization conformance pack. "Score accounts against CIS, FSBP or NIST" = Security Hub CSPM standards. "All accounts and Regions from one place" = CSPM central configuration (or CSPM policies) from a delegated administrator. "Check before deployment" = proactive.</li>
+    <li><b>Usual distractors:</b> a custom Lambda where a managed rule exists (more overhead); a Config aggregator used to deploy or remediate (read-only); CSPM automation rules to fix resources; StackSets to copy rules (members can delete them); CloudTrail metric filters for configuration compliance.</li>
+    <li><b>Deciding detail:</b> who owns the rule. Your own rules take Config remediation; CSPM controls are service-linked, so their fixes go through EventBridge.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Config rules or Security Hub CSPM?</dt><dd>Both. CSPM gives curated standards and a score with no rule authoring; Config rules and packs cover your company-specific checks and carry their own remediation. CSPM runs on Config underneath.</dd>
+    <dt>How does an automatic fix in 200 accounts get permission?</dt><dd>Each member account has a remediation role, deployed with the pack or by StackSets, that SSM Automation assumes through <code>AutomationAssumeRole</code>. Scope it to the one fix.</dd>
+    <dt>What if a team keeps undoing the fix?</dt><dd>Remediation becomes a loop and an audit finding. Add a preventive control for that setting where one exists, or a proactive check in their pipeline, and treat repeat remediations as a signal to talk to the team.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="tT8LXTztKjE" data-title="Back to Basics: Using AWS Config and Conformance Packs to Optimize Your AWS Resources" data-why="A short whiteboard of rules, conformance packs and remediation working together (2023, before proactive mode and service-linked recorders were common)." data-min="6" data-src="Amazon Web Services"></div>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how a bucket created without versioning in any of 200 accounts is detected and fixed, and how the same requirement would look as preventive and proactive controls.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>From the Config delegated administrator I deploy an organization conformance pack in each Region with the managed rule s3-bucket-versioning-enabled and an automatic remediation that runs the SSM runbook AWS-ConfigureS3BucketVersioning with the bucket name as the resource ID parameter and a narrow remediation role. When someone creates a bucket without versioning, the recorder writes a configuration item, the change-triggered rule marks it NON_COMPLIANT, Config starts the runbook, versioning is turned on, the new configuration item is evaluated COMPLIANT and the aggregator and pack score show it. Failed attempts retry, and after the maximum attempts Config adds a remediation exception. Proactively, a CloudFormation hook or a pipeline step calling a proactive Config evaluation fails templates without versioning. Preventively, an SCP could deny turning versioning off where a condition key allows it. Security Hub CSPM controls cover the baseline standards, and their findings are fixed through EventBridge because they are service-linked rules.</div></div>
+  <div class="quiz" data-q="d2s11"></div>
+</section>

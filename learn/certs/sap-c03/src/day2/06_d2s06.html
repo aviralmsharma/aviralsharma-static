@@ -1,0 +1,130 @@
+<!-- ================= D2S06 HYBRID COMPUTE AND DATA SYNC ================= -->
+<section class="sec" id="d2s06" data-title="Hybrid compute and data sync" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Hybrid compute and data sync: Outposts, Local Zones, EKS and ECS on premises, DataSync, Storage Gateway, Transfer Family</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> run AWS near the data with <b>Outposts</b> (AWS hardware on your site), <b>Local Zones</b> (AWS sites in a metro) or <b>EKS Hybrid Nodes, EKS Anywhere and ECS Anywhere</b> (your hardware), and move data with <b>DataSync</b> (copy and sync), <b>Storage Gateway</b> (ongoing local access), <b>Transfer Family</b> (partner protocols) or the <b>Data Transfer Terminal</b> (physical upload).</p>
+
+  <h3>Why it matters</h3>
+  <p>Some workloads cannot simply move to a Region: a factory needs millisecond control loops, a regulator wants data on site, or a petabyte archive would take months over the WAN. The deciding detail is usually <b>who owns the hardware</b>, <b>where the control plane runs</b>, and <b>one-time copy versus ongoing access</b>.</p>
+
+  <h3>Hybrid compute: four ways to run AWS outside a Region</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="8" width="134" height="80" rx="6" class="bx" style="fill:none;stroke:var(--muted);stroke-dasharray:4 3"/><text x="75" y="22" text-anchor="middle" class="m" style="font-size:10px">your data center</text><rect x="50" y="30" width="50" height="52" rx="3" style="fill:#ED7100"/><text x="75" y="60" text-anchor="middle" class="w" style="font-size:10px">Outpost</text></svg></div><div><h4>AWS Outposts</h4><p>AWS-owned, AWS-operated racks or servers in <b>your</b> site, running EC2, EBS, S3 and more with the same APIs.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="8" width="134" height="80" rx="6" style="fill:none;stroke:#232F3E;stroke-width:1.5"/><text x="75" y="22" text-anchor="middle" class="m" style="font-size:10px">AWS site in a metro</text><rect x="35" y="34" width="80" height="44" rx="4" style="fill:#8C4FFF"/><text x="75" y="60" text-anchor="middle" class="w" style="font-size:10px">Local Zone</text></svg></div><div><h4>Local Zones</h4><p>AWS-run infrastructure near large cities, an extension of a parent Region. <b>Dedicated Local Zones</b> are built for one customer or community.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="30" width="56" height="44" rx="4" style="fill:#232F3E"/><text x="36" y="56" text-anchor="middle" class="w" style="font-size:9px">EKS control</text><rect x="90" y="30" width="52" height="44" rx="4" style="fill:var(--soft);stroke:var(--line2)"/><text x="116" y="56" text-anchor="middle" style="font-size:9px">your nodes</text><line x1="64" y1="52" x2="90" y2="52" style="stroke:var(--muted);stroke-dasharray:3 2"/></svg></div><div><h4>EKS Hybrid Nodes / ECS Anywhere</h4><p>Your own servers join an EKS cluster or an ECS cluster whose <b>control plane stays in the Region</b>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="8" width="134" height="80" rx="6" style="fill:none;stroke:var(--muted);stroke-dasharray:4 3"/><text x="75" y="22" text-anchor="middle" class="m" style="font-size:10px">air-gapped site</text><rect x="30" y="32" width="90" height="46" rx="4" style="fill:var(--soft);stroke:var(--line2)"/><text x="75" y="58" text-anchor="middle" style="font-size:9.5px">whole cluster</text></svg></div><div><h4>EKS Anywhere</h4><p>The <b>whole</b> Kubernetes cluster runs on your infrastructure and you operate it; works fully disconnected.</p></div></div>
+  </div>
+
+  <h3>AWS Outposts</h3>
+  <ul>
+    <li><b>Racks</b>: industry-standard 42U racks with servers, switches and power, installed and maintained by AWS. <b>Servers</b>: 1U or 2U units for sites with little space, such as stores or branch offices.</li>
+    <li><b>Second-generation racks</b> <span class="chip v">Apr 2025</span> decouple compute and networking and bring newer instance families; all new rack orders must be second generation from 1 Jan 2027.</li>
+    <li><b>Services</b>: EC2, ECS and VPC subnets work on racks and servers; <b>EBS, S3 on Outposts, RDS, ElastiCache, EMR, ALB and EKS nodes are rack-only</b>. Exact support varies by parent Region.</li>
+    <li><b>Parent Region dependency</b>: an Outpost is an <b>extension of one Availability Zone</b> of its Region. A <b>service link</b> carries management and control traffic to the Region; a <b>local gateway</b> (racks) connects to your network. Instances keep running if the service link drops, but control-plane actions (launching, changing resources) need the Region.</li>
+    <li><b>EKS on Outposts</b>: <b>extended clusters</b> keep the control plane in the Region; <b>local clusters</b> run it on the Outpost, so cluster operations continue through disconnects.</li>
+  </ul>
+  <div data-opt="Deep dive: Outposts details">
+    <ul>
+      <li>Second-generation racks offer C7i, M7i and R7i (and newer 8i families on the features page) plus accelerated-networking bare-metal instances with a secondary low-latency network for trading or 5G core work. Single-rack second-generation deployments arrived in Sep 2026; deployments scale to many racks, with an ACE (aggregation) rack once you have four or more compute racks.</li>
+      <li>Outposts servers connect to your network through a local network interface instead of a local gateway.</li>
+      <li>AWS states that racks and servers can keep running disconnected for up to 7 days in denied, disrupted, intermittent or limited network conditions. Plan for it: static stability, local DNS, and EKS local clusters if Kubernetes operations must continue.</li>
+      <li>You cannot connect an Outpost to another Outpost or a Local Zone within the same VPC.</li>
+      <li>On EKS local clusters with instance store, IRSA and EKS Pod Identity need AWS STS in the Region, so pods cannot get new credentials during a disconnect.</li>
+    </ul>
+  </div>
+
+  <h3>Local Zones and Dedicated Local Zones <span class="chip new">C03 new</span></h3>
+  <ul>
+    <li>A <b>Local Zone</b> puts compute, storage, database and other selected services close to a large population or industry center. You opt in, then create a <b>subnet</b> in the Local Zone inside a VPC of the <b>parent Region</b>.</li>
+    <li>Use it for <b>low latency to end users</b> in a city (media rendering, real-time gaming, live video) or for <b>migrating a local data center</b> when you have no Region nearby, without owning hardware.</li>
+    <li><b>Dedicated Local Zones</b> (Aug 2023) are AWS-managed infrastructure for <b>exclusive use</b> by one customer or community, at a location they specify, for regulatory and sovereignty needs.</li>
+  </ul>
+
+  <h3>EKS Hybrid Nodes, EKS Anywhere and ECS Anywhere</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>EKS Hybrid Nodes <span class="chip v">Dec 2024</span></th><th>EKS Anywhere</th><th>ECS Anywhere</th></tr>
+    <tr><td>Control plane</td><td>AWS-managed, in the Region</td><td><b>Customer-managed</b>, on your site</td><td>AWS-managed, in the Region</td></tr>
+    <tr><td>Your servers become</td><td>Nodes of a cloud EKS cluster</td><td>Whole clusters (vSphere, bare metal, Nutanix, CloudStack)</td><td>External instances of an ECS cluster</td></tr>
+    <tr><td>Connectivity</td><td>Reliable private link to the Region (DX or VPN)</td><td>None required; can be air-gapped</td><td>Link to the Region; SSM Agent, ECS agent and Docker, registered with an SSM hybrid activation</td></tr>
+    <tr><td>Fits</td><td>Use existing on-prem servers or GPUs with EKS tooling</td><td>Disconnected or air-gapped sites</td><td>Simple container workloads on existing servers with ECS tooling</td></tr>
+  </table></div>
+  <div class="callout first"><b class="h">First look: EKS and ECS</b>These options reuse the normal EKS and ECS control planes. Choosing between EKS, ECS, Lambda and Fargate in the Region is Day 3, Compute selection.</div>
+
+  <h3>Which hybrid compute option?</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Requirement</th><th>Answer</th></tr>
+    <tr><td>Single-digit ms to on-site machines, AWS APIs (EC2, EBS, S3), AWS-managed hardware</td><td>Outposts rack</td></tr>
+    <tr><td>Same, but a small site with little space and no need for EBS or S3</td><td>Outposts server</td></tr>
+    <tr><td>Low latency to users in a city, no own data center</td><td>Local Zone</td></tr>
+    <tr><td>Exclusive AWS-managed infrastructure for sovereignty</td><td>Dedicated Local Zone</td></tr>
+    <tr><td>Kubernetes on servers you already own, AWS-managed control plane</td><td>EKS Hybrid Nodes</td></tr>
+    <tr><td>Kubernetes fully disconnected or air-gapped</td><td>EKS Anywhere (or EKS local clusters on Outposts)</td></tr>
+    <tr><td>Containers on existing servers with the ECS API</td><td>ECS Anywhere</td></tr>
+  </table></div>
+
+  <h3>AWS DataSync: copy and keep in sync</h3>
+  <ul>
+    <li>A managed service that copies files and objects with metadata between <b>NFS, SMB, HDFS, self-managed object storage, other clouds</b> (Google Cloud Storage, Azure Blob, OCI) and <b>S3, EFS and all four FSx</b> file systems, in either direction.</li>
+    <li><b>Agents</b>: on-premises sources (NFS, SMB, HDFS, object storage) need a DataSync <b>agent</b> VM near the data. Transfers between AWS storage services, and Enhanced mode transfers between other clouds and S3, are <b>agentless</b>.</li>
+    <li><b>Task modes</b>: <b>Enhanced</b> lists, transfers and verifies <b>in parallel</b> with virtually unlimited object counts (S3 to S3 Oct 2024, agentless cross-cloud May 2025, on-premises NFS and SMB Dec 2025). <b>Basic</b> is sequential, has file-count quotas, and is required for S3 on Outposts.</li>
+    <li><b>Scheduling</b>: on demand or cron or rate, <b>at most once per hour</b>; later runs move only changes.</li>
+    <li><b>Verification</b>: checksums during transfer, then "verify only transferred data" (recommended), "verify all data" (Basic only) or nothing more.</li>
+    <li><b>Throughput</b>: one task can fill a <b>10 Gbps</b> link; set a bandwidth limit to protect production traffic. Use the internet, or a VPC endpoint over Direct Connect or VPN.</li>
+  </ul>
+
+  <h3>AWS Storage Gateway: ongoing local access to cloud storage</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Gateway</th><th>Protocol on premises</th><th>Where the data lives</th><th>Typical use</th></tr>
+    <tr><td><b>S3 File Gateway</b></td><td>NFS, SMB</td><td>Each file is an <b>S3 object</b> you can use natively</td><td>Apps write files that analytics or ML read from S3; backups to S3</td></tr>
+    <tr><td><b>Volume Gateway</b></td><td>iSCSI block</td><td><b>Cached</b>: primary data in S3, hot data local. <b>Stored</b>: primary data local, asynchronous point-in-time snapshots to AWS as EBS snapshots</td><td>Block storage extension, DR copies of on-prem volumes</td></tr>
+    <tr><td><b>Tape Gateway</b></td><td>iSCSI virtual tape library</td><td>Virtual tapes in S3, archived to S3 Glacier storage classes</td><td>Replace physical tape without changing backup software</td></tr>
+  </table></div>
+  <p>Every gateway keeps a <b>local cache</b> (read-through, write-back), so on-premises apps get LAN latency for recent data. <span class="chip leg">Legacy</span> <b>FSx File Gateway</b> closed to new customers on 28 Oct 2024; new designs access FSx for Windows File Server directly.</p>
+
+  <h3>AWS Transfer Family: partners and protocols</h3>
+  <ul>
+    <li>Managed <b>SFTP, FTPS, FTP and AS2</b> endpoints that read and write <b>S3 or EFS</b>, so partners keep their existing clients and scripts.</li>
+    <li><b>FTP</b> sends credentials in clear text and is allowed only inside a VPC. <b>AS2</b> serves B2B EDI exchanges. <b>Web apps</b> (Dec 2024) add a no-code browser portal for S3 with IAM Identity Center sign-in and S3 Access Grants.</li>
+  </ul>
+
+  <h3>Offline transfer and the maths</h3>
+  <p><b>Time = data size x 8 / (link speed x usable share).</b> Assume about 80 percent of the link is usable:</p>
+  <div class="tw"><table class="t">
+    <tr><th>Data</th><th>1 Gbps at 80%</th><th>10 Gbps at 80%</th></tr>
+    <tr><td>10 TB</td><td>about 28 hours</td><td>about 2.8 hours</td></tr>
+    <tr><td>100 TB</td><td>about 11.6 days</td><td>about 28 hours</td></tr>
+    <tr><td>1 PB</td><td>about 116 days</td><td>about 11.6 days</td></tr>
+  </table></div>
+  <ul>
+    <li>If the network is too slow for the deadline, the first step is more bandwidth: a temporary hosted Direct Connect connection pairs well with DataSync.</li>
+    <li><b>AWS Data Transfer Terminal</b> <span class="chip new">C03 new</span> (Dec 2024): reserve a slot, <b>bring your own drives</b> to a secure AWS facility and upload over at least <b>two 100G fiber links</b> to S3, EFS or other AWS endpoints. Billed per port-hour (1-hour minimum), with no per-GB fee. <b>10 sites</b> since Feb 2026: Los Angeles, New York area, Santa Clara, Seattle, Phoenix, Munich, London, Paris, Tokyo and Sydney.</li>
+    <li><span class="chip leg">Legacy</span> <b>Snowball Edge</b> closed to new customers on 7 Nov 2025 (Snowcone and older Snowball devices ended Nov 2024). It is never the answer for a new design; AWS points to DataSync, the Data Transfer Terminal or partners, and to Outposts for edge compute.</li>
+  </ul>
+  <div class="anim" id="a-d2s06-move"></div>
+
+  <div data-opt="Deep dive: a large migration with ongoing sync">
+    <p>A typical file-share migration runs in three phases. <b>Seed</b>: copy the bulk once, over the WAN with DataSync if the maths fits the deadline, otherwise on drives through a Data Transfer Terminal. <b>Catch up</b>: schedule DataSync tasks (hourly at most) from the original share to the target; each run moves only changes, and "verify only transferred data" keeps runs short. <b>Cut over</b>: freeze writes, run a final incremental task, then point users or apps at the new location (for example FSx or S3 behind a File Gateway).</p>
+    <p>If the application must keep writing to an on-premises path after the migration, the choice is between DataSync on a schedule (the NAS stays as is; data lands in AWS up to an hour later) and Storage Gateway (the app writes to the gateway share; data lands in S3 continuously, and the gateway cache serves local reads).</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Ask three questions in order. Is it a <b>one-time move</b> or <b>ongoing</b>? Does an <b>application</b> need a file, block or tape interface (Storage Gateway) or do <b>people or partners</b> exchange files over SFTP (Transfer Family)? Does the <b>network</b> meet the deadline (DataSync) or not (more bandwidth, or the Data Transfer Terminal)?</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Outposts keep working fully without the Region." Running instances continue, but the control plane is in the parent Region; plan for disconnects (EKS local clusters, static stability).</li>
+    <li>"A Local Zone is in my building." It is an AWS site in a metro area; for on-premises hardware use Outposts.</li>
+    <li>"EKS Hybrid Nodes run without connectivity." The control plane is in the Region, so nodes need a reliable private link; air-gapped means EKS Anywhere.</li>
+    <li>"Storage Gateway is a migration tool." It gives ongoing local access with a cache. For a one-time bulk copy, use DataSync.</li>
+    <li>"DataSync can sync every 5 minutes." The minimum schedule interval is 1 hour.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "data must stay on site", "AWS-managed hardware" point to <b>Outposts</b>; "users in a metro" to <b>Local Zones</b>; "existing servers" to <b>EKS Hybrid Nodes</b> or <b>ECS Anywhere</b>; "air-gapped" to <b>EKS Anywhere</b>; "migrate", "other cloud" to <b>DataSync</b>; "share backed by S3", "virtual tape" to <b>Storage Gateway</b>; "SFTP", "AS2" to <b>Transfer Family</b>; "network too slow" to the <b>Data Transfer Terminal</b>.</li>
+    <li><b>Usual distractors:</b> Snowball Edge or FSx File Gateway (Legacy), Outposts servers for EBS or RDS, Local Zones for "on premises", Storage Gateway for a one-time move.</li>
+    <li><b>Deciding detail:</b> who owns the hardware, where the control plane runs, and whether the transfer is one-time or ongoing.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can DataSync move data between two AWS accounts or Regions?</dt><dd>Yes. Locations can be in other accounts or Regions; the task's source and destination ARNs carry the other Region or account ID, and the IAM role and bucket policies must allow it.</dd>
+    <dt>Can a partner use SFTP straight into S3 without servers?</dt><dd>Yes, that is Transfer Family. Use service-managed SSH keys or a custom identity provider, and scope each user to a home prefix with an IAM role.</dd>
+    <dt>When is the Data Transfer Terminal better than a temporary Direct Connect connection?</dt><dd>When even a fast temporary link cannot meet the deadline, or ordering one takes too long. The Terminal needs you to carry drives to one of its 10 sites.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how you would choose between DataSync, Storage Gateway, Transfer Family and the Data Transfer Terminal.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>First I ask whether the need is a copy or ongoing access. DataSync copies and keeps data in sync between on-premises storage, other clouds and S3, EFS or FSx, with agents near on-prem sources, Enhanced mode for scale, schedules down to hourly and checksum verification. Storage Gateway is for applications that must keep using NFS, SMB, iSCSI or virtual tape on premises while the data lives in S3, with a local cache for speed. Transfer Family is for people and partners who exchange files over SFTP, FTPS, FTP or AS2, or through a browser web app, landing in S3 or EFS. Then I do the maths: size times 8 divided by usable bandwidth. If that misses the deadline even with a temporary Direct Connect link, I use the Data Transfer Terminal and carry drives to one of the 10 sites. Snowball Edge is closed to new customers.</div></div>
+  <div class="quiz" data-q="d2s06"></div>
+</section>

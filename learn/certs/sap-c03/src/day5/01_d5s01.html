@@ -1,0 +1,114 @@
+<!-- ================= D5S01 MIGRATION STRATEGY, ASSESSMENT AND WAVES ================= -->
+<section class="sec" id="d5s01" data-title="Strategy, assessment and waves" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Migration strategy, assessment and waves: from a server list to a plan</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a large migration starts with <b>discovery</b> (what runs, how busy it is, who talks to whom), turns that into <b>applications</b> with one of the <b>7 Rs</b> each (retire, retain, rehost, relocate, repurchase, replatform, refactor), and schedules them in <b>dependency-aware waves</b>; for a new customer today that whole chain runs in <b>AWS Transform</b>, inside the three <b>MAP</b> phases (Assess, Mobilize, Migrate and Modernize).</p>
+
+  <h3>Why it matters</h3>
+  <p>Most failed migrations fail in planning, not in copying disks: a chatty database left behind the WAN, a "simple" server that turns out to feed six others, a refactor that blew the data center exit date. Skill 4.1.1 tests whether you can pick the <b>right strategy per application</b>, the <b>right discovery tool</b> and a <b>wave order</b> that respects dependencies. Stems point here with "data center lease ends in 9 months", "no up-to-date CMDB", "identify dependencies", "build a business case" or "group servers into move groups".</p>
+
+  <h3>The 7 Rs as AWS defines them</h3>
+  <p>AWS Prescriptive Guidance lists <b>seven</b> migration strategies. Each application gets one. The decision is per application, not per server: the web tier and its database share one fate.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Strategy</th><th>What happens</th><th>Fits when</th></tr>
+    <tr><td><b>Retire</b></td><td>Decommission the application.</td><td>Nobody uses it. AWS signals: a <b>zombie</b> app averages under 5% CPU and memory, an <b>idle</b> app 5-20% over 90 days, or the server has <b>no inbound connections for 90 days</b>.</td></tr>
+    <tr><td><b>Retain</b></td><td>Keep it where it is, for now.</td><td>Data residency rules, a recent hardware upgrade, waiting for a SaaS version, specialized hardware, or mainframe, mid-range and non-x86 Unix apps that need deeper assessment.</td></tr>
+    <tr><td><b>Rehost</b></td><td>"Lift and shift" the servers to EC2 unchanged.</td><td>Deadline-driven exits at scale. The tool is AWS Transform MGN (next section).</td></tr>
+    <tr><td><b>Relocate</b></td><td>Move to the cloud version of the same platform, or move resources to another VPC, Region or account.</td><td>No new hardware, no code change, no new operations model; for example moving an RDS instance into another account.</td></tr>
+    <tr><td><b>Repurchase</b></td><td>Replace the product, usually with SaaS.</td><td>A commodity function (HR, CRM, ticketing) where a SaaS product does the job and the custom code has no value.</td></tr>
+    <tr><td><b>Replatform</b></td><td>"Lift, tinker and shift": some optimization without changing the core architecture.</td><td>SQL Server to RDS for SQL Server, Windows to Linux, VMs to containers. Day 5, Replatform and refactor goes deeper.</td></tr>
+    <tr><td><b>Refactor</b> (re-architect)</td><td>Redesign with cloud-native features.</td><td>A strong business driver (agility, scale, features) that the current architecture blocks.</td></tr>
+  </table></div>
+  <p><b>The AWS rule for large migrations:</b> favor <b>rehost, replatform, relocate and retire</b>, and do <b>not refactor during the move</b>. Migrate first, modernize after. Refactoring changes code, tests and operations at the same time as the infrastructure, which multiplies risk and puts the exit date in danger.</p>
+
+  <h3>MAP: the three phases</h3>
+  <p>The <b>AWS Migration Acceleration Program (MAP)</b> is a methodology plus funding (credits and cash incentives) for qualifying migrations. It has three phases:</p>
+  <div class="arch"><svg viewBox="0 0 900 230">
+    <rect x="20" y="30" width="260" height="170" rx="10" class="bx"/>
+    <rect x="20" y="30" width="260" height="36" rx="10" fill="#8C4FFF"/><text class="w" x="150" y="54" text-anchor="middle" font-size="15" font-weight="700">1 Assess</text>
+    <text x="36" y="92" font-size="13">Discovery of servers, databases</text>
+    <text x="36" y="112" font-size="13">and connections</text>
+    <text x="36" y="136" font-size="13">Business case (TCO)</text>
+    <text x="36" y="160" font-size="13">Readiness assessment</text>
+    <text class="m" x="36" y="186" font-size="12">Output: is it worth it, and are we ready?</text>
+    <rect x="320" y="30" width="260" height="170" rx="10" class="bx"/>
+    <rect x="320" y="30" width="260" height="36" rx="10" fill="#E7157B"/><text class="w" x="450" y="54" text-anchor="middle" font-size="15" font-weight="700">2 Mobilize</text>
+    <text x="336" y="92" font-size="13">Landing zone (Day 1)</text>
+    <text x="336" y="112" font-size="13">7 Rs per application</text>
+    <text x="336" y="136" font-size="13">Wave plan, runbooks</text>
+    <text x="336" y="160" font-size="13">Pilot migrations, skills</text>
+    <text class="m" x="336" y="186" font-size="12">Output: a tested factory and a plan</text>
+    <rect x="620" y="30" width="260" height="170" rx="10" class="bx"/>
+    <rect x="620" y="30" width="260" height="36" rx="10" fill="#ED7100"/><text class="w" x="750" y="54" text-anchor="middle" font-size="15" font-weight="700">3 Migrate and modernize</text>
+    <text x="636" y="92" font-size="13">Wave after wave:</text>
+    <text x="636" y="112" font-size="13">replicate, test, cut over</text>
+    <text x="636" y="136" font-size="13">Then optimize and modernize</text>
+    <text x="636" y="160" font-size="13">(replatform, refactor)</text>
+    <text class="m" x="636" y="186" font-size="12">Output: workloads running on AWS</text>
+    <path class="ln" d="M282,115 L316,115" marker-end="url(#va)"/>
+    <path class="ln" d="M582,115 L616,115" marker-end="url(#va)"/>
+  </svg><div class="cap2">MAP phases. Since re:Invent 2026, AWS Transform runs the MAP lifecycle (qualification, MAP tagging, credits and cash incentives) inside its workflow.</div></div>
+  <p><b>Mobilize is where most of the hidden work sits:</b> the multi-account landing zone (Day 1, Control Tower), network connectivity (Day 2, Direct Connect), identity, security baselines, and a few pilot migrations that prove the runbook. A wave cannot start before its target accounts and VPCs exist.</p>
+
+  <h3>Discovery and portfolio assessment with AWS Transform <span class="chip new">C03 new</span> <span class="chip v">GA 2025-05</span></h3>
+  <p><b>AWS Transform</b> (GA 15 May 2025) is the agentic AI service for migration and modernization. For server migrations it covers <b>discovery, assessment, migration planning, landing zone and network creation, rehost and containerization</b>. The VMware, Windows and mainframe agents cost nothing; only custom transformations are paid.</p>
+  <ul>
+    <li><b>Discovery tool:</b> a virtual appliance or Linux installer in your data center. It reads <b>vCenter and Hyper-V</b>, accepts <b>CSV imports</b>, discovers <b>SQL Server and Oracle</b> databases and records <b>process-level network connections</b>, which is what dependency mapping needs. It replaces the old ADS Agentless Collector.</li>
+    <li><b>Assessment and business case:</b> from the inventory (a hypervisor export, the discovery tool or data you already have) it builds a <b>TCO business case</b>: best-fit EC2 types, pricing models, licensing analysis, Graviton, tenancy, and what-if scenarios.</li>
+    <li><b>Planning:</b> a chat-driven planner generates <b>dependency diagrams</b> and a <b>7Rs report</b> per server and per application, each with a target service, a <b>confidence score</b> and its reasoning. Since re:Invent 2026, applications are first-class entities and the agent can send <b>surveys to application owners</b> to fill the gaps that telemetry cannot see.</li>
+    <li><b>Wave planning:</b> groups applications and builds <b>dependency-aware waves</b> using graph neural networks, including waves that span several target accounts.</li>
+  </ul>
+  <p class="small">AWS benchmark (Dec 2026 blog): 126 applications on 1,140 VMware servers planned into 12 waves, migrated into 3 accounts and 2 Regions in about five days.</p>
+
+  <h3>From inventory to waves</h3>
+  <p>Telemetry gives you servers and connections; people give you <b>business context</b> (owner, criticality, change freeze, licence end). Good waves combine both:</p>
+  <ul>
+    <li><b>Move groups:</b> servers that talk constantly at low latency (web tier, app tier, database) move <b>in the same wave</b>. Splitting them puts every call across the WAN during the interim.</li>
+    <li><b>Loose links can cross:</b> a nightly batch read or a file drop tolerates the hybrid link (Direct Connect or VPN) for a few weeks.</li>
+    <li><b>Pilot first:</b> wave 1 is small, low business risk and loosely coupled. It proves the runbook, the landing zone and the cutover process.</li>
+    <li><b>Retire early:</b> retiring zombie servers before wave 1 shrinks the scope and frees licences.</li>
+  </ul>
+  <div class="anim" id="a-d5s01-waves"></div>
+
+  <h3>VMware estates: networks too <span class="chip v">2026</span></h3>
+  <p>AWS Transform for VMware also <b>translates the source network and firewall configuration</b> into VPCs, subnets and security groups, applies AWS networking best practices, and can either deploy them or apply the security posture to VPCs you already have. In Dec 2026 AWS added a Well-Architected review of the generated network, load balancer migration and automated cutover preparation.</p>
+
+  <h3>The old tools: recognize them, do not choose them</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Tool</th><th>Status</th><th>Now</th></tr>
+    <tr><td>AWS Migration Hub (tracking, Strategy Recommendations, Orchestrator)</td><td><span class="chip leg">Legacy</span> closed to new customers 7 Nov 2025</td><td>AWS Transform. Shutdown date conflicts: the Migration Hub doc says 31 Mar 2027, a Dec 2026 AWS blog says 31 Jan 2027.</td></tr>
+    <tr><td>AWS Application Discovery Service (agents, Agentless Collector)</td><td><span class="chip leg">Legacy</span> closed to new customers 7 Nov 2025</td><td>AWS Transform discovery tool. Same retirement-date conflict.</td></tr>
+    <tr><td>Migration Hub Refactor Spaces (managed strangler fig)</td><td><span class="chip leg">Legacy</span> closed to new customers 7 Nov 2025</td><td>AWS Transform; Day 5, Replatform and refactor covers the pattern itself.</td></tr>
+    <tr><td>Migration Evaluator (business case, agentless Windows collector)</td><td>Still documented, no closure notice found</td><td>Its FAQ now points to AWS Transform assessment.</td></tr>
+  </table></div>
+
+  <div data-opt="Deep dive: what a 7Rs decision really rests on">
+    <ul>
+      <li><b>Telemetry answers "how busy and how connected".</b> Utilization separates zombie and idle servers from live ones; process-level connections show which servers form one application and which links are chatty.</li>
+      <li><b>Only people answer "how important and how changeable".</b> Business criticality, planned upgrades, licence terms, SaaS roadmaps and regulatory constraints decide between retain, repurchase and replatform. That is why AWS Transform added application-owner surveys rather than relying on telemetry alone.</li>
+      <li><b>Confidence scores are a triage tool.</b> High-confidence rehost recommendations can flow straight into waves; low-confidence ones (unusual OS, licensing questions, specialized hardware) go to a human review.</li>
+      <li><b>Licensing changes the business case.</b> BYOL versus licence-included pricing, and SQL Server or Windows editions, can swing the TCO more than instance choice. The assessment's licensing analysis and what-if scenarios exist for this reason.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Run discovery long enough to see monthly patterns (month-end batch jobs are the classic missed dependency), then let application owners confirm the groups before you freeze a wave. Put the landing zone, the hybrid link and the cutover runbook through one pilot wave before you scale out.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"The 7 Rs are a per-server choice." They are per application; servers of one application share a strategy and usually a wave.</li>
+    <li>"Refactor during the migration saves doing it twice." AWS advises the opposite for large migrations: rehost or replatform first, modernize after the exit.</li>
+    <li>"Relocate means any lift and shift." Relocate is moving to the cloud version of the same platform, or between VPCs, Regions or accounts, with no change to code or operations. Moving servers to EC2 is rehost.</li>
+    <li>"Application Discovery Service is the discovery answer." It is closed to new customers; AWS Transform's discovery tool replaces it.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "no CMDB, unknown dependencies" &rarr; discovery with process-level connections. "Justify the migration to the CFO" &rarr; assessment and TCO business case. "Lease ends soon, thousands of servers" &rarr; rehost or replatform first, modernize later. "No inbound connections for 90 days" &rarr; retire. "Specialized hardware" or "waiting for the SaaS version" &rarr; retain.</li>
+    <li><b>Usual distractors:</b> Migration Hub or ADS for a new customer; refactoring everything before the exit date; splitting tightly coupled tiers across waves; starting waves before the landing zone exists.</li>
+    <li><b>Deciding detail:</b> a chatty dependency forces the same wave; a loose, latency-tolerant dependency may cross the hybrid link for a while.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>How long should discovery run before I trust the dependency map?</dt><dd>AWS gives no single number; the retire signals use a 90-day window, and you need to cover the business cycle (month-end, quarter-end jobs). Short discovery misses rare but critical connections.</dd>
+    <dt>Can a dependency cross waves at all?</dt><dd>Yes, if it tolerates latency and the hybrid link has the bandwidth: nightly batch, file transfer, asynchronous messages. Synchronous, chatty calls between tiers should not.</dd>
+    <dt>Where does a retained application end up?</dt><dd>It stays on premises and talks to migrated applications over Direct Connect or VPN (Day 2). Plan that link, its DNS (Day 2, Hybrid DNS) and its security rules as part of the wave that moves its partners.</dd>
+    <dt>Is AWS Transform only for VMware?</dt><dd>No. Server migration covers VMware, Hyper-V and other sources; separate agents handle mainframe, .NET and full-stack Windows (Day 5, Legacy and mainframe modernization).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain the 7 Rs with one example each, the MAP phases, and how you turn a discovered inventory into waves, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Retire what nobody uses (no inbound connections for 90 days), retain what cannot move yet (specialized hardware, SaaS version coming), rehost servers to EC2 with Transform MGN, relocate to the same platform or another account or Region with no change, repurchase commodity apps as SaaS, replatform with small optimizations such as SQL Server to RDS, and refactor only with a strong business driver, after the move. MAP runs Assess (discovery, TCO business case, readiness), Mobilize (landing zone, 7 Rs, wave plan, pilots) and Migrate and modernize. AWS Transform's discovery tool collects servers, databases and process-level connections; the planner groups servers into applications, proposes an R with a confidence score and builds dependency-aware waves. Chatty tiers move together, loose links may cross the hybrid connection, and a small, low-risk pilot goes first. Migration Hub and ADS are closed to new customers.</div></div>
+  <div class="quiz" data-q="d5s01"></div>
+</section>

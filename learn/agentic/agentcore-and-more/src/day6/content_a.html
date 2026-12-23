@@ -1,0 +1,243 @@
+<!-- ================= D6S1 GATEWAY: ONE FRONT DOOR ================= -->
+<section class="sec" id="d6s1" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Gateway: one front door</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="acgateway">AgentCore Gateway</span> is one managed endpoint for an agent's outbound traffic: it turns Lambda functions, OpenAPI and Smithy APIs and other MCP servers into one MCP server, passes HTTP and A2A traffic straight through, and routes model calls with fallback.</p>
+
+  <div class="callout tip"><b class="h">Coming from Day 5</b>Day 5 put the agent on AgentCore Runtime (or Harness) and gave it Code Interpreter and Browser. Today is about everything the agent talks to: tools and SaaS behind Gateway, the user's identity through Identity, rules on every tool call through Policy, and what the agent remembers through Memory. The MCP and OAuth details come from Day 4; this page assumes them.</div>
+
+  <h3 id="planh">Today's plan</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>Three kinds of target <span class="chip chg">Changed 2026</span></h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="6" y="10" width="40" height="18" rx="4"/><text x="26" y="23" text-anchor="middle" font-size="8">Lambda</text><rect class="bx" x="6" y="39" width="40" height="18" rx="4"/><text x="26" y="52" text-anchor="middle" font-size="8">OpenAPI</text><rect class="bx" x="6" y="68" width="40" height="18" rx="4"/><text x="26" y="81" text-anchor="middle" font-size="8">MCP srv</text><rect x="96" y="30" width="48" height="36" rx="6" style="fill:#ff9900"/><text x="120" y="45" text-anchor="middle" font-size="8" font-weight="700">one MCP</text><text x="120" y="56" text-anchor="middle" font-size="8" font-weight="700">server</text><g style="stroke:var(--muted)" stroke-width="1.3"><line x1="46" y1="19" x2="94" y2="40"/><line x1="46" y1="48" x2="94" y2="48"/><line x1="46" y1="77" x2="94" y2="56"/></g></svg></div><div><h4>MCP targets</h4><p>Lambda, API Gateway REST stages, OpenAPI, Smithy, remote MCP servers, integration templates and built-in connectors. All their tools appear in one <code>tools/list</code>; Gateway translates MCP calls into each target's own call.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="6" y="34" width="40" height="28" rx="5"/><text x="26" y="51" text-anchor="middle" font-size="8">agent</text><rect x="58" y="34" width="34" height="28" rx="5" style="fill:#ff9900"/><text x="75" y="51" text-anchor="middle" font-size="8" font-weight="700">GW</text><rect class="bx" x="104" y="34" width="40" height="28" rx="5"/><text x="124" y="47" text-anchor="middle" font-size="8">A2A /</text><text x="124" y="57" text-anchor="middle" font-size="8">HTTP</text><line x1="46" y1="48" x2="56" y2="48" style="stroke:var(--muted)" stroke-width="1.4" marker-end="url(#va)"/><line x1="92" y1="48" x2="102" y2="48" style="stroke:var(--muted)" stroke-width="1.4" marker-end="url(#va)"/><text x="75" y="82" text-anchor="middle" class="m" font-size="8">no translation</text></svg></div><div><h4>HTTP targets</h4><p>Runtime agents and HTTP passthrough (A2A agents, external MCP servers, any HTTP endpoint). No aggregation, no protocol translation and no semantic search; routing is by path. You still get one endpoint with one auth, policy and observability.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="34" width="44" height="28" rx="5" style="fill:#ff9900"/><text x="30" y="47" text-anchor="middle" font-size="8" font-weight="700">"model":</text><text x="30" y="57" text-anchor="middle" font-size="8" font-weight="700">claude...</text><rect class="bx" x="96" y="8" width="48" height="18" rx="4"/><text x="120" y="21" text-anchor="middle" font-size="8">Bedrock</text><rect class="bx" x="96" y="39" width="48" height="18" rx="4"/><text x="120" y="52" text-anchor="middle" font-size="8">OpenAI</text><rect class="bx" x="96" y="70" width="48" height="18" rx="4"/><text x="120" y="83" text-anchor="middle" font-size="8">fallback</text><g style="stroke:var(--muted)" stroke-width="1.3"><line x1="52" y1="44" x2="94" y2="18"/><line x1="52" y1="48" x2="94" y2="48"/><line x1="52" y1="52" x2="94" y2="78" stroke-dasharray="3 3"/></g></svg></div><div><h4>Inference targets</h4><p>Routes model calls on the request's <code>model</code> field to Bedrock, OpenAI, Anthropic or another provider. Fallback rules try the next target on errors or a slow first byte, with a circuit breaker on by default (Oct 2026).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><g font-size="7.5"><rect class="bx" x="6" y="8" width="66" height="18" rx="4"/><text x="39" y="21" text-anchor="middle">Web Search</text><rect class="bx" x="78" y="8" width="66" height="18" rx="4"/><text x="111" y="21" text-anchor="middle">Managed KB</text><rect class="bx" x="6" y="38" width="66" height="18" rx="4"/><text x="39" y="51" text-anchor="middle">Step Functions</text><rect class="bx" x="78" y="38" width="66" height="18" rx="4"/><text x="111" y="51" text-anchor="middle">Marketplace</text><rect class="bx" x="6" y="68" width="66" height="18" rx="4"/><text x="39" y="81" text-anchor="middle">Web Answer</text><rect class="bx" x="78" y="68" width="66" height="18" rx="4"/><text x="111" y="81" text-anchor="middle">3P MCP (prev)</text></g></svg></div><div><h4>Built-in connectors</h4><p>Managed Knowledge Bases, Web Search Tool, Web Answer, Step Functions (human-in-the-loop with task tokens), AWS Marketplace and third-party MCP connectors <span class="chip prev">Preview</span>. Console integration templates add Salesforce, Slack, Jira, Zendesk, ServiceNow and more.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="30" width="134" height="34" rx="6"/><text x="75" y="52" text-anchor="middle" font-size="10" font-family="monospace">orders___get_order</text><text x="38" y="82" text-anchor="middle" class="m" font-size="8">target</text><text x="75" y="82" text-anchor="middle" class="m" font-size="8">3 _</text><text x="114" y="82" text-anchor="middle" class="m" font-size="8">tool</text></svg></div><div><h4>Tool names</h4><p><code>${target_name}___${tool_name}</code>, with three underscores. Policies (<a href="#d6s4">Policy: control of tool calls</a>) and your code use the full name, so renaming a target breaks both.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><g>
+      <rect x="8" y="10" width="8" height="8" rx="1" style="fill:#7d8998"/><rect x="20" y="10" width="8" height="8" rx="1" style="fill:#7d8998"/><rect x="32" y="10" width="8" height="8" rx="1" style="fill:#7d8998"/><rect x="44" y="10" width="8" height="8" rx="1" style="fill:#7d8998"/><rect x="8" y="22" width="8" height="8" rx="1" style="fill:#7d8998"/><rect x="20" y="22" width="8" height="8" rx="1" style="fill:#ff9900"/><rect x="32" y="22" width="8" height="8" rx="1" style="fill:#7d8998"/><rect x="44" y="22" width="8" height="8" rx="1" style="fill:#7d8998"/><rect x="8" y="34" width="8" height="8" rx="1" style="fill:#7d8998"/><rect x="20" y="34" width="8" height="8" rx="1" style="fill:#7d8998"/><rect x="32" y="34" width="8" height="8" rx="1" style="fill:#ff9900"/><rect x="44" y="34" width="8" height="8" rx="1" style="fill:#7d8998"/></g><line x1="58" y1="26" x2="92" y2="26" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><rect x="96" y="16" width="48" height="22" rx="4" style="fill:#ff9900"/><text x="120" y="30" text-anchor="middle" font-size="8" font-weight="700">2 tools</text><text x="75" y="72" text-anchor="middle" class="m" font-size="8">x_amz_bedrock_agentcore_search</text></svg></div><div><h4>Semantic tool search</h4><p>Turn it on when you create the gateway and the agent gets one extra tool, <code>x_amz_bedrock_agentcore_search</code>, that returns only the tools relevant to a query. Capped at 25 calls per minute (fixed). It is off by default and limits the gateway to MCP targets.</p></div></div>
+  </div>
+
+  <div id="dg-gateway"></div>
+
+  <div class="anim" id="a-gwlist"></div>
+
+  <h3>When the catalog gets big: semantic search</h3>
+  <p>Every tool definition in <code>tools/list</code> goes into the model's context on every call. With 300 tools that is a large, slow and confusing prompt (Day 4: fewer, clearer tools work better). With <span class="g" data-g="gwsearch">semantic search</span> the agent first asks the gateway for the few tools that fit the task, then calls them by their full names.</p>
+  <div class="anim" id="a-gwsearch"></div>
+
+  <h3>Connect a Strands agent to a gateway</h3>
+<pre class="cp"><code><span class="c"># The gateway is a Streamable HTTP MCP server (Day 4). Token from your IdP (next sections).</span>
+from mcp.client.streamable_http import streamablehttp_client
+from strands import Agent
+from strands.tools.mcp import MCPClient
+
+GATEWAY_URL = "https://&lt;gateway-id&gt;.gateway.bedrock-agentcore.us-east-1.amazonaws.com/mcp"
+gw = MCPClient(lambda: streamablehttp_client(GATEWAY_URL,
+                   headers={"Authorization": f"Bearer {access_token}"}))
+
+agent = Agent(model=model, tools=[gw])     <span class="c"># Strands lists the tools: orders___get_order, crm___find_contact, ...</span>
+agent("Where is order 123, and who is the account owner?")</code></pre>
+  <p class="small">Take the exact URL from <code>gatewayUrl</code> in the CreateGateway response (or <code>agentcore status --json</code>). Gateway accepts only the MCP versions listed in the gateway's <code>supportedVersions</code>; the docs show 2025-11-25 and 2026-07-28 (the newer one needs <code>Mcp-Method</code> and <code>Mcp-Name</code> headers). Check the docs for older versions before relying on them.</p>
+  <h3>What Gateway forwards (MCP features)</h3>
+  <ul>
+    <li>Per-user MCP sessions (<code>Mcp-Session-Id</code>) with SSE; elicitation (form and URL), sampling, progress and <code>notifications/message</code> pass through to the client (May 2026).</li>
+    <li><code>prompts/list</code>, <code>prompts/get</code>, <code>resources/list</code>, <code>resources/read</code> and <code>resources/templates/list</code> as well as tools.</li>
+    <li>MCP Tasks on 2026-07-28 (<code>tasks/get</code>, <code>tasks/update</code>, <code>tasks/cancel</code>), bound to the identity that created them (Oct 2026).</li>
+    <li>Semantic tool search is available in 18 Regions.</li>
+  </ul>
+
+  <h3>Numbers to know (Dec 2026)</h3>
+  <div class="kpis">
+    <div><b>2,000 TPS</b><span>tool call and list rate per gateway and per account (was 200 before Nov 2026)</span></div>
+    <div><b>100 / 1,000</b><span>targets per gateway / tools per target (adjustable)</span></div>
+    <div><b>25 / min</b><span>semantic search calls (fixed)</span></div>
+    <div><b>15 min / 6 MB</b><span>invocation timeout / payload</span></div>
+  </div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Item</th><th>Value</th><th class="nw">Price (example rates)</th></tr>
+    <tr><td class="nw">Tool calls and lists</td><td>InvokeTool and list calls, metered per 1,000</td><td class="nw">$0.005 per 1K</td></tr>
+    <tr><td class="nw">Semantic search</td><td>Search calls, plus tools indexed for search</td><td class="nw">$0.025 per 1K; $0.02 per 100 tools per month</td></tr>
+    <tr><td class="nw">Web Search Tool</td><td>5,000 free queries a month per account (shared across the organization), 10 TPS</td><td class="nw">then $7 per 1K</td></tr>
+    <tr><td class="nw">MCP sessions</td><td>Default 1 h, maximum 8 h, per user</td><td class="nw">-</td></tr>
+    <tr><td class="nw">Concurrent connections</td><td>10,000 per gateway and per account</td><td class="nw">-</td></tr>
+  </table></div>
+  <p class="small">Prices from the AgentCore pricing page examples, read 2026-12-21; the live rate table loads by script, so check it before quoting. Rate limits are free.</p>
+
+  <div class="callout aws"><b class="h">AgentCore Gateway is not Amazon Bedrock Gateway</b>Amazon Bedrock Gateway <span class="chip prev">Gated preview</span> is a separate product announced at re:Invent 2026: per-user and per-group model allow-lists and dollar budgets that stop model requests at the limit. AgentCore Gateway fronts tools, agents and models for agents; its rate limits count requests and tokens, not dollars (<a href="#d6s2">Gateway auth, interceptors, limits</a>).</div>
+  <p>Inference targets do more than route: clients authenticate to the gateway and the gateway holds the provider credentials; Bedrock Guardrails and AgentCore Policy apply to every LLM call whatever the provider; clients can use the OpenAI or Anthropic SDK against the gateway endpoint, which translates between the Bedrock, OpenAI and Anthropic dialects.</p>
+  <div class="callout tip"><b class="h">Model lens: inference targets by model family</b>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Family</th><th>How it reaches the gateway (Dec 2026)</th></tr>
+      <tr><td class="nw">Claude</td><td>Bedrock (Opus and Sonnet 5.6 through <code>global.</code> profiles on bedrock-runtime) or the Anthropic API; callers can keep the Anthropic SDK</td></tr>
+      <tr><td class="nw">OpenAI GPT, gpt-oss</td><td>Bedrock (Responses and Chat Completions) or the OpenAI API; callers can keep the OpenAI SDK</td></tr>
+      <tr><td class="nw">Gemini, Gemma</td><td>Gemini is not on Bedrock; Google's API would need a Provider configuration (endpoint, model mappings), not checked for this guide. Gemma 4 is on Bedrock through mantle only</td></tr>
+      <tr><td class="nw">Nova, Ergo</td><td>Bedrock only; Nova 2 Lite has no mantle endpoint</td></tr>
+      <tr><td class="nw">Llama, DeepSeek, Qwen, Kimi, Mistral</td><td>Bedrock, mostly Chat Completions, Converse and Invoke; DeepSeek V3.2, Qwen3 Coder Next and Mistral Large 3 have no Responses API</td></tr>
+    </table></div>
+    A fallback to another family changes tool calling, caching and output style: evaluate the fallback model too. More: <a href="day9.html#d9s7">Deep dive A: Where each model runs</a>.</div>
+  <div class="callout tip"><b class="h">Mental map: the gateway elsewhere</b>
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>AgentCore Gateway (tools, agents, models); Bedrock Gateway (model spend, preview)</td><td>APIM AI gateway (can front Bedrock; MCP and A2A); Foundry Toolboxes as one managed MCP endpoint</td><td>Agent Gateway, "central policy enforcement point" for agent tool calls</td><td>Unity AI Gateway (models, MCP servers, skills)</td><td>Snowflake-managed MCP server (RBAC per tool)</td><td>Claude Apps Gateway for Claude traffic (OIDC sign-in, failover, per-developer caps)</td><td>LiteLLM; Agent Router (formerly Envoy AI Gateway); agentgateway; Kong AI Gateway</td></tr>
+    </table></div>
+    As of Dec 2026. More: <a href="day12.html#d12s2">Deep dive D: AWS gateways and routing</a>, <a href="day12.html#d12s4">Deep dive D: Enterprise gateways</a>, <a href="day10.html#d10s2">Deep dive B: The layers to compare</a>.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Gateway is an MCP tool server only."</b> Since Jun-Oct 2026 it also passes HTTP and A2A traffic through and routes LLM calls by model with fallback.</li>
+    <li><b>"Every target gets semantic search and translation."</b> Only MCP targets are aggregated and searchable. HTTP passthrough sends the request on as it is.</li>
+    <li><b>"Connect all 300 tools and let the model choose."</b> Each definition costs tokens on every call and makes choosing harder. Use semantic search or several smaller gateways.</li>
+    <li><b>"Gateway needs Runtime."</b> It is a separate service with its own endpoint. An agent on ECS, Lambda or a laptop can use it.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why put a gateway in front of your tools</summary><div class="in"><p>"Right now every agent has its own copy of every API key and its own client for every SaaS. Gateway gives you one MCP endpoint that all your agents share. You register your Lambda functions and OpenAPI specs once, Gateway turns them into tools, and it handles the outbound credentials. You get one place for auth, rate limits, policy and logs. When the tool list grows into the hundreds, semantic search hands the agent only the five it needs."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can our existing MCP servers sit behind it?</dt><dd>Yes, as MCP server targets (their tools are aggregated) or as HTTP passthrough (no aggregation). Tools are required on an MCP server target; prompts and resources are optional.</dd>
+    <dt>Our APIs are private. Can Gateway reach them?</dt><dd>Yes: VPC egress through VPC Lattice (Apr 2026) and private CA trust anchors for MCP server, OpenAPI and HTTP proxy targets (Oct 2026).</dd>
+    <dt>What if one target fails during tools/list?</dt><dd><code>listingFailureMode=SKIP_FAILED</code> (Dec 2026) lists the targets that work instead of failing the whole list.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="B8FCjR8uIBI" data-title="Amazon Bedrock AgentCore - Gateway | Amazon Web Services" data-ch="Amazon Web Services" data-len="4:30" data-min="5" data-why="APIs and Lambda turned into MCP tools, in under five minutes. Recorded before the HTTP and inference targets existed."></div>
+  <div class="opt-blk" data-t="Video: Gateway deep dive (re:Invent 2025, AIM3313)" data-min="57">
+    <div class="yt" data-id="DlIHB8i6uyE" data-title="AWS re:Invent 2025 - Scale agent tools with Amazon Bedrock AgentCore Gateway (AIM3313)" data-ch="AWS Events" data-len="56:53" data-min="57" data-why="Targets, auth and semantic search from the service team. A year old: HTTP, inference targets and rate limits came later."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: what are the three kinds of Gateway target, and what does each one do with a request?</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>MCP targets (Lambda, OpenAPI, Smithy, API Gateway, MCP servers, connectors) are aggregated into one MCP server: tools/list shows them all as target___tool, Gateway translates each call to the target's own protocol, and semantic search can find them. HTTP targets (Runtime agents, A2A agents, any HTTP endpoint) are passed through by path with no translation or search, but share the gateway's auth, policy and logs. Inference targets route model calls on the model field to Bedrock or other providers, with fallback rules when a provider fails.</div></div>
+  <div class="quiz" data-q="d6s1"></div>
+</section>
+
+<!-- ================= D6S2 GATEWAY AUTH, INTERCEPTORS, LIMITS ================= -->
+<section class="sec" id="d6s2" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Gateway auth, interceptors, limits</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a gateway checks who is calling (<span class="g" data-g="inboundauth">inbound auth</span>), may run your Lambda before and after each call (<span class="g" data-g="interceptor">interceptors</span>), gets each target its own credential (outbound auth), and caps traffic with <span class="g" data-g="gwratelimit">rate limits</span> that you key on users, tools or models.</p>
+
+  <h3>Inbound: who may call the gateway</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Type</th><th>What it checks</th><th>Use it when</th></tr>
+    <tr><td class="nw"><code>CUSTOM_JWT</code></td><td>A bearer JWT from any OIDC or RFC 8414 IdP (Cognito, Okta, Entra ID, Auth0): discovery URL, allowed clients, audience, scopes, custom claims. A 401 carries <code>WWW-Authenticate</code> pointing to <code>/.well-known/oauth-protected-resource</code> (Day 4)</td><td>Users or apps with IdP tokens; the claims become policy tags</td></tr>
+    <tr><td class="nw"><code>AWS_IAM</code></td><td>A SigV4 signature and the <code>bedrock-agentcore:InvokeGateway</code> permission</td><td>Agents and services that already have an IAM role</td></tr>
+    <tr><td class="nw"><code>AUTHENTICATE_ONLY</code></td><td>The SigV4 signature, but <b>no authorization decision</b></td><td>Only with a policy engine, an interceptor or target-side checks that decide</td></tr>
+    <tr><td class="nw"><code>NONE</code></td><td>Nothing</td><td>Tutorials. Never on a reachable production gateway</td></tr>
+  </table></div>
+  <p class="small">The JWT <code>sub</code> is written to CloudTrail, so do not put personal data in it. A private IdP can be reached through a VPC Lattice <code>privateEndpoint</code>. Custom domains (Nov 2026): <code>domainOverride</code> adds up to 10 alternate domains for a gateway, selected through the <code>x-amzn-bedrock-agentcore-gateway-domain</code> header. <span class="chip chg">Changed 2026</span></p>
+
+  <h3>Outbound: how the gateway reaches each target</h3>
+  <p>Credentials for OAuth and API keys live in AgentCore Identity (the <span class="g" data-g="tokenvault">token vault</span>, with the secret in Secrets Manager). Which methods you can pick depends on the target type:</p>
+  <div id="w-outauth"></div>
+  <div class="callout mis"><b class="h">Permissions are not added for you</b>Creating a target through the API or an SDK does <b>not</b> grant the gateway service role <code>GetWorkloadAccessToken</code>, <code>GetResourceOauth2Token</code> or <code>GetResourceApiKey</code>, or <code>secretsmanager:GetSecretValue</code>. The console and CLI add them only in some cases. A first call that fails with access denied is usually this.</div>
+
+  <h3>Interceptors: your code in the path</h3>
+  <p>A gateway can have at most one REQUEST and one RESPONSE interceptor, each a Lambda function. Uses: fine-grained access control, request and response transforms, custom authorization, redaction.</p>
+  <div class="anim" id="a-chain"></div>
+  <ul>
+    <li><b>Headers</b> reach the interceptor only with <code>passRequestHeaders=true</code>; they may hold tokens, so never log them. With <code>AWS_IAM</code> inbound, the input for MCP requests carries the caller's principal ARN.</li>
+    <li><b>Idempotent</b>: the gateway may retry the Lambda after a failure or timeout.</li>
+    <li><b>Streaming</b>: in <code>STREAM</code> mode (Nov 2026, HTTP and inference targets) the RESPONSE interceptor runs once per batch of events, each invocation with a 30-second timeout.</li>
+  </ul>
+
+  <h3>Rate limits (Aug 2026)</h3>
+  <p>Rate limits are a gateway resource (<code>CreateRateLimit</code>, <code>BatchPutRateLimitEntries</code> and friends). Each limit has <b>dimension keys</b> (a JWT claim such as <code>$.context.jwt.sub</code>, the IAM principal, the target, the tool or the model) and <b>entries</b> with a value per key, where <code>*</code> is the catch-all.</p>
+  <ul>
+    <li><b>Metrics</b>: requests (RPS or RPM, any target), tokens (TPM on inference targets, estimated before and reconciled after the call) and connections (new per second plus in flight).</li>
+    <li><b>Rules</b>: the most specific entry wins inside one limit; <b>all</b> limits that apply must pass; the effective limit is the lower of the service quota and yours; <code>rate=0</code> blocks a value; changes reach the data plane within 30 s; on a transient error, enforcement <b>fails open</b>.</li>
+  </ul>
+  <div id="w-rl"></div>
+
+  <h3>Stop callers from going around the gateway</h3>
+  <p>If agents reach a Runtime or a tool directly, the gateway's policy and logs see nothing. To make a Runtime accept calls only from your gateway, use <code>aws:SourceArn</code> in its resource policy (IAM runtimes) or <code>allowedWorkloadConfiguration</code> (JWT runtimes). Since Nov 2026, resource control policies apply to gateways, and the <code>bedrock-agentcore:InboundJwtClaim/*</code> condition keys (iss, sub, aud, scope, client_id) work in RCPs and resource policies.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"AUTHENTICATE_ONLY means authenticated users are authorized."</b> It verifies a signature and decides nothing. Without a policy engine, interceptor or target check, every signed caller gets every tool.</li>
+    <li><b>"Token passthrough is the easy way to act for the user."</b> <code>JWT_PASSTHROUGH</code> forwards the caller's token; the docs say it is not for production and MCP bans it (Day 4, <span class="g" data-g="tokenpass">token passthrough</span>). Use OBO token exchange (<a href="#d6s3">Identity: acting for a user</a>).</li>
+    <li><b>"A rate limit is a spending cap."</b> It counts requests, tokens and connections. Dollar budgets on model calls are Amazon Bedrock Gateway <span class="chip prev">Gated preview</span>; agent payments have session caps (<a href="#d6s8">AgentCore Payments</a>).</li>
+    <li><b>"Rate limits always hold."</b> On a transient error they fail open. Keep downstream protection for anything that must never be overrun.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: securing the gateway</summary><div class="in"><p>"Three questions per hop. Who is calling? We put your Okta or Cognito JWT on the gateway, so we know the user and their scopes. What may they call? A policy engine decides per tool call, and an interceptor Lambda handles anything custom. How does the gateway reach the tool? Each target gets its own credential from the token vault: a role for Lambda, OAuth or an API key for SaaS. Rate limits keyed on the user's claim stop one tenant from starving the others."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we throttle per tenant?</dt><dd>Yes: a limit keyed on a tenant claim in the JWT, a <code>*</code> default for everyone, higher entries for paying tiers, <code>rate=0</code> as an emergency block.</dd>
+    <dt>Does Lambda support OAuth outbound?</dt><dd>No: a Lambda target uses only the gateway service role. OAuth, API keys and OBO are for MCP server, OpenAPI and HTTP targets.</dd>
+    <dt>Can an interceptor block a call?</dt><dd>Yes. If the REQUEST interceptor returns a <code>transformedGatewayResponse</code>, the gateway answers with it at once and skips the policy engine and the target.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name the four inbound types and say which two authorize nothing.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>CUSTOM_JWT validates a bearer token from an OIDC IdP and can restrict clients, audiences, scopes and claims. AWS_IAM checks a SigV4 signature and the InvokeGateway permission. AUTHENTICATE_ONLY checks the SigV4 signature but makes no authorization decision, and NONE checks nothing. With those last two, a policy engine, an interceptor or the target itself has to decide who may do what.</div></div>
+  <div class="quiz" data-q="d6s2"></div>
+</section>
+
+<!-- ================= D6S3 IDENTITY ================= -->
+<section class="sec" id="d6s3" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Identity: acting for a user</h2><span class="meta">18 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> AgentCore Identity gives each agent a <span class="g" data-g="workloadid">workload identity</span>, turns the signed-in user's JWT into a <span class="g" data-g="wat">workload access token</span>, and uses <span class="g" data-g="credprovider">credential providers</span> and a token vault to get third-party tokens by machine-to-machine OAuth, user consent (<span class="g" data-g="threelo">3LO</span>) or <span class="g" data-g="oboexch">on-behalf-of exchange</span>, so the agent never holds a long-lived secret.</p>
+
+  <h3>The pieces</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Piece</th><th>What it is</th></tr>
+    <tr><td class="nw">Workload identity</td><td>The agent's own identity, with agent attributes, in an agent identity directory. Created automatically for Runtime and Gateway; those service-linked identities cannot fetch a WAT directly</td></tr>
+    <tr><td class="nw">Workload access token (WAT)</td><td>A token that binds "this agent" to "this user". Your code passes it to Identity to read that user's credentials</td></tr>
+    <tr><td class="nw">Token vault</td><td>Stores OAuth tokens, API keys and payment credentials. Only the agent and user pair that obtained a token can read it</td></tr>
+    <tr><td class="nw">Credential providers</td><td>OAuth2 providers (24 built in, from Cognito, Okta, Microsoft and Google to Salesforce, Slack, GitHub and Zoom, plus <code>CustomOauth2</code> with a discovery URL) and API key providers (or an existing Secrets Manager secret, Jun 2026). They run the OAuth flows and refresh tokens</td></tr>
+    <tr><td class="nw">Consent portal</td><td>A hosted page that collects user consent (Sep 2026); needs a JWT-inbound gateway and an IdP whose scopes include <code>openid</code></td></tr>
+  </table></div>
+
+  <h3>How the WAT is made: two paths</h3>
+  <div class="two"><div>
+    <h4>JWT path (recommended)</h4>
+    <p>The user calls Runtime with a bearer JWT. The Runtime authorizer validates it, takes <code>iss</code> and <code>sub</code>, finds the agent's workload identity, calls <code>GetWorkloadAccessTokenForJWT</code> and passes the WAT to your code in a payload header. The user's identity is proven.</p>
+  </div><div>
+    <h4>User-ID path</h4>
+    <p><code>GetWorkloadAccessTokenForUserId</code> takes any string as the user ID; nothing verifies it. The docs recommend denying this action wherever a JWT is available, and partitioning IDs such as <code>cognito+user123</code> so two IdPs cannot collide.</p>
+  </div></div>
+
+  <div class="anim" id="a-obo"></div>
+
+  <h3>Three ways to get a token for a downstream API</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Flow (<code>auth_flow</code>)</th><th>Who the token represents</th><th>Notes</th></tr>
+    <tr><td class="nw"><code>M2M</code></td><td>The agent itself (OAuth client credentials)</td><td>No user involved. Reports, back-office jobs</td></tr>
+    <tr><td class="nw"><code>USER_FEDERATION</code> (3LO)</td><td>The user, after they consent in a browser</td><td><b>Session binding</b>: your HTTPS callback checks that the user who consented is the user who started the request, then calls <code>CompleteResourceTokenAuth</code> (100 TPS)</td></tr>
+    <tr><td class="nw"><code>ON_BEHALF_OF_TOKEN_EXCHANGE</code></td><td>The user, from their existing JWT, with no new consent prompt</td><td>Apr 2026. RFC 8693 token exchange or RFC 7523 JWT grant; the <code>MicrosoftOauth2</code> vendor is preconfigured for Entra ID OBO. Needs an IdP that supports it</td></tr>
+  </table></div>
+<pre class="cp"><code><span class="c"># pip install bedrock-agentcore     (decorator from the SDK source, Dec 2026)</span>
+from bedrock_agentcore.identity.auth import requires_access_token, requires_api_key
+from strands import tool
+
+@tool
+@requires_access_token(provider_name="salesforce-provider", scopes=["api"],
+                       auth_flow="USER_FEDERATION",          <span class="c"># or "M2M", "ON_BEHALF_OF_TOKEN_EXCHANGE"</span>
+                       on_auth_url=lambda url: print("Ask the user to open:", url),
+                       callback_url="https://app.example.com/oauth/callback")  <span class="c"># your session-binding check</span>
+def find_contact(email: str, *, access_token: str) -&gt; dict:
+    """Find a CRM contact by email address, as the signed-in user."""
+    return crm_lookup(email, token=access_token)      <span class="c"># token injected by the decorator; never in the prompt</span>
+
+@requires_api_key(provider_name="weather-key")         <span class="c"># injects api_key</span>
+def get_weather(city: str, *, api_key: str) -&gt; str: ...</code></pre>
+  <p class="small">Inside Runtime the decorator uses the WAT from the request; outside Runtime (for example ECS) you get the WAT yourself. Private Key JWT client authentication (Jul 2026) keeps the client key in KMS. Identity is free when used through Runtime or Gateway, otherwise $0.010 per 1,000 token or API-key requests (pricing page, 2026-12-21).</p>
+
+  <h3>Three OAuth layers in one request</h3>
+  <p>A teaching frame, not an AWS term, but every layer is real: (1) <b>inbound</b>: the user's JWT at the Runtime or Gateway authorizer; (2) <b>agent outbound</b>: your code trades the WAT for a third-party token through a credential provider; (3) <b>gateway to target</b>: the per-target outbound credential (<a href="#d6s2">Gateway auth, interceptors, limits</a>). Each hop gets its own token with its own audience. None of them forwards the user's original token.</p>
+
+  <div id="dg-idp"></div>
+
+  <h3>New at re:Invent 2026 <span class="chip prev">Preview</span></h3>
+  <ul>
+    <li><b>IAM for agents (agent and workload identity)</b>: Runtime and Gateway get an IAM-issued identity that appears in condition keys (<code>aws:OriginIdentity/Subject</code>, <code>/Issuer</code>, <code>/SubjectType</code>) and in CloudTrail as <code>userIdentity.onBehalfOf</code>, so policies can tell apart agents that share a role.</li>
+    <li><b>JWT-SVID outbound</b>: a SPIFFE JWT from <code>sts:GetWebIdentityToken</code>, 5 minutes by default, RS256 or ES384; the SDK has <code>requires_iam_access_token</code>. The default STS quota is 200 RPS.</li>
+  </ul>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Put the user's Salesforce token in the agent's environment."</b> Tokens belong in the vault, keyed by agent and user; the decorator fetches them per call.</li>
+    <li><b>"The user ID header proves who the user is."</b> On the user-ID path it is an unverified string. Use the JWT path where you can and deny <code>GetWorkloadAccessTokenForUserId</code> otherwise.</li>
+    <li><b>"3LO is safe once the user clicks Allow."</b> Without session binding, a link sent to another person could attach their consent to the wrong session. The callback must check the user.</li>
+    <li><b>"OBO needs the user to consent again."</b> It exchanges the token they already have; no extra prompt, if the IdP supports exchange.</li>
+    <li><b>"IAM Identity Center is a built-in provider."</b> It is not on the provider list (Dec 2026).</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "can the agent act as me in Salesforce?"</summary><div class="in"><p>"Yes, without the agent ever holding your password or a shared admin key. You sign in once with your company IdP. The runtime turns that sign-in into a token that ties this agent to you. When the agent needs Salesforce, Identity either exchanges your token for a narrower Salesforce token, or asks you to consent once, and keeps the result in a vault only this agent and you can read. Every call shows up in your logs as you, through this agent."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>We use Entra ID. What is the shortest path?</dt><dd>Inbound <code>CUSTOM_JWT</code> with Entra's discovery URL; outbound the <code>MicrosoftOauth2</code> provider with OBO for Graph and other Entra-protected APIs.</dd>
+    <dt>Our agent runs on ECS, not Runtime. Can we use Identity?</dt><dd>Yes: get the WAT yourself (JWT path) and call the same APIs; AWS has an ECS walkthrough. Identity is then billed per request.</dd>
+    <dt>How do we revoke an agent's access for one user?</dt><dd>Revoke at the IdP or the SaaS (the token then fails to refresh) and remove the vault entry; with IAM for agents you can also deny by origin identity.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="l0LDvPK-W7g" data-title="Amazon Bedrock Agentcore - Identity | Amazon Web Services" data-ch="Amazon Web Services" data-len="3:20" data-min="4" data-why="Inbound and outbound auth and credential providers in three minutes. Recorded before OBO (Apr 2026)."></div>
+  <div class="teach"><p class="tq">Teach it back: walk a request from a signed-in user to a Salesforce API call made by the agent for that user.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The user signs in to the IdP and the app calls Runtime with the JWT. The Runtime authorizer validates it, takes iss and sub, and calls GetWorkloadAccessTokenForJWT, giving the agent a workload access token that binds this agent to this user. The agent's tool calls GetResourceOauth2Token through a Salesforce credential provider, with OBO token exchange or 3LO. With 3LO, the first time the vault is empty, so the user consents and the session-binding callback checks it is the same user before calling CompleteResourceTokenAuth. The token is stored in the vault for this agent and user, and the tool calls Salesforce with it. The user's original JWT is never forwarded.</div></div>
+  <div class="quiz" data-q="d6s3"></div>
+</section>
+

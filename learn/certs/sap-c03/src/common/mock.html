@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SAP-C03 mock exam</title>
+<script>try{var s=JSON.parse(localStorage.getItem("sapc03-guide-v1:prefs")||"{}");document.documentElement.setAttribute("data-theme",s.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));document.documentElement.setAttribute("data-skin",s.skin==="classic"?"classic":"aws");}catch(e){}</script>
+<style>
+{{CSS}}
+/* mock exam layout */
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.mode{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--soft);display:flex;flex-direction:column;gap:8px;min-width:0}
+.mode h3{margin:0}
+.mode .row{flex-wrap:wrap;min-width:0}
+.mode .row select{max-width:100%;min-width:0;text-overflow:ellipsis}
+.mode #ddom{flex:1 1 100%;width:100%}
+.mode .row select{font:inherit;font-size:.88rem;padding:4px 8px;border-radius:8px;border:1px solid var(--line2);background:var(--card);color:var(--ink)}
+.exam{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:18px;align-items:start}
+@media (max-width:900px){.exam{grid-template-columns:minmax(0,1fr)}}
+.navgrid{position:sticky;top:64px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card)}
+@media (max-width:900px){.navgrid{position:static;order:2}}
+.grid75{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px;margin:8px 0}
+.grid75 button{font:inherit;font-size:.74rem;font-family:var(--mono);height:30px;border:1px solid var(--line2);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer;position:relative}
+.grid75 button.ans{background:var(--chipbg);border-color:var(--muted)}
+.grid75 button.flag::after{content:"";position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:#f5a524}
+.grid75 button.cur{outline:2px solid var(--accent);outline-offset:1px}
+.grid75 button.okq{background:var(--okbg);border-color:var(--ok)}
+.grid75 button.badq{background:var(--badbg);border-color:var(--bad)}
+.legend2{display:flex;gap:10px;flex-wrap:wrap;font-size:.76rem;color:var(--muted)}
+.legend2 i{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid var(--line2);vertical-align:-1px;margin-right:4px}
+.qhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.qfoot{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-top:12px}
+.bars .br{display:grid;grid-template-columns:minmax(0,1fr) 110px 70px;gap:10px;align-items:center;margin:6px 0;font-size:.9rem}
+.bars .trk{height:10px;background:var(--chipbg);border-radius:6px;overflow:hidden}
+.bars .trk i{display:block;height:100%;background:var(--ink)}
+.big{font-size:2rem;font-weight:700;line-height:1.1}
+.verdict{display:inline-block;padding:3px 12px;border-radius:20px;font-weight:700;font-size:.85rem}
+.verdict.ready{background:var(--okbg);color:var(--ok)}.verdict.notyet{background:var(--badbg);color:var(--bad)}
+.revq .src{font-size:.82rem;margin-top:6px}
+</style>
+</head>
+<body>
+<header id="topbar"><span class="tiles" aria-hidden="true"><i style="background:#ff9900"></i><i style="background:#ff5ca8"></i><i style="background:#3c6df0"></i><i style="background:#9fd356"></i></span><b>SAP-C03 mock exam</b><span class="tsub">75 questions, 180 minutes, weighted like the real exam</span><span class="sp"></span><span class="clock" id="clock" hidden title="Time left">180:00</span><a href="index.html">Hub</a><button id="setbtn" type="button" title="Settings: theme, look, text size">&#9881;<span class="lbl"> Settings</span></button></header>
+<div id="setbk" hidden><div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="seth">
+  <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button">Close</button></div>
+  <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
+  <div class="setrow"><span>Look</span><button id="skn" type="button"></button></div>
+  <div class="setrow"><span>Page text</span><span><button id="fsm" type="button">A-</button> <b id="fsv"></b> <button id="fsp" type="button">A+</button></span></div>
+</div></div>
+<main id="app"></main>
+<p class="small" style="text-align:center">Feedback? Route request to @aviaws</p>
+<script>
+'use strict';
+var POOL = {{POOL}};
+{{JS}}
+/* ================= mock exam ================= */
+var DOM = [{n:1, t:'Architecture design and implementation built for the cloud', w:25, c:19}, {n:2, t:'Security, compliance, and governance', w:25, c:19},
+  {n:3, t:'Cost-optimized architecture design', w:15, c:11}, {n:4, t:'Resilience, migration, and business continuity', w:15, c:11}, {n:5, t:'Operational excellence and automation', w:20, c:15}];
+var KEY = ROOT + ':mock', HKEY = ROOT + ':mock-history', MKEY = ROOT + ':mock-missed', SKEY = ROOT + ':mock-seen';
+var BYID = {}; POOL.forEach(function(q){ BYID[q.id] = q; });
+var NUMW = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'];
+var app = $('#app'), timer = null;
+function shuffle(a){ a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function isMulti(q){ return Array.isArray(q.a); }
+function rightSet(q){ return isMulti(q) ? q.a : [q.a]; }
+function picks(p){ return p === null || p === undefined ? [] : (Array.isArray(p) ? p : [p]); }
+function isRight(q, p){ return rightSet(q).slice().sort().join() === picks(p).slice().sort().join(); }
+function answered(q, p){ return picks(p).length === rightSet(q).length; }
+function mmss(s){ s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+function hist(){ var h = lsGet(HKEY); return Array.isArray(h.list) ? h.list : []; }
+function domCount(){ var c = {}; POOL.forEach(function(q){ c[q.dom] = (c[q.dom] || 0) + 1; }); return c; }
+function link(q){ return '<a href="' + q.file + '#' + q.s + '">Day ' + q.day + ': ' + esc(q.st) + '</a>'; }
+
+/* ---------- start screen ---------- */
+function home(){
+  clearInterval(timer); $('#clock').hidden = true;
+  var st = lsGet(KEY), h = hist(), dc = domCount(), missed = Object.keys(lsGet(MKEY)).filter(function(id){ return BYID[id]; });
+  var resume = st.qs && !st.done ? '<div class="callout tip"><b class="h">Exam in progress</b>' + st.qs.length + ' questions, ' + Object.keys(st.ans || {}).length + ' answered' + (st.end ? ', ' + mmss((st.end - Date.now()) / 1000) + ' left on the clock' : '') + '. <button class="btn pri sm" id="resume">Resume</button> <button class="btn sm" id="discard">Discard</button></div>' : '';
+  var hh = h.length ? '<div class="tw"><table class="t"><tr><th>When</th><th>Mode</th><th>Score</th>' + DOM.map(function(d){ return '<th>D' + d.n + '</th>'; }).join('') + '</tr>' +
+    h.slice().reverse().slice(0, 8).map(function(r){ return '<tr><td>' + esc(r.when) + '</td><td>' + esc(r.mode) + '</td><td><b>' + r.c + '/' + r.t + '</b> (' + Math.round(100 * r.c / r.t) + '%)</td>' + DOM.map(function(d){ var x = r.dom[d.n]; return '<td>' + (x ? Math.round(100 * x.c / x.t) + '%' : '-') + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>' : '<p class="small">No attempts yet.</p>';
+  app.innerHTML = '<div class="card"><h1>Mock exam</h1>' +
+    '<p>Questions come from the day exams of all five days (' + POOL.length + ' scenario questions). A full mock draws a fresh set weighted like the real exam: D1 19, D2 19, D3 11, D4 11, D5 15, and prefers questions you have not seen in earlier mocks.</p>' + resume +
+    '<div class="modes">' +
+    '<div class="mode"><h3>Full mock</h3><div class="small">75 questions, 180 minutes, no explanations until you submit. Flag questions and review before submitting, like the real exam. The clock keeps running if you close the page.</div><div class="row"><button class="btn pri" id="full">Start full mock</button></div></div>' +
+    '<div class="mode"><h3>Half mock</h3><div class="small">38 questions, 90 minutes, same weighting. Good for a second evening.</div><div class="row"><button class="btn" id="half">Start half mock</button></div></div>' +
+    '<div class="mode"><h3>Domain drill</h3><div class="small">Untimed. The reasons for every option appear after each answer.</div><div class="row"><select id="ddom">' + DOM.map(function(d){ return '<option value="' + d.n + '">D' + d.n + ' ' + esc(d.t) + ' (' + (dc[d.n] || 0) + ')</option>'; }).join('') + '</select><select id="dnum"><option>10</option><option selected>15</option><option>25</option></select><button class="btn" id="drill">Start</button></div></div>' +
+    '<div class="mode"><h3>Retry missed</h3><div class="small">Every question you got wrong in a mock or drill, until you answer it right. ' + missed.length + ' waiting.</div><div class="row"><button class="btn" id="missed"' + (missed.length ? '' : ' disabled') + '>Retry ' + missed.length + ' missed</button></div></div>' +
+    '</div></div>' +
+    '<div class="card"><h2>Your attempts</h2>' + hh + '<p class="small">Readiness guide: about 75% or better on a fresh full mock is a comfortable margin. AWS reports a scaled score (pass 750 of 1,000) that is not a straight percentage, so treat this as a practice signal only.</p></div>' +
+    '<div class="card"><h2>Pool by domain</h2><div class="tw"><table class="t"><tr><th>Domain</th><th>Exam weight</th><th>Per full mock</th><th>Questions in the pool</th></tr>' + DOM.map(function(d){ return '<tr><td>D' + d.n + ' ' + esc(d.t) + '</td><td>' + d.w + '%</td><td>' + d.c + '</td><td>' + (dc[d.n] || 0) + '</td></tr>'; }).join('') + '</table></div></div>';
+  if ($('#resume')) { $('#resume').onclick = function(){ run(lsGet(KEY)); }; $('#discard').onclick = function(){ if (confirm('Discard the exam in progress?')) { lsSet(KEY, {}); home(); } }; }
+  $('#full').onclick = function(){ startMock(1); };
+  $('#half').onclick = function(){ startMock(0.5); };
+  $('#drill').onclick = function(){ var n = +$('#ddom').value, c = +$('#dnum').value; start(shuffle(POOL.filter(function(q){ return q.dom === n; })).slice(0, c), 'Drill D' + n, 0, true); };
+  $('#missed').onclick = function(){ start(shuffle(missed.map(function(id){ return BYID[id]; })), 'Retry missed', 0, true); };
+  window.scrollTo(0, 0);
+}
+function startMock(f){
+  var seen = lsGet(SKEY), set = [], total = Math.round(75 * f);
+  /* largest remainder, so a half mock is exactly 38 (9/9/6/6/8) */
+  var cnt = DOM.map(function(d){ var x = total * d.w / 100; return {n:d.n, k:Math.floor(x), r:x - Math.floor(x)}; });
+  var left = total - cnt.reduce(function(s, x){ return s + x.k; }, 0);
+  cnt.slice().sort(function(a, b){ return b.r - a.r; }).slice(0, left).forEach(function(x){ x.k++; });
+  DOM.forEach(function(d, di){
+    var need = cnt[di].k, cand = shuffle(POOL.filter(function(q){ return q.dom === d.n; }));
+    cand.sort(function(a, b){ return (seen[a.id] ? 1 : 0) - (seen[b.id] ? 1 : 0); });
+    set = set.concat(cand.slice(0, need));
+  });
+  start(shuffle(set), f === 1 ? 'Full mock' : 'Half mock', f === 1 ? 180 : 90, false);
+}
+function start(list, mode, minutes, practice){
+  if (!list.length) return;
+  var st = {mode:mode, practice:practice, qs:list.map(function(q){ return q.id; }), ord:{}, ans:{}, flag:{}, cur:0, t0:Date.now(), end:minutes ? Date.now() + minutes * 60e3 : 0, done:false};
+  list.forEach(function(q){ st.ord[q.id] = shuffle(q.o.map(function(_, i){ return i; })); });
+  if (!practice) { var seen = lsGet(SKEY); list.forEach(function(q){ seen[q.id] = 1; }); lsSet(SKEY, seen); }
+  lsSet(KEY, st); run(st);
+}
+
+/* ---------- taking the exam ---------- */
+function run(st){
+  function save(){ lsSet(KEY, st); }
+  function tick(){
+    if (!st.end) return;
+    var left = (st.end - Date.now()) / 1000, c = $('#clock');
+    c.hidden = false; c.textContent = mmss(left); c.classList.toggle('low', left < 600);
+    if (left <= 0) { clearInterval(timer); finish(st); }
+  }
+  clearInterval(timer); if (st.end) { timer = setInterval(tick, 1000); tick(); } else $('#clock').hidden = true;
+  function draw(){
+    var id = st.qs[st.cur], q = BYID[id], p = st.ans[id], done = st.practice && st.ans['_d' + id];
+    var html = '<div class="exam"><div class="card" style="margin:0">';
+    html += '<div class="qhead"><b>Question ' + (st.cur + 1) + ' of ' + st.qs.length + '</b><span class="small">' + esc(st.mode) + ' &middot; D' + q.dom + '</span></div>';
+    html += '<div class="qcard"><div class="qq"><span class="qn">Q' + (st.cur + 1) + '.</span>' + esc(q.q) + (isMulti(q) ? ' <span class="qmulti">Choose ' + NUMW[q.a.length] + '</span>' : '') + '</div>';
+    if (st.practice || st.done) html += '<div class="qtags">' + q.k.map(function(k){ return '<span class="qk">' + esc(k) + '</span>'; }).join('') + '</div>';
+    st.ord[id].forEach(function(k){
+      var cls = 'opt' + (picks(p).indexOf(k) >= 0 ? ' sel' : ''), why = '';
+      if (done) {
+        var r = rightSet(q).indexOf(k) >= 0, me = picks(p).indexOf(k) >= 0;
+        cls = 'opt' + (r ? ' ok' : me ? ' bad' : '');
+        why = '<span class="owhy"><i class="' + (r ? 'y' : 'n') + '">' + (r ? '&#10003;' : '&#10007;') + '</i>' + (me && !r ? '<b>Your answer. </b>' : '') + esc(q.w[k] || '') + '</span>';
+      }
+      html += '<button class="' + cls + '" data-k="' + k + '"' + (done ? ' disabled' : '') + '>' + esc(q.o[k]) + why + '</button>';
+    });
+    if (done) html += '<div class="qexp"><b style="color:' + (isRight(q, p) ? 'var(--ok)">Correct.' : 'var(--bad)">Not quite.') + '</b> Learn more: ' + link(q) + '</div>';
+    html += '</div><div class="qfoot"><div class="row"><button class="btn" id="prev"' + (st.cur ? '' : ' disabled') + '>&larr; Previous</button><button class="btn pri" id="next">' + (st.cur < st.qs.length - 1 ? 'Next &rarr;' : 'Review and submit') + '</button></div>' +
+      '<div class="row">' + (st.practice ? '' : '<button class="btn" id="flag">' + (st.flag[id] ? 'Unflag' : 'Flag for review') + '</button>') + '<button class="btn" id="submit">' + (st.practice ? 'Finish' : 'Submit exam') + '</button></div></div></div>';
+    html += '<div class="navgrid"><b>Questions</b><div class="grid75">' + st.qs.map(function(qid, i){
+      var c = (answered(BYID[qid], st.ans[qid]) ? ' ans' : '') + (st.flag[qid] ? ' flag' : '') + (i === st.cur ? ' cur' : '');
+      if (st.practice && st.ans['_d' + qid]) c += isRight(BYID[qid], st.ans[qid]) ? ' okq' : ' badq';
+      return '<button class="' + c + '" data-i="' + i + '" title="Question ' + (i + 1) + '">' + (i + 1) + '</button>';
+    }).join('') + '</div><div class="legend2"><span><i style="background:var(--chipbg)"></i>answered</span><span><i style="border-color:#f5a524;background:#f5a524"></i>flagged</span></div>' +
+      '<p class="small">' + st.qs.filter(function(x){ return answered(BYID[x], st.ans[x]); }).length + ' of ' + st.qs.length + ' answered' + (st.practice ? '' : ', ' + Object.keys(st.flag).filter(function(x){ return st.flag[x]; }).length + ' flagged') + '</p></div></div>';
+    app.innerHTML = html;
+    $$('.opt', app).forEach(function(b){ b.onclick = function(){
+      if (done) return;
+      var k = +b.getAttribute('data-k');
+      if (isMulti(q)) { var a = picks(st.ans[id]).slice(), i = a.indexOf(k); if (i >= 0) a.splice(i, 1); else { a.push(k); if (a.length > q.a.length) a.shift(); } st.ans[id] = a; }
+      else st.ans[id] = k;
+      if (st.practice && answered(q, st.ans[id])) { st.ans['_d' + id] = 1; recordMiss(q, st.ans[id]); }
+      save(); draw();
+    }; });
+    $$('.grid75 button', app).forEach(function(b){ b.onclick = function(){ st.cur = +b.getAttribute('data-i'); save(); draw(); window.scrollTo(0, 0); }; });
+    $('#prev').onclick = function(){ st.cur--; save(); draw(); window.scrollTo(0, 0); };
+    $('#next').onclick = function(){ if (st.cur < st.qs.length - 1) { st.cur++; save(); draw(); window.scrollTo(0, 0); } else review(); };
+    if ($('#flag')) $('#flag').onclick = function(){ st.flag[id] = !st.flag[id]; save(); draw(); };
+    $('#submit').onclick = review;
+    if (window.annotateAbbr) annotateAbbr(app);
+  }
+  function review(){
+    var un = st.qs.filter(function(x){ return !answered(BYID[x], st.ans[x]); }), fl = st.qs.filter(function(x){ return st.flag[x]; });
+    if (st.practice) { finish(st); return; }
+    function nums(list){ return list.map(function(x){ return '<button class="btn sm" data-i="' + st.qs.indexOf(x) + '">' + (st.qs.indexOf(x) + 1) + '</button>'; }).join(' '); }
+    app.innerHTML = '<div class="card"><h2>Review before you submit</h2>' +
+      '<p><b>' + un.length + '</b> unanswered' + (un.length ? ': ' + nums(un) : '') + '</p><p><b>' + fl.length + '</b> flagged' + (fl.length ? ': ' + nums(fl) : '') + '</p>' +
+      '<p class="small">Unanswered questions count as wrong and there is no penalty for guessing, so answer everything.</p>' +
+      '<div class="row"><button class="btn" id="back">Back to the questions</button><button class="btn pri" id="go">Submit exam</button></div></div>';
+    $$('[data-i]', app).forEach(function(b){ b.onclick = function(){ st.cur = +b.getAttribute('data-i'); save(); draw(); }; });
+    $('#back').onclick = function(){ draw(); };
+    $('#go').onclick = function(){ finish(st); };
+  }
+  if (st.done) results(st); else draw();
+}
+function recordMiss(q, p){ var m = lsGet(MKEY); if (isRight(q, p)) delete m[q.id]; else m[q.id] = 1; lsSet(MKEY, m); }
+
+/* ---------- results ---------- */
+function finish(st){
+  clearInterval(timer); $('#clock').hidden = true;
+  if (!st.done) {
+    st.done = true; st.t1 = Date.now();
+    var r = score(st);
+    st.qs.forEach(function(id){ recordMiss(BYID[id], st.ans[id]); });
+    var h = lsGet(HKEY), list = Array.isArray(h.list) ? h.list : [];
+    list.push({when:new Date().toLocaleString([], {dateStyle:'medium', timeStyle:'short'}), mode:st.mode, c:r.c, t:r.t, dom:r.dom});
+    lsSet(HKEY, {list:list.slice(-30)});
+    lsSet(KEY, st);
+  }
+  results(st);
+}
+function score(st){
+  var c = 0, dom = {}, task = {};
+  st.qs.forEach(function(id){
+    var q = BYID[id], ok = isRight(q, st.ans[id]); if (ok) c++;
+    dom[q.dom] = dom[q.dom] || {c:0, t:0}; dom[q.dom].t++; if (ok) dom[q.dom].c++;
+    var tk = (q.k[0] || '').split('.').slice(0, 2).join('.'); if (tk) { task[tk] = task[tk] || {c:0, t:0, s:{}}; task[tk].t++; if (ok) task[tk].c++; else task[tk].s[q.file + '#' + q.s] = q; }
+  });
+  return {c:c, t:st.qs.length, dom:dom, task:task};
+}
+function results(st){
+  var r = score(st), pct = r.c / r.t, ready = pct >= 0.75, used = st.t1 && st.t0 ? Math.round((st.t1 - st.t0) / 60000) : null;
+  var weak = Object.keys(r.task).filter(function(k){ return r.task[k].c / r.task[k].t < 0.7; }).sort();
+  var html = '<div class="card"><h1>' + esc(st.mode) + ': results</h1><div class="row" style="gap:18px"><span class="big">' + r.c + ' / ' + r.t + '</span><span class="big">' + Math.round(pct * 100) + '%</span><span class="verdict ' + (ready ? 'ready' : 'notyet') + '">' + (ready ? 'Comfortable margin' : 'Review the weak areas below') + '</span>' + (used !== null ? '<span class="small">' + used + ' minutes used</span>' : '') + '</div>' +
+    '<h3>By domain</h3><div class="bars">' + DOM.map(function(d){ var x = r.dom[d.n]; if (!x) return ''; var p = x.c / x.t; return '<div class="br"><span>D' + d.n + ' ' + esc(d.t) + '</span><span class="trk"><i style="width:' + Math.round(p * 100) + '%"></i></span><b>' + x.c + '/' + x.t + '</b></div>'; }).join('') + '</div>';
+  if (weak.length) html += '<h3>Tasks under 70%: study these first</h3><ul>' + weak.map(function(k){ var x = r.task[k]; return '<li><b>Task ' + k + '</b> (' + x.c + '/' + x.t + '): ' + Object.keys(x.s).map(function(u){ return link(x.s[u]); }).join(', ') + '</li>'; }).join('') + '</ul>';
+  html += '<div class="row noprint" style="margin-top:12px"><button class="btn pri" id="again">Back to the mock exam home</button><button class="btn" id="onlywrong">Show only my wrong answers</button></div></div>';
+  html += '<div id="rev"></div>';
+  app.innerHTML = html;
+  var onlyWrong = false;
+  function drawRev(){
+    var out = '<div class="card"><h2>Every question with the reason for each option</h2>';
+    st.qs.forEach(function(id, i){
+      var q = BYID[id], p = st.ans[id], ok = isRight(q, p);
+      if (onlyWrong && ok) return;
+      out += '<div class="qcard revq"><div class="qq"><span class="qn">Q' + (i + 1) + '.</span>' + esc(q.q) + (isMulti(q) ? ' <span class="qmulti">Choose ' + NUMW[q.a.length] + '</span>' : '') + ' <b style="color:' + (ok ? 'var(--ok)">Correct' : 'var(--bad)">' + (answered(q, p) ? 'Wrong' : 'Unanswered')) + '</b></div><div class="qtags">' + q.k.map(function(k){ return '<span class="qk">' + esc(k) + '</span>'; }).join('') + '</div>';
+      st.ord[id].forEach(function(k){
+        var rr = rightSet(q).indexOf(k) >= 0, me = picks(p).indexOf(k) >= 0;
+        out += '<button class="opt' + (rr ? ' ok' : me ? ' bad' : '') + '" disabled>' + esc(q.o[k]) + '<span class="owhy"><i class="' + (rr ? 'y' : 'n') + '">' + (rr ? '&#10003;' : '&#10007;') + '</i>' + (me && !rr ? '<b>Your answer. </b>' : (isMulti(q) && rr && !me ? '<b>You did not pick this one. </b>' : '')) + esc(q.w[k] || '') + '</span></button>';
+      });
+      out += '<div class="src">Learn more: ' + link(q) + '</div></div>';
+    });
+    $('#rev').innerHTML = out + '</div>';
+    if (window.annotateAbbr) annotateAbbr($('#rev'));
+  }
+  drawRev();
+  $('#again').onclick = function(){ lsSet(KEY, {}); home(); };
+  $('#onlywrong').onclick = function(){ onlyWrong = !onlyWrong; this.textContent = onlyWrong ? 'Show all questions' : 'Show only my wrong answers'; drawRev(); };
+  window.scrollTo(0, 0);
+}
+{{GLOSSARY}}
+var __st = lsGet(KEY);
+if (__st.qs && __st.done) results(__st); else home();
+</script>
+</body>
+</html>

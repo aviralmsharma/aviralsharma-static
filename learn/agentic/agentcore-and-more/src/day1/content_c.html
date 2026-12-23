@@ -1,0 +1,202 @@
+<!-- ================= D1S8 MODELS FOR ROLES ================= -->
+<section class="sec" id="d1s8" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Choosing models for multi-agent roles</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> give each role the cheapest model that does it well: a capable <span class="g" data-g="leadworker">lead</span> plans and checks, faster workers do the many well-defined steps, and routing or fallback handles the rest.</p>
+
+  <h3>What the published systems do</h3>
+  <ul>
+    <li><b>Anthropic's research system</b>: a Claude Opus 4 lead with Claude Sonnet 4 subagents beat single-agent Opus 4 by <b>90.2%</b> on Anthropic's internal research evaluation. Token usage alone explained 80% of the performance variance on BrowseComp. (More on Day 3.)</li>
+    <li><b>AWS's Claude 5.6 launch post</b>: Opus 5.6 or Fable 5.2 as the lead model can pass well-defined tasks (explore a codebase, collect data, run tests) to Sonnet 5.6, which returns a brief report; many Sonnet instances can run in parallel.</li>
+    <li><b>AWS multi-tenant sample</b>: Ministral 3 8B for a Basic tier and GPT OSS 120B for a Premium tier: model choice as a product lever.</li>
+  </ul>
+
+  <h3>Levers besides "pick a smaller model"</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Lever</th><th>What it is</th><th>Status</th></tr>
+    <tr><td class="nw">Effort</td><td>Lower effort on routine steps, higher on planning (Claude 5.6: low to max)</td><td>GA</td></tr>
+    <tr><td class="nw"><span class="g" data-g="ipr">Intelligent Prompt Routing</span></td><td>Routes between two same-family models by predicted quality</td><td>Nova and Llama pairs only; no Claude model</td></tr>
+    <tr><td class="nw">Smart routing in Amazon Bedrock</td><td>Picks a model per request from task complexity and your cost/quality goals; AWS reports 40-50% lower cost at comparable quality, Monday.com 57% on its benchmark</td><td><span class="chip prev">Gated preview</span></td></tr>
+    <tr><td class="nw">Gateway fallback</td><td>AgentCore Gateway inference targets route by the <code>model</code> field and fall back on errors (Day 6)</td><td>GA</td></tr>
+    <tr><td class="nw">Framework routing</td><td>Strands <code>strands.models.routing</code>, LiteLLM and other routers in your own code (Day 2)</td><td>Open source</td></tr>
+  </table></div>
+  <div id="w-picker"></div>
+  <div class="callout tip"><b class="h">Model lens: how each vendor describes its own tiers</b>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Vendor</th><th>Lead / hard reasoning</th><th>Most work</th><th>High volume / workers</th></tr>
+      <tr><td class="nw">Anthropic</td><td>Fable 5.2 (long-horizon agentic work); Opus 5.6 ("start with Opus 5.6 for most workloads")</td><td>Sonnet 5.6</td><td>Haiku 5.5 (classification, extraction, routing)</td></tr>
+      <tr><td class="nw">OpenAI</td><td>GPT-6.3 Astra (complex reasoning, coding)</td><td>GPT-6.2 Sol</td><td>GPT-6 Luna</td></tr>
+      <tr><td class="nw">Google (Gemini API, not Bedrock)</td><td>Gemini Carbon</td><td>Gemini Neon (fast frontier)</td><td>Gemini Helium ("parallel subagents")</td></tr>
+      <tr><td class="nw">Amazon</td><td>-</td><td>Ergo-1.0 (400+ output tokens/s, $1.00 / $3.00 per 1M)</td><td>Nova 2 Lite; Nova 2.5 Sonic for voice</td></tr>
+      <tr><td class="nw">Open weight</td><td colspan="3">Used as cheap workers or tenant tiers: AWS's multi-tenant sample puts Ministral 3 8B on Basic and gpt-oss-120b on Premium</td></tr>
+    </table></div>
+    These are the vendors' own labels; measure cost per completed task on your workload. <a href="day9.html#d9s8">Deep dive A: Picking models for agent roles</a></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Use the best model everywhere to be safe."</b> AWS's re:Invent 2026 recap notes that most teams send every request to their most capable model and that spend then grows faster than planned; most steps in an agent are routine.</li>
+    <li><b>"Bedrock's prompt router can route Claude."</b> Not today: Intelligent Prompt Routing supports no Claude model.</li>
+    <li><b>"A cheaper worker model always lowers cost."</b> If it needs more retries or more turns, it can cost more. Measure cost per completed task.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: cost-aware model choice</summary><div class="in"><p>"We size models by role. The lead model sees the whole task and checks the work, so it gets the best model; the workers do narrow jobs with short instructions, so they get a fast one, often in parallel. We measure cost per completed task, not per token, and keep routing in configuration so we can move steps between models as prices and models change."</p></div></details>
+  <div class="quiz" data-q="d1s8"></div>
+</section>
+
+<!-- ================= D1S9 PROMPT CACHING ================= -->
+<section class="sec" id="d1s9" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Prompt caching and token levers</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> mark the stable prefix of your prompt (tools, system prompt, documents) with a <span class="g" data-g="cachepoint">cachePoint</span>; later requests that start with the byte-identical prefix read it at a small fraction of the input price (on Claude 10%, or 5% / 2.5% on the newest models), faster, and without using quota.</p>
+
+  <div class="anim" id="a-cache"></div>
+
+  <div class="two"><div>
+    <h3>The rules</h3>
+    <ul>
+      <li><b>Prefix match:</b> the cached part must be byte-for-byte identical. Order is tools, then system, then messages, so changing a tool definition invalidates everything after it. With Anthropic models, changing <code>tool_choice</code> invalidates the cached messages too.</li>
+      <li><b>Minimum size:</b> counted over the whole prefix up to the checkpoint (tools + system + messages), with no minimum between checkpoints: Claude 5.x 512 tokens; Opus 4.8, Sonnet 5 and Sonnet 4.6 1,024; Opus 4.5-4.7 and Haiku 4.5 4,096; Nova 1K. Below the minimum the request succeeds uncached.</li>
+      <li><b>Checkpoints and TTL:</b> up to 4 checkpoints; 5 minutes (default) or 1 hour (<code>"ttl": "1h"</code>) on Claude; the TTL resets on each hit; 1-hour entries must come before 5-minute ones. Sending <code>ttl</code> to a 5-minute-only model can return <code>ValidationException</code>. Nova caches at most 20K tokens.</li>
+      <li><b>Prices on Claude:</b> 5-minute write 1.25x input, 1-hour write 2x. Reads are model-dependent: 10% of input on most Claude models, 5% on Opus and Sonnet 5.5 and 5.6, 2.5% on Fable 5.1 and 5.2. <span class="chip chg">Changed 2026</span> You need about 2 requests within the TTL to break even with the 5-minute write, 3 with the 1-hour write.</li>
+      <li><b>Not with batch.</b> Caching with CRIS can raise cache writes: a cache entry lives on the server that handled the request, so a request served elsewhere (another Region) writes a new entry.</li>
+    </ul>
+  </div><div>
+    <h3>Check it worked</h3>
+<pre><code>"usage": {
+  "inputTokens": 212,
+  "outputTokens": 380,
+  "cacheWriteInputTokens": 0,
+  "cacheReadInputTokens": 6144
+}</code></pre>
+    <p class="small"><code>cacheWriteInputTokens &gt; 0</code> on the first call, <code>cacheReadInputTokens &gt; 0</code> on the next ones. Both zero: below the minimum, unsupported model, or the prefix changed.</p>
+    <div class="callout claude"><b class="h">Claude lens</b>Anthropic's Messages API marks the same thing with <code>cache_control</code>, and offers automatic caching with one top-level <code>cache_control</code> (on Bedrock via <code>additionalModelRequestFields</code> in Converse). Same idea, different name. Claude's lookback checks only about 20 content blocks before a checkpoint, so a long turn with many tool results needs a second checkpoint.</div>
+  </div></div>
+  <div id="w-cache"></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Turn caching on everywhere."</b> A write costs more than a normal input token. One request per TTL window costs about 25% more than no caching.</li>
+    <li><b>"A timestamp at the top of the system prompt is harmless."</b> It changes the prefix on every call: zero cache hits. Put dynamic data after the last checkpoint.</li>
+    <li><b>"Caching changes the answer."</b> It only reuses processed input; the model's output is computed as usual.</li>
+    <li><b>"Fan out ten sub-agents at once and they share the cache."</b> A request sent before an identical request has started its response writes its own entry. Send one first, wait for its first token, then fan out.</li>
+  </ul></div>
+  <div class="callout tip"><b class="h">Model lens: implicit or explicit caching</b>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Family</th><th>How caching works (Bedrock unless noted)</th></tr>
+      <tr><td class="nw">Claude Opus/Sonnet 5.6</td><td>Explicit only (<code>cachePoint</code> / <code>cache_control</code>, or automatic caching); no implicit caching. Reads 5% of input</td></tr>
+      <tr><td class="nw">OpenAI GPT-5.6 and GPT-6.x</td><td>Implicit by default plus explicit <code>prompt_cache_breakpoint</code> (not on Converse); 30-minute TTL only; writes 1.25x. GPT-5.5 and earlier: implicit only, no write fee. OpenAI's own API: up to 95% off cached input, TTL 30m or 12h on GPT-5.6+</td></tr>
+      <tr><td class="nw">Google Gemini (Gemini API)</td><td>Implicit context caching only on Gemini 4, 4,096-token minimum, cached input 95% cheaper; cache writes billed at 1.25x from 2027-01-12</td></tr>
+      <tr><td class="nw">Amazon Nova, Ergo</td><td>Nova: explicit <code>cachePoint</code>, 1K minimum, 20K maximum, 5 minutes; implicit reuse is not billed as cache reads. Ergo-1.0: implicit and explicit, 30 minutes, system and tools</td></tr>
+      <tr><td class="nw">Open weight (self-hosted)</td><td>Whatever your server provides; Bedrock's cache table lists no Llama, DeepSeek, Qwen, Kimi or Mistral rows</td></tr>
+    </table></div>
+    Implicit caching is best effort: always check the usage fields. <a href="day12.html#d12s5">Deep dive D: Prompt caching in depth</a> and <a href="day9.html#d9s2">Deep dive A: Anthropic Claude</a></div>
+  <details class="say" open><summary>Talk track: the cheapest optimization you are not using</summary><div class="in"><p>"An agent sends the same tool definitions and system prompt on every step. Mark that prefix as cacheable and those tokens cost a tenth of the normal price or less, depending on the model, on every later step within five minutes, or an hour if you choose, and they stop counting against your quota. Keep anything that changes, like timestamps or user data, after the cache point, then check the usage fields to prove it works."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>5 minutes or 1 hour?</dt><dd>1 hour when the same prefix repeats more than 5 minutes apart (for example many users sharing one system prompt with gaps); 5 minutes for tight agent loops.</dd>
+    <dt>Does it work for non-Claude models?</dt><dd>Nova supports explicit <code>cachePoint</code> (1K-token minimum, 5-minute TTL). GPT-5.6 and later use <code>prompt_cache_breakpoint</code> with a 30-minute TTL on Responses, Chat Completions and Invoke; Converse cannot do explicit caching for them. Ergo: 1,024-token minimum, 30-minute TTL.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="UbLrtkvBBTk" data-title="AWS Tutorial - Amazon Bedrock Prompt Caching" data-ch="NamrataHShah (community channel)" data-len="18 min" data-min="18" data-why="Hands-on caching walkthrough. Community, not official AWS; check details against the docs."></div>
+  <div class="yt" data-id="N3tqEBWFD00" data-title="Stop Paying for Bad Prompts: Amazon Bedrock Prompt Optimization (Simple vs Advanced)" data-ch="AWS Developers" data-len="14 min" data-min="14" data-why="Official AWS video on prompt quality and token cost: the other token lever next to caching."></div>
+  <div class="teach"><p class="tq">Teach it back: when does caching save money, and how do you prove it works?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model">When the same prefix (tools, system prompt, documents) is reused at least about twice within the TTL and is above the model's minimum size (512 tokens on Claude 5.x). Writes cost 1.25x (5 min) or 2x (1 h); reads cost 10% of input on most Claude models (5% on Opus and Sonnet 5.6, 2.5% on Fable 5.2), and reads do not count against quota. Prove it with the usage fields: cacheWriteInputTokens on the first call, cacheReadInputTokens on later ones. Keep timestamps and per-request data after the cache point.</div></div>
+  <div class="quiz" data-q="d1s9"></div>
+</section>
+
+<!-- ================= D1S10 CLAUDE MESSAGES API ================= -->
+<section class="sec" id="d1s10" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>The Claude Messages API (Anthropic exam lens)</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Anthropic's <span class="g" data-g="messagesapi">Messages API</span> is the same tool loop as Converse with different names (<code>tool_use</code> / <code>tool_result</code>, <code>stop_reason</code>, <code>cache_control</code>), and you can call it on Bedrock or on the Anthropic API.</p>
+
+  <div class="anim" id="a-msgs"></div>
+
+  <h3>stop_reason: what each value means and what your loop does</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">stop_reason</th><th>When</th><th>Your loop</th></tr>
+    <tr><td class="nw"><code>end_turn</code></td><td>Claude finished naturally</td><td>Use the response</td></tr>
+    <tr><td class="nw"><code>tool_use</code></td><td>Claude is calling a tool</td><td>Run it, return a <code>tool_result</code>, call again</td></tr>
+    <tr><td class="nw"><code>max_tokens</code></td><td>Hit your <code>max_tokens</code></td><td>Raise it or continue the response</td></tr>
+    <tr><td class="nw"><code>stop_sequence</code></td><td>Emitted one of your stop sequences</td><td>Read <code>stop_sequence</code> to see which</td></tr>
+    <tr><td class="nw"><code>pause_turn</code></td><td>A server-tool loop hit its iteration limit</td><td>Send the assistant content back to continue</td></tr>
+    <tr><td class="nw"><code>refusal</code></td><td>Claude declined</td><td>Read <code>stop_details</code>; retry on a fallback model if appropriate</td></tr>
+    <tr><td class="nw"><code>model_context_window_exceeded</code></td><td>The response filled the context window</td><td>Treat as truncated; compact or trim context</td></tr>
+    <tr><td class="nw"><code>schema_enforcement_failed</code></td><td>On models later than Claude 5.5, output never matched your schema</td><td>Discard the response and do not run its tool calls</td></tr>
+  </table></div>
+
+  <h3>Converse and Messages side by side</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Concept</th><th>Bedrock Converse</th><th>Anthropic Messages</th></tr>
+    <tr><td>Tool definition</td><td><code>toolConfig.tools[].toolSpec</code> with <code>inputSchema.json</code></td><td><code>tools[]</code> with <code>input_schema</code></td></tr>
+    <tr><td>Model asks for a tool</td><td><code>toolUse</code> block (<code>toolUseId</code>, <code>name</code>, <code>input</code>)</td><td><code>tool_use</code> block (<code>id</code> like <code>toolu_...</code>, <code>name</code>, <code>input</code>)</td></tr>
+    <tr><td>You return the result</td><td><code>toolResult</code> with <code>toolUseId</code></td><td><code>tool_result</code> with <code>tool_use_id</code></td></tr>
+    <tr><td>Why it stopped</td><td><code>stopReason</code></td><td><code>stop_reason</code> (+ <code>stop_details</code>)</td></tr>
+    <tr><td>Output cap</td><td><code>inferenceConfig.maxTokens</code></td><td><code>max_tokens</code> (required)</td></tr>
+    <tr><td>Tool choice</td><td><code>auto</code> / <code>any</code> / <code>tool</code></td><td><code>auto</code> / <code>any</code> / <code>tool</code> / <code>none</code></td></tr>
+    <tr><td>Caching</td><td><code>cachePoint</code> block</td><td><code>cache_control</code></td></tr>
+    <tr><td>Where</td><td>bedrock-runtime, any Converse model</td><td>Anthropic API (<code>anthropic-version: 2026-10-21</code>); Bedrock Messages API on bedrock-runtime (<code>/anthropic</code> path, Anthropic SDK with a Bedrock API key) or InvokeModel with <code>"anthropic_version": "bedrock-2023-05-31"</code></td></tr>
+  </table></div>
+  <div class="callout claude"><b class="h">Claude lens: what CCAR-F tests here</b>Agent loops driven by <code>stop_reason</code> (a large part of "Agentic Architecture and Orchestration", 27%), and "Prompt Engineering and Structured Output" (20%): strict tool use, structured outputs, when to force a tool and when you cannot. <code>tool_choice</code> forcing returns 400 on Opus 5.6, Sonnet 5.6 and Fable 5.2 (stated on their model cards); use <code>auto</code> plus strict tools or structured outputs.</div>
+  <div class="callout tip"><b class="h">Model lens: the Messages API is Claude's; others have their own</b>On Bedrock only Claude models speak the Messages API. OpenAI GPT models use Responses and Chat Completions (GPT-5.6 Sol has no Invoke and no Messages), Gemma 4 uses Responses and Chat Completions on mantle, and Kimi K3 adds Responses next to Chat Completions. The loop is the same everywhere and only the field names change; Converse gives one shape (<code>stopReason</code>, <code>toolUse</code>) across all of them. <a href="day9.html#d9s3">Deep dive A: OpenAI: GPT and gpt-oss</a></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"end_turn always means a complete, useful answer."</b> Claude can return an empty response with end_turn, typically right after tool results (for example when text was added straight after a tool result). Handle it.</li>
+    <li><b>"A refusal is an error."</b> It is a normal 200 response with stop_reason refusal; your loop must branch on it. Some refusal categories are billed (<a href="#d1s6">The model catalog for agents</a>).</li>
+    <li><b>"Ask Claude to print its reasoning so we can log it."</b> That triggers a billed <code>reasoning_extraction</code> refusal. Use adaptive thinking and log the thinking blocks the API returns.</li>
+    <li><b>"Messages API means leaving AWS."</b> Bedrock serves the Messages API itself on bedrock-runtime.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: if the team already uses the Anthropic SDK</summary><div class="in"><p>"You can keep it. Bedrock serves Anthropic's Messages API, so the SDK, your tool definitions and your stop-reason handling stay the same; you change the base URL and authentication. If you also want to swap in non-Claude models later, Converse is the same loop with camelCase names."</p></div></details>
+  <div class="quiz" data-q="d1s10"></div>
+</section>
+
+<!-- ================= D1CP CHECKPOINT ================= -->
+<section class="sec" id="d1cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Day 1 checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across the day, some "choose two"; 80% marks Day 1 ready, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d1cp"></div>
+</section>
+
+<!-- ================= DAY TOOLKIT ================= -->
+<section class="sec" id="d1recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Day 1 recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>An agent is a model in a loop with tools; your code runs the tools and owns the limits.</li>
+    <li>Agents use about 4x the tokens of chat, multi-agent systems about 15x; everything in context is resent each step.</li>
+    <li>Converse tool loop: <code>toolConfig</code> -&gt; <code>stopReason: tool_use</code> + <code>toolUse</code> -&gt; your <code>toolResult</code> with the same <code>toolUseId</code>.</li>
+    <li>Use bedrock-runtime; mantle only for server-side tools and background responses.</li>
+    <li>Model ID prefix = data residency: in-Region, <code>us./eu./...</code> geographic, <code>global.</code> (about 10% cheaper).</li>
+    <li>IAM for a profile needs the profile ARN and the foundation-model ARN with a wildcard Region.</li>
+    <li>Quota reserves input + max_tokens up front; Claude 5.x output burns 10x quota; cache reads use none.</li>
+    <li>Claude Opus and Sonnet 5.6: thinking always on, temperature 1.0 or nothing, no forced tool choice, Standard tier only, Opus 5.6 needs aws_review retention.</li>
+    <li>Cache the stable prefix: reads 10% of input on most Claude models (5% or 2.5% on the newest), writes 1.25x (5 min) or 2x (1 h); 512-token prefix minimum on Claude 5.x.</li>
+    <li>Messages API = the same loop as Converse with snake_case names and 8 stop reasons including refusal and schema_enforcement_failed.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what today covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where today maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Domain 1 (FM integration: model selection, inference profiles, endpoints); Task 2.1 (agentic solutions, tool integrations, stopping conditions); 4.1 (4.1.1 token efficiency, 4.1.4 prompt caching)</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 1 (AI literacy: what agents are, autonomy levels, model families); Domain 2 (pricing models: consumption, batch, tiers; cost per task as a value metric)</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Agentic architecture (stop_reason-driven loops); prompt engineering and structured output (strict tools, structured outputs, forced tool choice limits); context management (context rot, caching)</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>For a business audience, translate today into three decisions: <b>how much autonomy</b> the use case needs (scope 1-4, which sets the oversight model), <b>which pricing model</b> fits the traffic (on-demand, batch at 50% off, reserved capacity), and <b>which metric proves value</b>: cost per completed task and task success rate, not tokens.</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Day 1 flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Every value was checked on a primary source on 2026-12-21. The hub has all days' cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Day 1 hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Day 1 sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>Bedrock model cards: <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html">Claude Opus 5.6</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html">Claude Haiku 5.5</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html">models at a glance</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-lifecycle.html">model lifecycle</a></li>
+    <li><a href="https://aws.amazon.com/blogs/machine-learning/introducing-claude-opus-5-6-and-claude-sonnet-5-6-on-aws/">Introducing Claude Opus 5.6 and Sonnet 5.6 on AWS</a> (2026-12-21)</li>
+    <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-token-burndown.html">How tokens are counted (burndown)</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/service-tiers-inference.html">service tiers</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html">cross-Region inference</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-prereq.html">inference profile prerequisites</a></li>
+    <li><a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html">Converse API reference</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ToolResultBlock.html">ToolResultBlock</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html">structured outputs</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html">endpoints</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html">API keys</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html">data protection</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html">prompt caching</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-routing.html">prompt routing</a></li>
+    <li>Anthropic: <a href="https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons">stop reasons</a>, <a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use">tool use and tool_choice</a>, <a href="https://www.anthropic.com/engineering/multi-agent-research-system">How we built our multi-agent research system</a>, <a href="https://www.anthropic.com/research/building-effective-agents">Building effective agents</a></li>
+    <li><a href="https://aws.amazon.com/blogs/machine-learning/reinvent-2026-recap-control-ai-costs-and-govern-agent-fleets-with-amazon-bedrock-agentcore-and-strands/">re:Invent 2026 recap (AWS ML blog)</a>: smart routing, Bedrock Gateway</li>
+    <li>AWS Agentic AI Security Scoping Matrix; Chroma "Context Rot" (2025); research notes in <code>research/05</code> and <code>research/06</code> with every source URL</li>
+  </ul></div>
+</section>

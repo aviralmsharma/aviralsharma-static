@@ -1,0 +1,312 @@
+<!-- ================= D4S5 A2A 1.0 ================= -->
+<section class="sec" id="d4s5" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>A2A 1.0</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an A2A client reads a remote agent's <span class="g" data-g="agentcard">Agent Card</span>, sends it a message with <code>SendMessage</code>, and follows the resulting <span class="g" data-g="a2atask">task</span> through states such as <code>TASK_STATE_WORKING</code> and <code>TASK_STATE_INPUT_REQUIRED</code> to a terminal state, collecting the results as <b>artifacts</b>; the remote agent stays opaque.</p>
+
+  <h3>Three layers</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="10" width="130" height="22" rx="4" style="fill:#2d6be0"/><text x="75" y="25" text-anchor="middle" class="w" font-size="8.5">1 data model (a2a.proto)</text><rect class="bx" x="10" y="38" width="130" height="22" rx="4"/><text x="75" y="53" text-anchor="middle" font-size="8.5">2 abstract operations</text><rect class="bx" x="10" y="66" width="40" height="22" rx="4"/><text x="30" y="81" text-anchor="middle" font-size="7.5">JSON-RPC</text><rect class="bx" x="55" y="66" width="40" height="22" rx="4"/><text x="75" y="81" text-anchor="middle" font-size="7.5">gRPC</text><rect class="bx" x="100" y="66" width="40" height="22" rx="4"/><text x="120" y="81" text-anchor="middle" font-size="7.5">HTTP+JSON</text></svg></div><div><h4>One model, three bindings</h4><p>The normative data model is Protocol Buffers (<code>spec/a2a.proto</code>). Operations are abstract; bindings are JSON-RPC 2.0, gRPC and HTTP+JSON (REST), or a custom binding named by URI. JSON uses camelCase fields and SCREAMING_SNAKE enum values.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="30" width="50" height="36" rx="5" style="fill:#e2680a"/><text x="33" y="52" text-anchor="middle" class="w" font-size="8.5">client</text><rect x="92" y="20" width="50" height="56" rx="5" style="fill:#5a6b86"/><text x="117" y="44" text-anchor="middle" class="w" font-size="8">remote</text><text x="117" y="56" text-anchor="middle" class="w" font-size="8">agent</text><text x="117" y="68" text-anchor="middle" class="w" font-size="12">?</text><line x1="58" y1="48" x2="90" y2="48" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/></svg></div><div><h4>Opaque by design</h4><p>The client sees the card, task states, messages and artifacts. It never sees the remote agent's prompts, tools, memory or model. Async first: tasks can run for minutes or days.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="8" width="130" height="80" rx="6"/><text x="20" y="24" font-size="8" font-weight="700">agent-card.json</text><text x="20" y="38" class="m" font-size="7.5">name, description, version</text><text x="20" y="50" class="m" font-size="7.5">supportedInterfaces[0]</text><text x="20" y="62" class="m" font-size="7.5">capabilities, skills[]</text><text x="20" y="74" class="m" font-size="7.5">securitySchemes, signatures</text></svg></div><div><h4>Discovery by card</h4><p>At <code>https://{domain}/.well-known/agent-card.json</code> (renamed from <code>agent.json</code> in 0.3.0), in a registry, or configured directly. The first <code>supportedInterfaces</code> entry is the preferred one.</p></div></div>
+  </div>
+
+  <h3>An Agent Card (1.0 field names)</h3>
+  <div class="two"><div>
+<pre class="cp"><code>{"name": "Recipe Agent",
+ "description": "Helps with recipes.",
+ "version": "1.0.0",
+ "supportedInterfaces": [{
+    "url": "https://agent.example.com/a2a",
+    "protocolBinding": "JSONRPC",
+    "protocolVersion": "1.0"}],
+ "capabilities": {"streaming": true,
+    "pushNotifications": true, "extendedAgentCard": true},
+ "securitySchemes": {"bearer": {"httpAuthSecurityScheme":
+    {"scheme": "Bearer", "bearerFormat": "JWT"}}},
+ "defaultInputModes": ["text/plain"],
+ "defaultOutputModes": ["text/plain", "application/json"],
+ "skills": [{"id": "find-recipe", "name": "Find recipe",
+    "description": "Finds recipes by diet.", "tags": ["cooking"]}]}</code></pre>
+  <p class="small">Values are illustrative; field names follow the 1.0 spec.</p>
+  </div><div>
+  <ul>
+    <li><b>Required</b>: <code>name</code>, <code>description</code>, <code>supportedInterfaces</code>, <code>version</code>, <code>capabilities</code>, <code>defaultInputModes</code>, <code>defaultOutputModes</code>, <code>skills</code>.</li>
+    <li><b>An interface</b>: <code>url</code>, <code>protocolBinding</code> (<code>JSONRPC</code>, <code>GRPC</code>, <code>HTTP+JSON</code>), <code>protocolVersion</code>, optional <code>tenant</code>.</li>
+    <li><b>A2A skills</b> are capabilities the agent advertises (<code>id</code>, <code>name</code>, <code>description</code>, <code>tags</code>, optional examples). They are not Agent Skills folders (<a href="#d4s8">Agent Skills and AGENTS.md</a>).</li>
+    <li><b>Security schemes</b> follow OpenAPI 3.2: API key, HTTP auth, OAuth 2.0, OpenID Connect, mutual TLS. 1.0 removed the OAuth implicit and password flows and added device code and PKCE.</li>
+    <li><b>Signed cards</b>: JWS (RFC 7515) over the card canonicalized with JCS (RFC 8785), excluding <code>signatures</code>. <b>Extended card</b>: <code>GetExtendedAgentCard</code> after authentication, when <code>capabilities.extendedAgentCard</code> is true.</li>
+    <li><b>Caching</b>: card endpoints SHOULD send <code>Cache-Control</code> and <code>ETag</code>; clients use conditional requests.</li>
+  </ul>
+  </div></div>
+
+  <div class="anim" id="a-a2atask"></div>
+
+  <h3>Task, message, part, artifact</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Object</th><th>Fields</th><th>Rules</th></tr>
+    <tr><td class="nw">Task</td><td><code>id</code> (server-generated), <code>contextId</code>, <code>status{state, message, timestamp}</code>, <code>artifacts[]</code>, <code>history[]</code>, <code>metadata</code></td><td>States: SUBMITTED, WORKING (active); INPUT_REQUIRED, AUTH_REQUIRED (interrupted); COMPLETED, FAILED, CANCELED, REJECTED (terminal). A message to a terminal task returns <code>UnsupportedOperationError</code></td></tr>
+    <tr><td class="nw">Message</td><td><code>messageId</code>, <code>role</code> (<code>ROLE_USER</code>, <code>ROLE_AGENT</code>), <code>parts[]</code>, optional <code>contextId</code>, <code>taskId</code>, <code>referenceTaskIds</code></td><td>After INPUT_REQUIRED the client replies with the same <code>taskId</code>; a mismatched <code>contextId</code>/<code>taskId</code> pair is rejected</td></tr>
+    <tr><td class="nw">Part</td><td>Exactly one of <code>text</code>, <code>raw</code> (base64), <code>url</code>, <code>data</code>; plus <code>mediaType</code>, <code>filename</code></td><td>Flattened in 1.0; 0.3 used a <code>kind</code> field</td></tr>
+    <tr><td class="nw">Artifact</td><td><code>artifactId</code>, <code>name</code>, <code>description</code>, <code>parts[]</code>, <code>metadata</code></td><td>Results go in artifacts; messages are not a reliable delivery channel</td></tr>
+  </table></div>
+
+  <h3>Operations</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Operation</th><th class="nw">JSON-RPC / gRPC method</th><th class="nw">HTTP+JSON</th></tr>
+    <tr><td class="nw">Send</td><td class="nw"><code>SendMessage</code></td><td class="nw"><code>POST /message:send</code></td></tr>
+    <tr><td class="nw">Stream</td><td class="nw"><code>SendStreamingMessage</code></td><td class="nw"><code>POST /message:stream</code></td></tr>
+    <tr><td class="nw">Get / list</td><td class="nw"><code>GetTask</code>, <code>ListTasks</code></td><td class="nw"><code>GET /tasks/{id}</code>, <code>GET /tasks</code></td></tr>
+    <tr><td class="nw">Cancel</td><td class="nw"><code>CancelTask</code></td><td class="nw"><code>POST /tasks/{id}:cancel</code></td></tr>
+    <tr><td class="nw">Re-attach to a stream</td><td class="nw"><code>SubscribeToTask</code></td><td class="nw"><code>POST /tasks/{id}:subscribe</code></td></tr>
+    <tr><td class="nw">Push configs</td><td class="nw"><code>Create/Get/List/DeleteTaskPushNotificationConfig</code></td><td class="nw"><code>/tasks/{id}/pushNotificationConfigs</code></td></tr>
+    <tr><td class="nw">Extended card</td><td class="nw"><code>GetExtendedAgentCard</code></td><td class="nw"><code>GET /extendedAgentCard</code></td></tr>
+  </table></div>
+<pre class="cp"><code><span class="c"># JSON-RPC binding: PascalCase methods, service parameters as HTTP headers</span>
+POST / HTTP/1.1
+Content-Type: application/json
+Authorization: Bearer &lt;token&gt;
+A2A-Version: 1.0
+
+{"jsonrpc": "2.0", "id": 1, "method": "SendMessage",
+ "params": {"message": {"messageId": "m1", "role": "ROLE_USER",
+            "parts": [{"text": "Find a vegan lasagne recipe"}]}}}
+<span class="c"># result holds either "task" (with id, contextId, status, artifacts) or a direct "message"</span></code></pre>
+  <ul>
+    <li><code>SendMessage</code> blocks until the task reaches a terminal or interrupted state, unless the client sets <code>returnImmediately: true</code>. Options: <code>acceptedOutputModes</code>, <code>historyLength</code>, a push config.</li>
+    <li><code>ListTasks</code> pages with <code>pageSize</code> 1-100 (50 if unset); 1.0 also added <code>tenant</code> for multi-tenant agents and removed <code>/v1</code> from URLs.</li>
+  </ul>
+
+  <div class="anim" id="a-a2astream"></div>
+
+  <h3>0.3 vs 1.0 <span class="chip chg">Changed 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Item</th><th class="nw">0.3 (2025-07-30)</th><th class="nw">1.0 (2026-03-12; 1.0.1 on 2026-05-26)</th></tr>
+    <tr><td class="nw">Method names</td><td class="nw"><code>message/send</code></td><td class="nw"><code>SendMessage</code></td></tr>
+    <tr><td class="nw">State values</td><td class="nw"><code>input-required</code>, <code>completed</code></td><td class="nw"><code>TASK_STATE_INPUT_REQUIRED</code>, <code>TASK_STATE_COMPLETED</code></td></tr>
+    <tr><td class="nw">Roles</td><td class="nw"><code>user</code>, <code>agent</code></td><td class="nw"><code>ROLE_USER</code>, <code>ROLE_AGENT</code></td></tr>
+    <tr><td class="nw">Parts</td><td class="nw"><code>{"kind": "text", "text": "..."}</code></td><td class="nw"><code>{"text": "..."}</code></td></tr>
+    <tr><td class="nw">Card endpoints</td><td class="nw">a single <code>url</code></td><td class="nw"><code>supportedInterfaces[]</code></td></tr>
+    <tr><td class="nw">Version signal</td><td class="nw">none</td><td class="nw"><code>A2A-Version: 1.0</code>; empty means 0.3; mismatch returns <code>VersionNotSupportedError</code></td></tr>
+  </table></div>
+  <p class="small">Other 1.0 changes: bindings split out of the core spec, ProtoJSON enums, the spelling "canceled", <code>extendedAgentCard</code> moved into capabilities. Extensions are named by URI and requested with the <code>A2A-Extensions</code> header; a required extension the server lacks fails the request. Error codes run from -32001 (<code>TaskNotFound</code>) to -32009 (<code>VersionNotSupported</code>).</p>
+  <div class="callout aws"><b class="h">AWS note: samples still speak 0.3</b>The AgentCore Runtime A2A contract page and its samples use 0.3 (<code>message/send</code>, <code>kind</code>, <code>protocolVersion: "0.3.0"</code>), and the Strands A2A docs show 0.3-style messages (<code>"kind": "data"</code>, <code>input-required</code>). When you connect to a partner, check which version each side speaks and send the <code>A2A-Version</code> header from 1.0 clients <span class="chip v">v</span>.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"AUTH_REQUIRED hands over credentials."</b> It grants nothing. Credentials SHOULD arrive out of band and be bound to the agent that asked.</li>
+    <li><b>"Read the answer from the last message."</b> Results belong in artifacts. Messages carry status and questions.</li>
+    <li><b>"Closing the stream cancels the task."</b> A task can have several streams; closing one does not cancel it. Use <code>CancelTask</code>.</li>
+    <li><b>"The card is at agent.json."</b> That was before 0.3.0. Today it is <code>/.well-known/agent-card.json</code>.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: A2A to a partner's CTO</summary><div class="in"><p>"A2A lets our agent hand a job to yours without either of us exposing prompts, tools or data stores. You publish an Agent Card with your skills and how to authenticate. We send a message and get a task back; we follow it by streaming or a webhook, answer if it needs input, and take the result as an artifact. Version 1.0 is the target, and we send the version header so a 0.3 agent is detected rather than misread."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How do we run a job that takes an hour?</dt><dd>Send with <code>returnImmediately: true</code> and a push notification config. The agent POSTs updates to your webhook (at least once, so make the handler idempotent); <code>GetTask</code> fetches the final state.</dd>
+    <dt>Can one agent serve many customers?</dt><dd>Yes: 1.0 has a <code>tenant</code> field on interfaces and requests. Authentication and tenant isolation are still your job.</dd>
+    <dt>Which SDKs exist?</dt><dd>Official A2A SDKs for Python, JS/TS, Java, Go, .NET and Rust, plus an inspector and a test kit (<code>a2a-tck</code>).</dd>
+  </dl></div></details>
+  <div class="yt" data-id="Fbr_Solax1w" data-title="Introduction to Agent2Agent (A2A) Protocol" data-ch="Google Cloud Tech" data-len="8:00" data-min="8" data-why="Agent cards, tasks and how A2A relates to MCP. Recorded before 1.0, so method names differ."></div>
+  <div class="teach"><p class="tq">Teach it back: trace one A2A task that needs a clarifying answer, naming each state.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The client fetches the Agent Card, checks its signature, picks the first supported interface and sends SendMessage with an A2A-Version header. The server creates a task (TASK_STATE_SUBMITTED, then WORKING). It needs more information, so the task moves to TASK_STATE_INPUT_REQUIRED with a status message asking the question. The client replies with a new message carrying the same taskId and contextId. The task returns to WORKING, emits an artifact with the result, and ends in TASK_STATE_COMPLETED.</div></div>
+  <div class="quiz" data-q="d4s5"></div>
+</section>
+
+<!-- ================= D4S6 A2A VS MCP, A2A ON AWS ================= -->
+<section class="sec" id="d4s6" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>A2A vs MCP, A2A on AWS</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> use MCP when your agent needs a function or data it controls the use of, and A2A when it hands a whole task to another party's agent that plans on its own; on AWS, AgentCore Runtime serves A2A on port 9000 and Strands gives you <code>A2AServer</code> and <code>A2AAgent</code>.</p>
+
+  <div class="tw"><table class="t">
+    <tr><th class="nw"></th><th>MCP 2026-07-28</th><th>A2A 1.0</th></tr>
+    <tr><td class="nw">Who talks to whom</td><td>Host client to a server's tools, resources, prompts</td><td>App or agent to a remote, opaque agent</td></tr>
+    <tr><td class="nw">Discovery</td><td><code>server/discover</code>, <code>tools/list</code>, registries, Server Cards (Beta)</td><td>Agent Card at a well-known URI; extended card</td></tr>
+    <tr><td class="nw">Unit of work</td><td>A request or tool call; Tasks extension for long ones</td><td>A task with messages and artifacts</td></tr>
+    <tr><td class="nw">State</td><td>Stateless; server-minted handles</td><td>Stateful tasks grouped by <code>contextId</code></td></tr>
+    <tr><td class="nw">Streaming and async</td><td>Per-request SSE; <code>subscriptions/listen</code>; <code>tasks/get</code> polling</td><td><code>SendStreamingMessage</code>, <code>SubscribeToTask</code>, push webhooks, polling</td></tr>
+    <tr><td class="nw">Cancel</td><td>Over Streamable HTTP, closing that request's SSE stream cancels the request; <code>notifications/cancelled</code> is for stdio</td><td>Closing a stream does not cancel the task; call <code>CancelTask</code></td></tr>
+    <tr><td class="nw">Human input</td><td>Elicitation through MRTR</td><td><code>INPUT_REQUIRED</code>, <code>AUTH_REQUIRED</code></td></tr>
+    <tr><td class="nw">Auth</td><td>OAuth 2.1 resource server, PRM, audience check, no passthrough</td><td>Card security schemes (API key, HTTP, OAuth 2.0, OIDC, mTLS); signed cards</td></tr>
+    <tr><td class="nw">Wire</td><td>JSON-RPC 2.0 over stdio or Streamable HTTP</td><td>JSON-RPC 2.0, gRPC or HTTP+JSON</td></tr>
+    <tr><td class="nw">Version signal</td><td><code>MCP-Protocol-Version</code> (a date)</td><td><code>A2A-Version</code> (Major.Minor)</td></tr>
+    <tr><td class="nw">Typical use</td><td>Give an agent tools; expose a SaaS to Claude, ChatGPT, Kiro</td><td>Delegate to another team's or vendor's agent</td></tr>
+  </table></div>
+
+  <div id="w-a2avsmcp"></div>
+
+  <div id="dg-a2aaws"></div>
+
+  <h3>The AgentCore Runtime A2A contract</h3>
+  <ul>
+    <li>Container on <code>0.0.0.0</code>, port <b>9000</b>, JSON-RPC at <b>POST /</b>; the card at <code>GET /.well-known/agent-card.json</code>; <code>GET /ping</code> returns <code>{"status": "Healthy"}</code> or <code>HealthyBusy</code>. Port and path can be changed with <code>protocolConfiguration</code>.</li>
+    <li>Auth: SigV4, or an OAuth Bearer token plus the session header <code>X-Amzn-Bedrock-AgentCore-Runtime-Session-Id</code>. Errors use codes -32051 to -32055 with real HTTP status codes, so parse the body on non-2xx.</li>
+    <li>For comparison on the same Runtime: HTTP on 8080 at <code>/invocations</code>, MCP on 8000 at <code>/mcp</code>, AG-UI on 8080 at <code>/invocations</code> or <code>/ws</code> (Day 5 covers the contracts).</li>
+  </ul>
+
+  <h3>Strands on both sides</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c"># server.py   pip install 'strands-agents[a2a]'</span>
+from strands import Agent
+from strands.multiagent.a2a import A2AServer
+<span class="c"># model = BedrockModel(...) and the get_invoice @tool as on Day 2</span>
+
+def create_agent(context_id: str) -&gt; Agent:   <span class="c"># one agent per A2A context</span>
+    return Agent(name="Billing Agent",
+                 description="Explains invoices and refund status.",
+                 model=model, tools=[get_invoice],
+                 callback_handler=None)
+
+A2AServer(agent_factory=create_agent).serve()   <span class="c"># 127.0.0.1:9000 by default</span></code></pre>
+  </div><div>
+<pre class="cp"><code><span class="c"># client.py</span>
+from strands.agent.a2a_agent import A2AAgent
+
+billing = A2AAgent(endpoint="http://localhost:9000")   <span class="c"># reads the card</span>
+result = billing("Why was invoice 881 charged twice?")
+print(result.message)                                    <span class="c"># an AgentResult, like a local agent</span>
+
+<span class="c"># Authenticated endpoint: A2AAgent(endpoint=..., client_config=ClientConfig(httpx_client=...))</span>
+<span class="c"># for SigV4, OAuth or bearer tokens; timeout defaults to 300 s</span></code></pre>
+  </div></div>
+  <ul>
+    <li><code>A2AServer(agent=...)</code> is deprecated: it serializes every request through one agent. <code>agent_factory</code> gives each <code>context_id</code> its own agent; <code>max_contexts</code> is 1000 with least-recently-used eviction.</li>
+    <li><b>"<code>context_id</code> is not an authentication boundary"</b> (Strands docs): a caller who knows another caller's id can attach to that conversation. Enforce identity at the transport or a gateway.</li>
+    <li><code>A2AAgent</code> works as a tool and as a Graph node (Python), not inside a Swarm. Answering an interrupt from the remote agent needs the raw <code>a2a-sdk</code> client.</li>
+    <li><code>A2AServer</code> streams in a legacy status-update format by default (<code>enable_a2a_compliant_streaming=False</code>, with a warning). Set it to <code>True</code> when ADK, Microsoft Agent Framework or other A2A clients consume the stream.</li>
+    <li>TypeScript: <code>A2AAgent</code> from <code>@strands-agents/sdk/a2a</code> and <code>A2AExpressServer</code> from <code>@strands-agents/sdk/a2a/express</code>, default port 9000.</li>
+  </ul>
+  <div class="callout aws"><b class="h">First look: AgentCore Gateway in front of A2A</b>Gateway has HTTP passthrough targets for Runtime agents, A2A agents and external MCP servers: no aggregation or translation, path-based routing, with Gateway's inbound auth, outbound credentials and rate limits. MCP targets, by contrast, are merged into one tool list. Day 6 teaches it.</div>
+
+  <div class="callout tip"><b class="h">Mental map: the same thing elsewhere</b>Where MCP servers, MCP gateways and A2A live on other platforms (as of Dec 2026).
+    <div class="tw"><table class="t">
+      <tr><th class="nw"></th><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td class="nw">Host or expose MCP</td><td>AgentCore Runtime (port 8000, <code>/mcp</code>); Gateway turns Lambda, OpenAPI and Smithy APIs into MCP tools</td><td>APIM exposes REST APIs as MCP servers; Foundry Toolboxes share tools through "a single managed MCP endpoint"</td><td>Agent Platform builds with ADK, A2A and MCP</td><td>MCP servers for Genie Agents, AI Search, UC functions and SQL; Genie One MCP server</td><td><code>CREATE MCP SERVER ... FROM SPECIFICATION</code>; Snowflake OAuth, RBAC per tool; "Tool results leave Snowflake"</td><td>OpenAI Agents API supports MCP; Claude Platform on AWS gets MCP connector betas the same day as the Claude API</td><td>MCP SDKs (Python v2 <code>MCPServer</code>)</td></tr>
+      <tr><td class="nw">Govern and catalog</td><td>Gateway (auth, rate limits, tool search); AWS Agent Registry (private)</td><td>APIM AI gateway fronts remote MCP servers and A2A agent APIs</td><td>Agent Registry (agents, tools, MCP servers); Agent Gateway for all agent tool calls</td><td>Unity Gateway: MCP servers and skills with guardrails, rate limits, usage tracking</td><td>Cortex Agents call remote MCP servers through MCP connectors</td><td>not mapped in this guide</td><td>Public MCP Registry (preview, for aggregators)</td></tr>
+      <tr><td class="nw">A2A</td><td>Runtime A2A contract (port 9000); Gateway passthrough targets; Strands <code>A2AServer</code></td><td>APIM fronts A2A agent APIs</td><td>Created A2A; gave it to the Linux Foundation on 2025-06-23</td><td>not mapped in this guide</td><td>not mapped in this guide</td><td>not mapped in this guide</td><td>A2A 1.0 SDKs: Python, Go, Java, JavaScript, C#/.NET, Rust</td></tr>
+    </table></div>
+    <a href="day10.html#d10s2">Deep dive B: The layers to compare</a></div>
+
+  <div class="opt-blk" data-t="Lab 4: an MCP server, a Strands MCP client, then two agents over A2A" data-min="45">
+    <h3>Lab 4: local MCP and A2A <span class="chip aws">AWS</span></h3>
+    <p>Copy and paste only; run on your laptop with a sandbox AWS account. Needs Python 3.11+ (the MCP Python SDK v2 requires it), <code>pip install "mcp[cli]" "strands-agents[a2a]"</code>, and credentials for a role allowed <code>bedrock:InvokeModel</code> and <code>bedrock:InvokeModelWithResponseStream</code> on the inference profile and model you pick. Creates no AWS resources; cleanup is stopping three local processes. Everything binds to localhost.</p>
+<pre class="cp"><code><span class="c"># 1) mcp_server.py  -- run: mcp run mcp_server.py --transport streamable-http  (serves http://localhost:8000/mcp)</span>
+from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+mcp = MCPServer("Orders")
+ORDERS = {"123": {"status": "delivered", "amount": 49.0, "days_ago": 12}}
+
+@mcp.tool()
+def get_order(order_id: str) -&gt; dict:
+    """Look up one order by its id. Returns status, amount in USD and days since delivery."""
+    if order_id not in ORDERS:
+        raise ToolError(f"No order {order_id!r}. Order ids are digits, for example '123'.")
+    return ORDERS[order_id]</code></pre>
+<pre class="cp"><code><span class="c"># 2) support_a2a.py -- a Strands agent that uses the MCP server, served over A2A on :9000</span>
+from strands import Agent
+from strands.models import BedrockModel
+from strands.tools.mcp import MCPClient
+from strands.multiagent.a2a import A2AServer
+
+model = BedrockModel(model_id="&lt;an inference profile id from list-inference-profiles&gt;",
+                     region_name="us-east-1", max_tokens=2048)
+
+def create_agent(context_id: str) -&gt; Agent:
+    orders = MCPClient(url="http://localhost:8000/mcp")
+    return Agent(name="Support Agent",
+                 description="Answers questions about orders and refunds.",
+                 model=model, tools=[orders], callback_handler=None)
+
+A2AServer(agent_factory=create_agent).serve()</code></pre>
+<pre class="cp"><code><span class="c"># 3) caller.py -- the second agent calls the first over A2A</span>
+import asyncio
+from strands.agent.a2a_agent import A2AAgent
+
+async def main():
+    support = A2AAgent(endpoint="http://localhost:9000")
+    card = await support.get_agent_card()
+    print(card.name, [s.name for s in card.skills])
+    result = await support.invoke_async("Is order 123 still within a 30-day refund window?")
+    print(result.message)
+    result = await support.invoke_async("And order 999?")   <span class="c"># watch the actionable tool error</span>
+    print(result.message)
+
+asyncio.run(main())</code></pre>
+    <p class="small">What to observe: the MCP client probes <code>server/discover</code> on the v2 server; the A2A card is at <code>http://localhost:9000/.well-known/agent-card.json</code>; for the unknown order the tool raises <code>ToolError</code> with an actionable message, and the model explains it instead of guessing. Cleanup: stop the three processes (Ctrl+C). Optional: deploy the A2A agent to AgentCore Runtime on Day 5 with the AgentCore CLI, never with inbound auth set to none.</p>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Wrap every agent as an MCP tool and skip A2A."</b> Works inside one team (agents as tools). Across a trust boundary you lose task states, input requests, artifacts and per-agent auth that A2A defines.</li>
+    <li><b>"Use A2A between my own sub-agents in one process."</b> Usually overhead. Agents as tools, Swarm or Graph (Day 3) are simpler when you own both sides.</li>
+    <li><b>"context_id isolates tenants."</b> It is chosen by the client. Isolation comes from authentication.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "MCP or A2A?"</summary><div class="in"><p>"If you control how the thing is used, it is a tool: put it behind MCP. If someone else's agent should own the job end to end, plan it, maybe ask questions and come back later with a result, that is A2A. Most production systems use both: the orchestrator calls a partner's agent over A2A, and each agent reaches its own tools over MCP. On AWS both sides can run on AgentCore Runtime, each with its own inbound auth, and Gateway can front the partner's endpoint."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can an MCP tool be long-running like an A2A task?</dt><dd>Yes, with the MCP Tasks extension (Beta). Choose A2A when the other side is an autonomous agent with its own plan, not when a function is merely slow.</dd>
+    <dt>Is A2A on AgentCore Runtime 1.0?</dt><dd>The contract page and samples show 0.3. Check the SDK version your server uses and test with a 1.0 client.</dd>
+  </dl></div></details>
+  <div class="quiz" data-q="d4s6"></div>
+</section>
+
+<!-- ================= D4S7 AG-UI ================= -->
+<section class="sec" id="d4s7" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>AG-UI and agent frontends</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="agui">AG-UI</span> is an open event protocol from agent backend to user interface: a run opens with <code>RUN_STARTED</code>, streams <code>TEXT_MESSAGE_*</code>, <code>TOOL_CALL_*</code> and <code>STATE_*</code> events, and ends with <code>RUN_FINISHED</code> (possibly with an interrupt outcome) or <code>RUN_ERROR</code>; AgentCore Runtime serves it on port 8080.</p>
+
+  <div class="callout tip"><b class="h">Coming from Day 2</b>On Day 2 you streamed Strands events to a browser with your own SSE format. AG-UI standardizes that stream, so a frontend library such as CopilotKit can render any AG-UI agent: LangChain, Mastra, Google ADK, OpenAI Agents SDK, Strands, Microsoft Agent Framework and Pydantic AI are on CopilotKit's list.</div>
+
+  <div class="anim" id="a-agui"></div>
+
+  <h3>Event families</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Family</th><th>Events (wire names)</th><th>The UI does</th></tr>
+    <tr><td class="nw">Lifecycle</td><td><code>RUN_STARTED</code> (<code>threadId</code>, <code>runId</code>), optional <code>STEP_STARTED</code> / <code>STEP_FINISHED</code>, <code>RUN_FINISHED</code> or <code>RUN_ERROR</code></td><td>Spinner on, step labels, done or error. Start and finish (or error) are mandatory</td></tr>
+    <tr><td class="nw">Text message</td><td><code>TEXT_MESSAGE_START</code>, <code>TEXT_MESSAGE_CONTENT</code> (<code>delta</code>), <code>TEXT_MESSAGE_END</code>; a <code>*_CHUNK</code> shorthand</td><td>Typewriter text in one bubble per <code>messageId</code></td></tr>
+    <tr><td class="nw">Tool call</td><td><code>TOOL_CALL_START</code> (<code>toolCallId</code>, <code>toolCallName</code>), <code>TOOL_CALL_ARGS</code>, <code>TOOL_CALL_END</code>, <code>TOOL_CALL_RESULT</code></td><td>A tool card with live arguments, then the result</td></tr>
+    <tr><td class="nw">State</td><td><code>STATE_SNAPSHOT</code> (replace), <code>STATE_DELTA</code> (RFC 6902 JSON Patch), <code>MESSAGES_SNAPSHOT</code></td><td>Keep shared state (a cart, a plan, a form) in sync</td></tr>
+    <tr><td class="nw">Others</td><td>Activity, Subagent, Reasoning, Raw, Custom; Draft events under development</td><td>Progress panels, attribution to subagents</td></tr>
+  </table></div>
+  <p class="small">Every event has <code>type</code> and optional <code>timestamp</code>, <code>rawEvent</code> and <code>metadata</code> (token usage, a trace id). Events with the same <code>messageId</code> or <code>toolCallId</code> belong to one logical stream.</p>
+
+  <h3>Interrupts: approval in the UI</h3>
+  <ul>
+    <li><code>RUN_FINISHED</code> carries an optional <code>outcome</code>: <code>{"type": "success"}</code> or <code>{"type": "interrupt", "interrupts": [...]}</code>.</li>
+    <li>The frontend shows the approval or the question, then <b>starts a new run</b> whose <code>RunAgentInput</code> includes a <code>resume</code> array answering every open interrupt. This mirrors Strands interrupts (Day 2) and A2A's <code>INPUT_REQUIRED</code>.</li>
+  </ul>
+
+  <h3>AG-UI on AgentCore Runtime</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c">// POST /invocations body: RunAgentInput (passed through, not validated)</span>
+{"threadId": "thread-123", "runId": "run-456",
+ "messages": [{"id": "msg-1", "role": "user",
+               "content": "Hello, agent!"}],
+ "tools": [], "context": [], "state": {},
+ "forwardedProps": {}}</code></pre>
+  </div><div>
+  <ul>
+    <li>Container on <code>0.0.0.0</code>, port <b>8080</b> (changeable with <code>protocolConfiguration.port</code>).</li>
+    <li><code>POST /invocations</code> answers with <code>text/event-stream</code>; <code>/ws</code> is the WebSocket path for two-way traffic.</li>
+    <li>The platform adds <code>X-Amzn-Bedrock-AgentCore-Runtime-Session-Id</code> for session isolation. Auth is SigV4 or OAuth like the other protocols.</li>
+    <li>Your container decides which <code>RunAgentInput</code> fields are required.</li>
+  </ul>
+  </div></div>
+  <p class="small">Starters: <code>npx create-ag-ui-app@latest</code> and the AG-UI Dojo; AgentCore samples include an AG-UI UX example. AG-UI 1.0 publishes one JSON Schema for every event; its TypeScript, Python and .NET SDKs are generated from it, and 1.0 added subagents, metadata, multimodal tool results, interrupts and token usage, backwards compatible <span class="chip v">v</span>.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"AG-UI is a UI component library."</b> It is the protocol. CopilotKit and others build components on it.</li>
+    <li><b>"AG-UI = A2UI."</b> A2UI is a separate generative-UI widget specification. AG-UI is the event stream between agent and app.</li>
+    <li><b>"The browser should call the model and tools directly."</b> Keep the agent, its credentials and its tools on the server; the browser only renders events and sends inputs.</li>
+    <li><b>"MCP Apps and AG-UI do the same job."</b> MCP Apps (a Stable MCP extension) puts your UI inside someone else's host, such as a chat client. AG-UI streams events to your own frontend.</li>
+  </ul></div>
+  <div class="callout tip"><b class="h">Mental map: the same thing elsewhere</b>How agents reach users on other platforms (as of Dec 2026).
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>AG-UI on AgentCore Runtime (SSE or WebSocket, port 8080)</td><td>Copilot Studio and Foundry publish to Teams and Microsoft Copilot</td><td>Gemini Enterprise app, with partner agents from Oracle, Salesforce, ServiceNow</td><td>Genie One for business users</td><td>Snowflake CoWork, a ready-to-use agentic app on the Cortex Agent API</td><td>OpenAI ChatKit (embedded chat); Apps SDK built on MCP, reported to implement MCP Apps (unverified)</td><td>AG-UI 1.0 (CopilotKit); MCP Apps extension</td></tr>
+    </table></div>
+    <a href="day10.html#d10s2">Deep dive B: The layers to compare</a></div>
+  <details class="say" open><summary>Talk track: the frontend team's question</summary><div class="in"><p>"Your React team does not need to learn each agent framework. The backend emits AG-UI events: text arrives as deltas, each tool call becomes a card with its arguments and result, shared state arrives as snapshots and JSON patches, and an approval arrives as an interrupt that the UI answers by starting the next run. AgentCore Runtime serves that stream on port 8080 over SSE or WebSocket with the same IAM or OAuth auth as the rest of the agent."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>SSE or WebSocket?</dt><dd>SSE when the browser mostly listens (chat answers). WebSocket when the UI also pushes events during a run, such as voice or collaborative editing.</dd>
+    <dt>Can we show partial tool arguments?</dt><dd>Yes: <code>TOOL_CALL_ARGS</code> streams them, so the card can fill in while the model writes the call.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: which AG-UI events would a "book a meeting" agent emit, from the user's question to an approval request?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>RUN_STARTED with a threadId and runId; TEXT_MESSAGE_START and CONTENT deltas ("Let me check calendars"); TOOL_CALL_START for find_slots, TOOL_CALL_ARGS with the attendees, TOOL_CALL_END and TOOL_CALL_RESULT with three slots; a STATE_DELTA that adds the proposed slot to shared state; TEXT_MESSAGE_END; then RUN_FINISHED with outcome type interrupt asking the user to approve the booking. The UI answers by starting a new run with a resume entry for that interrupt.</div></div>
+  <div class="quiz" data-q="d4s7"></div>
+</section>

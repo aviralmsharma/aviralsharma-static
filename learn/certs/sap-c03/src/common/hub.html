@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAP-C03 in 5 days - study hub</title>
+<script>try{var s=JSON.parse(localStorage.getItem("sapc03-guide-v1:prefs")||"{}");document.documentElement.setAttribute("data-theme",s.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));}catch(e){}</script>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#1c2333;--muted:#5a6478;--line:#e2e6ef;--soft:#f7f8fc;--chip:#eef0f6;--accent:#6b4cff;--ok:#11845b;--okbg:#e5f6ee;--bad:#c62f3c;--badbg:#fdecee;--fill:#1c2333;
+--l100:#159a5a;--l200:#2d6be0;--l300:#8a3ffc;--l400:#e2680a;--fs:16px;--zebra:#f4f6f9}
+html[data-theme=dark]{--bg:#000;--card:#000;--ink:#e3e8f3;--muted:#949fb8;--line:#222;--soft:#0e0e0e;--chip:#161616;--ok:#4fd39a;--okbg:#11301f;--bad:#ff7d8a;--badbg:#3a1a21;--fill:#fff;--zebra:#121212;color-scheme:dark}
+:root{--accent:#0972d3}
+tr:nth-child(even) td{background:var(--zebra)}
+html[data-theme=dark] a{color:#86acff}
+*{box-sizing:border-box}
+html{font-size:var(--fs)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;line-height:1.6}
+a{color:#2d6be0}
+header{position:sticky;top:0;z-index:5;background:#0f1b2a;color:#fff;padding:14px 26px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+html[data-theme=dark] header{background:#030508;border-bottom:1px solid #141a27}
+header b{font-size:1.15rem}
+header .sub{font-size:.82rem;color:#9aa5c0;flex:1;min-width:0}
+header button{background:#26304a;color:#fff;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:700;font-size:.8rem;white-space:nowrap}
+.pbar{height:6px;background:#26304a;border-radius:6px;overflow:hidden;width:100%}
+.pbar i{display:block;height:100%;width:0;background:#fff}
+main{max-width:1060px;margin:0 auto;padding:22px 22px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 22px;margin:0 0 18px;min-width:0}
+h2{margin:0 0 10px;font-size:1.25rem}
+h3{margin:16px 0 6px;font-size:1.02rem}
+.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.day{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--soft);min-width:0;display:flex;flex-direction:column;gap:6px}
+.day.off{opacity:.55}
+.day h3{margin:0;display:flex;align-items:center;gap:8px}
+.day .n{background:var(--accent);color:#fff;border-radius:8px;padding:0 8px;font-size:.85rem;white-space:nowrap;flex:none}
+.day .st{font-size:.86rem}
+.day .parts{font-size:.84rem;color:var(--muted);margin:0;padding-left:1.1em}
+.bar{height:6px;background:var(--chip);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--fill)}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;font-size:.92rem}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{border-bottom:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{background:var(--soft)}
+.chip{display:inline-block;font-size:.72rem;font-weight:700;border-radius:5px;padding:1px 7px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.btn{font:inherit;font-size:.86rem;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 13px;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.small{font-size:.84rem;color:var(--muted)}
+@media (max-width:600px){main{padding:12px}.card{padding:14px}header .sub{display:none}.days{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
+#setbk{position:fixed;inset:0;background:rgba(0,7,22,.5);z-index:100;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px}
+#setbk[hidden]{display:none}
+#setdlg{width:400px;max-width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.sethd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+#setdlg button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+@media (pointer:coarse){.btn{min-height:40px}}
+/* AWS 2026 skin (same switch as the day pages) */
+html[data-skin=aws]{--bg:#fff;--card:#fff;--ink:#0f141a;--muted:#5f6b7a;--line:#e9ebed;--soft:#f9f9fa;--chip:#f3f3f7;--zebra:#f9f9fa;--accent:#0f141a}
+html[data-skin=aws][data-theme=dark]{--bg:#000;--card:#000;--ink:#dedee3;--muted:#a4a4ad;--line:#232b37;--soft:#0b0d10;--chip:#161d26;--zebra:#0b0f14;--accent:#fff}
+html[data-skin=aws] body{font-family:"Amazon Ember Display","Amazon Ember","Open Sans","Helvetica Neue",Roboto,Arial,sans-serif}
+html[data-skin=aws] header{background:#0f141a}
+html[data-skin=aws] header button{background:none;border:1px solid #424650;border-radius:8px}
+html[data-skin=aws] header button:hover{background:#232b37}
+html[data-skin=aws] .pbar{background:#232b37}
+/* hover: slightly different background on the card under the mouse */
+:root{--cardhover:#f6f8fb}
+html[data-theme=dark]{--cardhover:#0d0f12}
+.day{transition:background-color .15s}
+.day:hover{background:var(--cardhover)}
+html[data-skin=aws][data-theme=dark] header{background:#000;border-bottom:1px solid #232b37}
+html[data-skin=aws] .card{border-radius:16px;box-shadow:0 1px 1px rgba(0,7,22,.05),0 0 1px rgba(0,7,22,.12)}
+html[data-skin=aws] .day{border-radius:12px;background:var(--card)}
+html[data-skin=aws][data-theme=dark] .day .n,html[data-skin=aws][data-theme=dark] .btn.pri{color:#0f141a}
+html[data-skin=aws] a{color:#006ce0}
+html[data-skin=aws][data-theme=dark] a{color:#42b4ff}
+html[data-skin=aws] a.btn{color:var(--ink)}
+html[data-skin=aws] a.btn.pri{color:#fff}
+html[data-skin=aws][data-theme=dark] a.btn.pri{color:#0f141a}
+html[data-skin=aws] .tiles{display:inline-flex;gap:3px}
+.tiles{display:none}
+.tiles i{width:14px;height:14px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center}
+.tiles i::after{content:"";width:6px;height:6px;border-radius:50%;background:#0f141a}
+</style>
+</head>
+<body>
+<header>
+  <span class="tiles" aria-hidden="true"><i style="background:#ff9900"></i><i style="background:#ff5ca8"></i><i style="background:#3c6df0"></i><i style="background:#9fd356"></i></span><b>SAP-C03 in 5 days</b><span class="sub">AWS Certified Solutions Architect - Professional: learn the concepts, then pass the exam</span>
+  <button id="setbtn" title="Settings: theme, look, text size">&#9881; Settings</button>
+  <div class="pbar"><i id="pall"></i></div>
+</header>
+<div id="setbk" hidden><div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="seth">
+  <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button">Close</button></div>
+  <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
+  <div class="setrow"><span>Look</span><button id="skn" type="button"></button></div>
+  <div class="setrow"><span>Page text</span><span><button id="fsm" type="button">A-</button> <b id="fsv"></b> <button id="fsp" type="button">A+</button></span></div>
+  <p class="small">These apply to every page of the guide. Reset a day's progress from Settings on that day's page.</p>
+</div></div>
+<main>
+<div class="card">
+  <h2>Your five days</h2>
+  <p class="small">About 5 to 5.5 hours of study a day plus up to an hour of breaks. Each day page has its own study timer, mini quizzes after every section and a day exam at the end. Progress below is read from the day pages (stored in this browser).</p>
+  <div class="days" id="days"></div>
+</div>
+
+<div class="card">
+  <h2>After Day 5: final prep</h2>
+  <div class="days">
+    <div class="day"><h3>Mock exam</h3><div class="small">75 questions in 180 minutes, drawn by the real domain weights (D1 19, D2 19, D3 11, D4 11, D5 15). Also a half mock, untimed domain drills and a retry of every question you missed. Results by domain and task, with links back to the sections to re-read.</div><div class="st" id="mockst"></div><div><a class="btn pri" href="mock.html">Open the mock exam</a></div></div>
+    <div class="day"><h3>Revision sheet</h3><div class="small">15-20 minutes for the night before or the morning of the exam: the deciding details, numbers, changed values, retired services and traps from all five days. Printable.</div><div><a class="btn pri" href="revision.html">Open the revision sheet</a></div></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>How to work through a day</h2>
+  <ul>
+    <li>Press <b>Start</b> on the timer in the day page's sidebar. It plans the day from the section minutes and shows when you will finish.</li>
+    <li>Read top to bottom. Each section goes from the basics (L100) to design trade-offs (L400) and never uses an idea before it has been explained.</li>
+    <li>Step through every animation. When a yellow <b>Predict</b> box appears, answer in your head first.</li>
+    <li>Do the mini quiz at the end of each section: 80% marks it <b>ready</b>. Every option explains why it is right or wrong.</li>
+    <li>Topic you already know? Use <b>Hide optional</b> in the sidebar and skim; the quiz tells you if you really know it.</li>
+    <li>Finish with the <b>day exam</b>: full-length scenario questions, 2.4 minutes each, like the real exam.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>The exam in one screen</h2>
+  <div class="kv">
+    <b>Exam</b><span>SAP-C03, live since 17 Nov 2026 (replaced SAP-C02)</span>
+    <b>Questions</b><span>75 in 180 minutes (65 scored, 10 unscored and not marked) - 2.4 minutes per question</span>
+    <b>Types</b><span>Multiple choice (1 of 4) and multiple response (2 or more of 5 or more; all must be right)</span>
+    <b>Pass</b><span>750 on a 100-1,000 scale, compensatory (no minimum per domain), no penalty for guessing</span>
+  </div>
+  <h3>Domains and where they are taught</h3>
+  <table>
+    <tr><th>Domain</th><th>Weight</th><th>Questions of 75</th><th>Taught on</th></tr>
+    <tr><td>D1 Architecture design and implementation built for the cloud</td><td>25%</td><td>19</td><td>Day 1 (networks), Day 2 (hybrid, edge, storage), Day 3 (compute, events, data), Day 4 (GenAI)</td></tr>
+    <tr><td>D2 Security, compliance, and governance</td><td>25%</td><td>19</td><td>Day 1 (accounts, identity), Day 2 (encryption, logging, compliance), Day 4 (responsible AI)</td></tr>
+    <tr><td>D3 Cost-optimized architecture design</td><td>15%</td><td>11</td><td>Day 4 (cost, AI cost)</td></tr>
+    <tr><td>D4 Resilience, migration, and business continuity</td><td>15%</td><td>11</td><td>Day 5</td></tr>
+    <tr><td>D5 Operational excellence and automation</td><td>20%</td><td>15</td><td>Day 5 (IaC, pipelines, observability), Day 4 (AI evaluation)</td></tr>
+  </table>
+  <p class="small">Plan, research and fact sources: <code>PLAN.md</code>, <code>RESEARCH.md</code> and <code>research/</code> in this folder. AWS's free Official Practice Question Set (20 questions) on AWS Skill Builder is a good check after Day 5.</p>
+</div>
+
+<div class="card">
+  <h2>Progress backup</h2>
+  <p class="small">Progress lives in this browser's storage (Edge or Chrome share it across these local pages). Export it to a file to move it or keep a copy.</p>
+  <button class="btn" id="exp">Export progress</button> <label class="btn">Import progress<input type="file" id="imp" accept=".json" hidden></label>
+</div>
+<p class="small" style="text-align:center">Feedback? Route request to @aviaws</p>
+</main>
+<script>
+'use strict';
+var DAYS = {{DAYS}};
+var BUILT = {{BUILT}};
+var ROOT = 'sapc03-guide-v1';
+function get(k){ try { return JSON.parse(localStorage.getItem(k)) || {}; } catch(e){ return {}; } }
+var prefs = get(ROOT + ':prefs');
+function savePrefs(){ try { localStorage.setItem(ROOT + ':prefs', JSON.stringify(prefs)); } catch(e){} }
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function hm(min){ min = Math.round(min); return Math.floor(min / 60) + ':' + ('0' + min % 60).slice(-2); }
+function applyPrefs(){
+  document.documentElement.setAttribute('data-theme', prefs.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  document.documentElement.setAttribute('data-skin', prefs.skin === 'classic' ? 'classic' : 'aws');
+  document.documentElement.style.setProperty('--fs', (prefs.fs || 16) + 'px');
+  document.getElementById('thm').textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark';
+  document.getElementById('skn').textContent = prefs.skin === 'classic' ? 'Classic (switch to AWS 2026)' : 'AWS 2026 (switch to classic)';
+  document.getElementById('fsv').textContent = (prefs.fs || 16) + 'px';
+}
+document.getElementById('skn').onclick = function(){ prefs.skin = prefs.skin === 'classic' ? 'aws' : 'classic'; savePrefs(); applyPrefs(); };
+(function(){
+  var bk = document.getElementById('setbk');
+  document.getElementById('setbtn').onclick = function(){ bk.hidden = false; document.getElementById('setx').focus(); };
+  document.getElementById('setx').onclick = function(){ bk.hidden = true; };
+  bk.addEventListener('click', function(e){ if (e.target === bk) bk.hidden = true; });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') bk.hidden = true; });
+})();
+document.getElementById('thm').onclick = function(){ prefs.theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; savePrefs(); applyPrefs(); };
+document.getElementById('fsm').onclick = function(){ prefs.fs = Math.max(13, (prefs.fs || 16) - 1); savePrefs(); applyPrefs(); };
+document.getElementById('fsp').onclick = function(){ prefs.fs = Math.min(22, (prefs.fs || 16) + 1); savePrefs(); applyPrefs(); };
+applyPrefs();
+function render(){
+  var html = '', allRead = 0, allSec = 0;
+  DAYS.forEach(function(d){
+    var st = get(ROOT + ':' + d.id), secs = d.sections.filter(function(s){ return s.id !== 'exam'; });
+    var plan = d.sections.reduce(function(a, s){ return a + s.min; }, 0);
+    var read = secs.filter(function(s){ return st.read && st.read[s.id]; }).length;
+    var ready = secs.filter(function(s){ var r = st.q && st.q[s.id]; return r && r.c / r.t >= 0.8; }).length;
+    var tm = st.tm || {}, studied = ((tm.acc || 0) + (tm.run ? Date.now() - tm.run : 0)) / 60000;
+    var ex = st.q && st.q.exam;
+    allRead += read; allSec += secs.length;
+    var parts = []; d.sections.forEach(function(s){ if (s.g && s.g !== 'Start' && s.g !== 'End of day' && parts.indexOf(s.g) < 0) parts.push(s.g); });
+    var on = BUILT[d.id];
+    html += '<div class="day' + (on ? '' : ' off') + '"><h3><span class="n">Day ' + d.n + '</span>' + esc(d.title.replace(/^Day \d+ - /, '')) + '</h3>' +
+      '<div class="small">' + esc(d.subtitle) + '</div>' +
+      '<ul class="parts">' + parts.map(function(p){ return '<li>' + esc(p.replace(/^Part [A-D] - /, '')) + '</li>'; }).join('') + '</ul>' +
+      '<div class="st">' + secs.length + ' sections &middot; ' + hm(plan) + ' study + ' + hm(d.breakMin) + ' breaks</div>' +
+      '<div class="bar" title="Sections marked read"><i style="width:' + (100 * read / secs.length).toFixed(0) + '%"></i></div>' +
+      '<div class="st">Read ' + read + '/' + secs.length + ' &middot; quizzes ready ' + ready + '/' + secs.length + ' &middot; studied ' + hm(studied) + (ex ? ' &middot; day exam <b class="' + (ex.c / ex.t >= 0.8 ? 'ok' : 'bad') + '">' + ex.c + '/' + ex.t + '</b>' : '') + '</div>' +
+      (on ? '<div><a class="btn pri" href="' + d.file + '">Open Day ' + d.n + '</a></div>' : '<div class="small">Being written. It appears here when it is built.</div>') + '</div>';
+  });
+  document.getElementById('days').innerHTML = html;
+  var mh = get(ROOT + ':mock-history').list, ms = document.getElementById('mockst');
+  if (Array.isArray(mh) && mh.length) { var last = mh[mh.length - 1]; ms.innerHTML = mh.length + ' attempt' + (mh.length > 1 ? 's' : '') + ' &middot; last: ' + esc(last.mode) + ' <b class="' + (last.c / last.t >= 0.75 ? 'ok' : 'bad') + '">' + Math.round(100 * last.c / last.t) + '%</b>'; } else ms.textContent = 'No attempts yet.';
+  document.getElementById('pall').style.width = (allSec ? 100 * allRead / allSec : 0).toFixed(1) + '%';
+}
+render();
+setInterval(render, 15000);
+window.addEventListener('focus', render);
+document.getElementById('exp').onclick = function(){
+  var all = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf(ROOT) === 0) all[k] = localStorage.getItem(k); }
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(all, null, 1)], {type:'application/json'}));
+  a.download = 'sapc03-progress-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+};
+document.getElementById('imp').onchange = function(e){
+  var f = e.target.files[0]; if (!f) return; var r = new FileReader();
+  r.onload = function(){ try { var all = JSON.parse(r.result), n = 0; Object.keys(all).forEach(function(k){ if (k.indexOf(ROOT) === 0) { localStorage.setItem(k, all[k]); n++; } }); alert('Imported ' + n + ' entries.'); render(); } catch(x){ alert('Not a progress file.'); } };
+  r.readAsText(f);
+};
+</script>
+</body>
+</html>

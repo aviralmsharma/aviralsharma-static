@@ -1,0 +1,279 @@
+<!-- ================= D6S6 KNOWLEDGE: MEMORY VS RAG ================= -->
+<section class="sec" id="d6s6" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Knowledge: memory vs RAG</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> put what this user said and prefers in Memory, put the company's documents in a knowledge base and retrieve them (RAG), and put only what this step needs in the context window; on AWS the documents usually go to a <span class="g" data-g="kbmanaged">Managed Knowledge Base</span> that agents query as a Gateway tool.</p>
+
+  <h3>Three places knowledge lives</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Place</th><th>Holds</th><th>Written by</th><th>Lifetime</th><th class="nw">AWS service</th></tr>
+    <tr><td class="nw">Context window</td><td>The prompt, recent turns, tool results for this step</td><td>Your code, each call</td><td>One request</td><td class="nw">The model (Day 1)</td></tr>
+    <tr><td class="nw">Memory</td><td>What happened with this user: turns, facts, preferences, summaries</td><td>The conversation, then extraction</td><td>Days to a year, per actor</td><td class="nw">AgentCore Memory</td></tr>
+    <tr><td class="nw">Knowledge base</td><td>Shared documents: policies, manuals, wikis, tickets, product data</td><td>An ingestion job from your sources</td><td>Until the source changes and you resync</td><td class="nw">Bedrock Knowledge Bases</td></tr>
+  </table></div>
+
+  <div id="dg-know"></div>
+
+  <h3>Two kinds of Bedrock knowledge base</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Feature</th><th>Managed Knowledge Base (recommended by AWS)</th><th>Customer-managed Knowledge Base</th></tr>
+    <tr><td class="nw">Store</td><td>Auto-scaling store run by Bedrock</td><td>You choose and run it: OpenSearch Serverless or managed clusters, S3 Vectors, Aurora, Neptune Analytics (GraphRAG), Pinecone, Redis Enterprise Cloud, MongoDB Atlas</td></tr>
+    <tr><td class="nw">Embedding and reranking</td><td>Managed models at no extra cost, or your Bedrock embedding model (float32, 1024 dimensions)</td><td>Any Bedrock embedding model; your own reranker</td></tr>
+    <tr><td class="nw">Search</td><td>Always hybrid (keyword + semantic); <span class="g" data-g="agenticretr">agentic retrieval</span></td><td>Your choice of strategy; no agentic retrieval</td></tr>
+    <tr><td class="nw">Connectors</td><td>S3, SharePoint, Confluence, Web Crawler, Google Drive, OneDrive, Custom; ACL filtering per document (not Web Crawler)</td><td>S3 and Custom</td></tr>
+    <tr><td class="nw">Gateway and Quick</td><td>Native AgentCore Gateway connector; Amazon Quick integration</td><td>Not supported</td></tr>
+    <tr><td class="nw">Status</td><td>GA Jun 2026 <span class="chip chg">Changed 2026</span></td><td>The original Knowledge Bases model</td></tr>
+  </table></div>
+
+  <h3>The Gateway connector: two tools</h3>
+  <div class="two"><div>
+    <ul>
+      <li><b><code>Retrieve</code></b>: one hybrid search; the agent sends only <code>retrievalQuery.text</code>, the knowledge base is bound to the target. Up to 100 results; metadata filters and reranking set by the administrator.</li>
+      <li><b><code>AgenticRetrieveStream</code></b>: plans, runs several retrieval steps across knowledge bases, may expand to full documents, streams progress as MCP notifications and returns results plus a cited answer (turn the answer off with <code>generateResponse: false</code>). The administrator caps <code>maxAgentIteration</code> and can attach a guardrail.</li>
+      <li><b>Per-user permissions</b>: your application, not the model, passes <code>userContext</code>; the gateway does not fill it from the caller's identity.</li>
+    </ul>
+  </div><div>
+<pre class="cp"><code>{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+ "params": {"name": "managed-kb___Retrieve",
+   "arguments": {
+     "retrievalQuery": {"text": "refund window for laptops"},
+     "userContext": {"userId": "user@example.com"}}}}
+<span class="c">// userContext only if the target exposes it</span>
+<span class="c">// (parameterOverrides) and the app sets it</span></code></pre>
+  </div></div>
+
+  <h3>S3 Vectors in one paragraph</h3>
+  <p><span class="g" data-g="s3vec">Amazon S3 Vectors</span> stores vectors in S3 vector buckets and indexes with sub-second queries and no servers to run; AWS positions it for infrequent query workloads where cost matters more than latency. With a customer-managed knowledge base: 1-4,096 dimensions, cosine or Euclidean, float32 only, up to 1 KB of custom metadata and 35 metadata keys per vector.</p>
+
+  <div id="w-kchoose"></div>
+
+  <div class="callout tip"><b class="h">Mental map: managed retrieval elsewhere</b>
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>Self-managed</th></tr>
+      <tr><td>Bedrock Knowledge Bases</td><td>Foundry IQ knowledge bases (Azure AI Search)</td><td>RAG Engine; Vector Search</td><td>Databricks AI Search (renamed from Vector Search)</td><td>Cortex Search (hybrid, no index to maintain)</td><td>pgvector on Aurora, OpenSearch k-NN</td></tr>
+    </table></div>
+    As of Dec 2026. More: <a href="day11.html#d11s2">Deep dive C: Vector stores on AWS</a>, <a href="day10.html#d10s2">Deep dive B: The layers to compare</a>.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Memory replaces RAG."</b> Memory holds per-user history; a knowledge base holds shared documents. Most support agents need both.</li>
+    <li><b>"Guardrails check what the knowledge base returns."</b> Bedrock Guardrails on a knowledge base query apply to the input and the generated response, not to the retrieved references. Retrieved text can carry an injection (Day 7).</li>
+    <li><b>"The model should pass the user ID for ACL filtering."</b> The application sets <code>userContext</code>; a model-chosen value is a privilege escalation.</li>
+    <li><b>"Bigger context windows make retrieval unnecessary."</b> Cost per call and context rot (Day 1) grow with every token; retrieval keeps the context small and current.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: memory or RAG?</summary><div class="in"><p>"Ask what the agent needs to know and who it belongs to. Your refund policy and product manuals are shared and change when the documents change: that is a knowledge base, and the managed one plugs straight into the gateway as a tool, with per-user permissions from SharePoint or Confluence. What this customer told us last week is theirs alone: that is Memory. Everything else stays out of the prompt."</p></div></details>
+  <div class="teach"><p class="tq">Teach it back: where do a customer's delivery preference and the company's returns policy live, and how does the agent read each?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The preference belongs to one user, so it lives in AgentCore Memory: the user preference strategy extracts it from the conversation into /preferences/{actorId}/, and the session manager retrieves it at the start of later sessions. The returns policy is a shared document, so it lives in a Bedrock knowledge base, ideally a Managed Knowledge Base synced from SharePoint or S3; the agent calls it through the Gateway connector's Retrieve tool (or AgenticRetrieveStream for multi-part questions), with userContext set by the app when documents carry ACLs.</div></div>
+  <div class="quiz" data-q="d6s6"></div>
+</section>
+
+<!-- ================= D6S7 AGENT REGISTRY ================= -->
+<section class="sec" id="d6s7" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>AWS Agent Registry</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="agentregistry">AWS Agent Registry</span> is a governed catalog of the MCP servers, A2A agents, skills and other resources your organization has, with publish and approve steps, search for people and agents, auto-detection and quarantine; it is not on the request path.</p>
+
+  <h3>Record types and roles</h3>
+  <div class="two"><div>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Record</th><th>Validated against</th></tr>
+      <tr><td class="nw">MCP</td><td>The MCP schema</td></tr>
+      <tr><td class="nw">Agent</td><td>An A2A agent card (Day 4)</td></tr>
+      <tr><td class="nw">Skill</td><td><code>SKILL.md</code> per agentskills.io; optional zip package from S3 or GitHub, served with SHA-256 (Nov 2026)</td></tr>
+      <tr><td class="nw">Custom</td><td>Any JSON</td></tr>
+      <tr><td class="nw">Web bot</td><td>An identity that AWS WAF recognizes</td></tr>
+    </table></div>
+  </div><div>
+    <ul>
+      <li><b>Administrator</b> creates the registry.</li>
+      <li><b>Publisher</b> drafts a record and submits it.</li>
+      <li><b>Curator</b> approves, rejects or deprecates.</li>
+      <li><b>Consumers</b> (people and agents) see approved records only.</li>
+      <li>EventBridge events cover the lifecycle; RAM shares a registry with ReadOnly, Consumer, Publisher and Admin permissions.</li>
+    </ul>
+  </div></div>
+
+  <div class="anim" id="a-reg"></div>
+
+  <h3>Search and discovery</h3>
+  <ul>
+    <li><code>searchType</code> KEYWORD, SEMANTIC or HYBRID (default HYBRID). Keyword returns up to 1,000 results in pages of 50; semantic and hybrid up to 20. Semantic search uses cross-Region inference: check that against your residency rules.</li>
+    <li>A native MCP endpoint (<code>InvokeRegistryMcp</code>) lets an agent search the catalog itself, with the tool <code>search_discoverable_registry_records_paginated</code>. Inbound auth is IAM or JWT.</li>
+    <li>Auto-detection across AWS Organizations; since Dec 2026 also EKS Deployments (label <code>agent-registry.amazonaws.com/workload-type</code>), AWS DevOps Agent spaces and AWS Quick agents.</li>
+    <li><b>Quarantine</b> (Dec 2026): <code>QuarantineRegisteredWorkload</code> makes Runtime deny new calls and stop live sessions of that agent.</li>
+  </ul>
+
+  <h3>Three layers that people confuse</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Layer</th><th>Answers</th><th class="nw">On the request path?</th></tr>
+    <tr><td class="nw">Registry</td><td>What exists, who owns it, is it approved?</td><td class="nw">No</td></tr>
+    <tr><td class="nw">Gateway</td><td>What may this agent call, with which credential and policy?</td><td class="nw">Yes</td></tr>
+    <tr><td class="nw">Router (inference target, Bedrock routing)</td><td>Which model answers this request?</td><td class="nw">Yes</td></tr>
+  </table></div>
+
+  <div class="callout mis"><b class="h">The namespace moved <span class="chip chg">Changed 2026</span></b>The registry launched in the <code>agent-registry</code> namespace on 6 Aug 2026 (GA that month). The old <code>bedrock-agentcore</code> registry namespace shut down on <b>30 Oct 2026</b>, not 17 Sep as early notes said. New names: IAM prefix <code>agent-registry:*</code>, ARNs <code>arn:aws:agent-registry:...</code>, CLI <code>aws agent-registry</code>, CloudWatch <code>AWS/AgentRegistry</code>, endpoints <code>agent-registry.{region}.api.aws</code>. Pre-August samples and policies need updating.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Registering a tool makes it callable."</b> The registry describes it. The agent still calls it through a gateway or directly, with its own auth.</li>
+    <li><b>"Quarantine is a registry flag only."</b> It reaches Runtime: new calls are denied and live sessions stop.</li>
+    <li><b>"Registry is in every Region."</b> About ten Regions (Dec 2026), including GovCloud (US-West); check the Regions page.</li>
+  </ul></div>
+  <p class="small">Price (pricing page, 2026-12-21): each month 5,000 records, 1M Search calls and 2M Get or List calls are free; then $0.40 per 1,000 records, $0.020 per 1,000 Search calls and $0.004 per 1,000 Get or List calls. CloudFormation has no Registry resource type yet.</p>
+  <details class="say" open><summary>Talk track: "we have 40 agents and nobody knows what they do"</summary><div class="in"><p>"The registry gives you one catalog: every MCP server, agent and skill, who owns it and whether it is approved. Auto-detection finds the agents teams launched without telling anyone, in AgentCore and on EKS. Agents can search it over MCP to find an approved tool instead of hard-coding one. If one misbehaves, quarantine stops its sessions at once."</p></div></details>
+  <div class="teach"><p class="tq">Teach it back: how are Registry, Gateway and a model router different?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The registry is a catalog off the request path: it records which MCP servers, agents and skills exist, who published them and whether a curator approved them, and lets people and agents search it. The gateway is on the request path: it decides which targets an agent can call, adds credentials and runs policy. A router, such as a gateway inference target, decides which model answers a model request. Quarantine is the one registry action that reaches the request path, through Runtime.</div></div>
+  <div class="quiz" data-q="d6s7"></div>
+</section>
+
+<!-- ================= D6S8 PAYMENTS ================= -->
+<section class="sec" id="d6s8" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>AgentCore Payments</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="acpayments">AgentCore Payments</span> lets an agent pay for APIs and content with micropayments over <span class="g" data-g="x402">x402</span> or MPP inside a <span class="g" data-g="paysession">payment session</span> with a spending cap, and lets a shopping agent take buyers' payments through your Amazon Pay, Stripe or PayPal account (agentic commerce).</p>
+
+  <div class="callout tip"><b class="h">Coming from Day 4</b>Day 4 taught the protocols: a server answers HTTP 402 with what it wants, the client signs a payment and retries, and the server returns the content. Payments is the managed wallet, budget and credential side of that loop, so your agent code does not hold keys or decide how much it may spend.</div>
+
+  <h3>Two jobs</h3>
+  <div class="two"><div>
+    <h4>The agent pays (micropayments)</h4>
+    <ul>
+      <li>x402 (schemes <code>exact</code> and <code>upto</code>, the latter for metered pay-per-inference) or MPP.</li>
+      <li>Wallet connectors: Coinbase CDP (needs an AWS Marketplace subscription) and Stripe Privy; or <code>AwsBilling</code> to pay AWS Marketplace x402 sellers on your AWS bill.</li>
+      <li>The Coinbase x402 Bazaar MCP server exposes 10,000+ paid x402 endpoints through Gateway.</li>
+    </ul>
+  </div><div>
+    <h4>The agent sells (agentic commerce, Nov 2026)</h4>
+    <ul>
+      <li>Your shopping agent checks out through your own Amazon Pay, Stripe or PayPal account, in USD or EUR.</li>
+      <li>A buyer approval widget collects a signed mandate, valid 15 minutes after approval.</li>
+      <li>No AgentCore fee for agentic commerce; micropayments pay the wallet provider's per-operation fee.</li>
+    </ul>
+  </div></div>
+
+  <div class="anim" id="a-pay"></div>
+
+  <h3>The resources</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Resource</th><th>What it is</th></tr>
+    <tr><td class="nw">PaymentManager</td><td>The top resource: authorizer <code>AWS_IAM</code> or <code>CUSTOM_JWT</code>, an IAM role, and a workload identity in Identity</td></tr>
+    <tr><td class="nw">PaymentConnector</td><td><code>CoinbaseCDP</code>, <code>StripePrivy</code>, <code>AwsBilling</code> (at most one), <code>AmazonPay</code>, <code>Stripe</code>, <code>PayPal</code></td></tr>
+    <tr><td class="nw">PaymentCredentialProvider</td><td>Provider credentials, kept in Identity and fetched with <code>GetResourcePaymentToken</code></td></tr>
+    <tr><td class="nw">PaymentSession</td><td>Expiry, <code>maxSpendAmount</code> and <code>currency</code>: the budget for one task</td></tr>
+    <tr><td class="nw">PaymentInstrument</td><td>An embedded crypto wallet, one per chain</td></tr>
+    <tr><td class="nw">PaymentIntent</td><td>Commerce checkout: CREATED, INITIATED, AUTHORIZED, then captured, or FAILED or CANCELLED</td></tr>
+  </table></div>
+  <p><b>Two roles, by design</b>: the ManagementRole cannot execute payments; a separate ProcessPaymentRole calls <code>ProcessPayment</code>. Keep them with different principals for separation of duties.</p>
+  <p class="small">Strands: <code>AgentCorePaymentsPlugin</code>; CLI 0.19.0+: <code>agentcore add payment-manager</code> and <code>payment-connector</code>. GA Aug 2026 in 12 Regions for paying; agentic commerce in 5 (us-east-1, us-east-2, us-west-2, eu-west-1, eu-west-3).</p>
+
+  <div id="dg-pay"></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Session caps cover every payment."</b> Spend limits apply to wallet and AWS Billing payments. Agentic-commerce intents are controlled by buyer approval instead.</li>
+    <li><b>"A failed payment burns budget."</b> A failed signing does not count against the session budget.</li>
+    <li><b>"Payments is preview and 4 Regions."</b> That was the May 2026 preview. GA came in Aug 2026 with 12 Regions <span class="chip chg">Changed 2026</span>.</li>
+    <li><b>"Gateway rate limits cap what the agent spends."</b> They count requests. Money is capped per payment session.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: letting an agent spend money</summary><div class="in"><p>"Paid APIs and data now answer agents with HTTP 402 and a price. Instead of giving the agent a card, each task gets a payment session with a budget and an expiry. The agent pays per call from a managed wallet, the keys stay in Identity, and once the budget is used every further payment is refused, whatever the model decides. If you sell through an agent, checkout runs through your own Stripe, PayPal or Amazon Pay account with the buyer's explicit approval."</p></div></details>
+  <div class="teach"><p class="tq">Teach it back: what stops a looping agent from spending $10,000 on a paid API?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Each task runs inside a PaymentSession with maxSpendAmount, a currency and an expiry. Every 402 the agent answers goes through ProcessPayment in that session, which checks the remaining budget and the expiry before it signs with the wallet credential from Identity. When the budget is used up or the session has expired, further payments are refused. The model cannot change the session; your backend creates it. A failed signing does not use budget.</div></div>
+  <div class="quiz" data-q="d6s8"></div>
+</section>
+
+<!-- ================= D6S9 PUTTING THE PLATFORM TOGETHER ================= -->
+<section class="sec" id="d6s9" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Putting the platform together</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> start with the smallest stack that solves the problem (an agent, a model, a gateway with JWT inbound, Memory) and add Identity, Policy, Registry and Payments when the use case needs them; every service works on its own, including from agents on ECS, EKS or Lambda.</p>
+
+  <div id="dg-stack"></div>
+
+  <h3>MVP stack vs enterprise stack</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Concern</th><th>MVP (weeks 1-4)</th><th>Enterprise (after the pilot)</th></tr>
+    <tr><td class="nw">Run the agent</td><td>AgentCore Harness or Runtime, one endpoint</td><td>Runtime with pinned prod endpoints, VPC mode, PrivateLink (Day 5)</td></tr>
+    <tr><td class="nw">Sign-in</td><td>Cognito user pool, JWT authorizer</td><td>Corporate IdP (Okta, Entra ID) through OIDC; IAM for agents <span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">Tools</td><td>One gateway, a few Lambda and OpenAPI targets</td><td>Shared gateways per domain, semantic search, rate limits per tenant, bypass protection</td></tr>
+    <tr><td class="nw">Acting for users</td><td>M2M credentials for internal APIs</td><td>OBO or 3LO with session binding for SaaS</td></tr>
+    <tr><td class="nw">Rules</td><td>Hooks in code (Day 2)</td><td>Policy engine in ENFORCE, rolled out through LOG_ONLY; Greenlight <span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">Knowledge</td><td>Memory with the built-in strategies; one Managed Knowledge Base</td><td>Tenant namespace variables and IAM conditions; ACL-aware retrieval</td></tr>
+    <tr><td class="nw">Governance</td><td>A spreadsheet of agents</td><td>Agent Registry with approvals, auto-detection and quarantine</td></tr>
+    <tr><td class="nw">Spend</td><td>Model quotas and max_tokens (Day 1)</td><td>Payment sessions for paid APIs; cost visibility <span class="chip prev">Preview</span> (Day 7)</td></tr>
+  </table></div>
+
+  <h3>What each service replaces</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Service</th><th>What a team would otherwise build</th></tr>
+    <tr><td class="nw">Gateway</td><td>An MCP server per API, an API key per agent, a proxy for model fallback</td></tr>
+    <tr><td class="nw">Identity</td><td>An OAuth client per SaaS, a token database with refresh jobs, consent pages</td></tr>
+    <tr><td class="nw">Policy</td><td>Authorization checks copied into every tool and every agent</td></tr>
+    <tr><td class="nw">Memory</td><td>A vector store, an extraction pipeline, per-user cleanup jobs</td></tr>
+    <tr><td class="nw">Registry</td><td>A wiki page of agents that is always out of date</td></tr>
+    <tr><td class="nw">Payments</td><td>Wallet key management, per-task budgets, payment retries</td></tr>
+  </table></div>
+
+  <div class="callout aws"><b class="h">Adopt one service at a time</b>A team with a LangGraph agent on ECS can add Gateway (an MCP endpoint) and Memory (an SDK call) without moving the agent. Identity works outside Runtime too, billed per request. Policy needs Gateway, because it enforces there. That is the answer to "do we have to move everything to AgentCore?"</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"AgentCore is all or nothing."</b> Each service has its own API and price; use any subset with any framework and model.</li>
+    <li><b>"Policy protects agents that don't use the gateway."</b> It enforces only on gateway traffic.</li>
+    <li><b>"Turn everything on for the pilot."</b> Every service adds configuration and IAM to get right. Add the one that solves the next real problem.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the whole platform in 60 seconds</summary><div class="in"><p>"The user signs in with your IdP. Their token reaches the agent on Runtime, which turns it into a token for this agent and this user. The agent calls the model on Bedrock and every tool through one gateway, where a policy engine checks each call and each target gets its own credential from the vault. Memory remembers the user across sessions, a managed knowledge base answers from your documents, the registry lists every approved agent and tool, and payment sessions cap anything the agent spends. You can start with two of these and add the rest as you grow."</p></div></details>
+  <div class="teach"><p class="tq">Teach it back: a startup has a LangGraph agent on ECS and wants per-user Salesforce access and a refund limit. Which AgentCore services, and in what order?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Keep the agent on ECS. First put the Salesforce API and the refund API behind a Gateway with JWT inbound from their IdP, so the agent calls them over MCP. Add Identity for Salesforce: an OBO token exchange if the IdP supports it, otherwise 3LO with session binding, with the agent getting its workload access token from the user's JWT. Then attach a policy engine to the gateway with the refund limit, in LOG_ONLY first, then ENFORCE. Memory and Runtime can come later; nothing here requires moving the agent.</div></div>
+  <div class="quiz" data-q="d6s9"></div>
+</section>
+
+<!-- ================= D6CP CHECKPOINT ================= -->
+<section class="sec" id="d6cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Day 6 checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across the day, some "choose two"; 80% marks Day 6 ready, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d6cp"></div>
+</section>
+
+<!-- ================= DAY TOOLKIT ================= -->
+<section class="sec" id="d6recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Day 6 recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>Gateway has MCP targets (aggregated, translated, searchable), HTTP targets (passthrough, incl. A2A and Runtime) and inference targets (route on <code>model</code>, fallback). Tool names are <code>target___tool</code>.</li>
+    <li>Semantic search: one tool, <code>x_amz_bedrock_agentcore_search</code>, 25 calls per minute, enabled at creation, MCP targets only. Gateway default: 2,000 TPS.</li>
+    <li>Inbound: CUSTOM_JWT, AWS_IAM, AUTHENTICATE_ONLY and NONE; the last two authorize nothing. Outbound depends on target type; Lambda gets only the service role.</li>
+    <li>Interceptors: one REQUEST and one RESPONSE Lambda; the REQUEST one runs before the policy engine and can short-circuit. Rate limits: most specific entry wins, all must pass, rate=0 blocks, fails open.</li>
+    <li>Identity: workload identity, WAT from the user's JWT (not the unverified user-ID path), token vault, credential providers; M2M, 3LO with session binding, OBO exchange.</li>
+    <li>Policy: engine on the gateway, default deny, forbid wins, principal tags from JWT claims, <code>context.input</code>; LOG_ONLY before ENFORCE; anyone with UpdateGateway can change the mode.</li>
+    <li>Dogwood = Cedar + <code>when temporal</code> and <code>when guardrails</code>; temporal rules need the client's policy session header; amounts are rounded to 4 decimal places.</li>
+    <li>Greenlight (preview) drafts and proves Dogwood policies in six steps; the gateway policy engine or a Strands Box enforces them; proofs have stated blind spots.</li>
+    <li>Memory: events per actor and session (up to 365 days), async strategies into long-term records, namespaces with exact-slash IAM conditions; Knowledge Bases hold shared documents, Managed KB plugs into Gateway.</li>
+    <li>Registry is a catalog off the request path (namespace moved, old one shut 30 Oct 2026); Payments caps spend per session over x402 or MPP; adopt services one at a time.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what today covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where today maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Task 2.1 (agentic solutions: MCP tool integration, memory and state, human review with Step Functions); 2.3.5 (GenAI gateway architectures); 2.4.4 (model routing on Gateway inference targets); Domain 3 (access control on tool calls, Guardrails at the gateway, least-privilege tokens); Bedrock Knowledge Bases in Domain 1 (RAG)</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 3 (governance by design: deterministic policy, human approval before payment, access controls, audit logs, quarantine); Domain 2 (build vs buy: managed Memory, Knowledge Bases and Gateway instead of custom plumbing); Domain 4 (adopt one service at a time, pilot to scale)</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Tool design and MCP integration (aggregated MCP endpoints, tool naming, tool search for large catalogs, auth on MCP servers); agentic architecture (enforce rules outside the model, structured approvals); context management (memory vs retrieval vs context window)</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Three decisions for the business owner: <b>what the agent may do on its own</b> (which tool calls a policy allows, which need a human approval first, and the cost of that delay); <b>whose authority it uses</b> (its own service account or each user's delegated access, which decides what audit and revocation look like); and <b>what it may spend</b> (per-task payment budgets and per-tenant rate limits, so a bug cannot become a bill).</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Day 6 flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on primary sources on 2026-12-21 and 2026-12-22. The hub has all days' cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Day 6 hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Day 6 sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>Gateway: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway.html">overview</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-core-concepts.html">core concepts</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-supported-targets.html">supported targets</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-tool-naming.html">tool naming</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-using-mcp-semantic-search.html">semantic search</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-create-api.html">create a gateway</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-inbound-auth.html">inbound auth</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-outbound-auth.html">outbound auth</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-interceptors.html">interceptors</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-add-target-lambda.html">Lambda targets</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-connectors.html">built-in connectors</a></li>
+    <li>Identity: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/identity-terminology.html">terminology</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/get-workload-access-token.html">workload access tokens</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/on-behalf-of-token-exchange.html">OBO token exchange</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/oauth2-authorization-url-session-binding.html">session binding</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/identity-idps.html">identity providers</a>, <a href="https://github.com/aws/bedrock-agentcore-sdk-python">AgentCore Python SDK</a></li>
+    <li>Policy: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy.html">overview</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-core-concepts.html">core concepts</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-conditions.html">conditions</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-temporal.html">temporal policies</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-enforcement-modes.html">enforcement modes</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-getting-started.html">getting started</a>, <a href="https://dogwood-policy.github.io/dogwood/">Dogwood guide</a></li>
+    <li>Greenlight: <a href="https://docs.aws.amazon.com/greenlight/latest/userguide/what-is-greenlight.html">what is Greenlight</a>, <a href="https://docs.aws.amazon.com/greenlight/latest/userguide/getting-started.html">getting started</a>, <a href="https://docs.aws.amazon.com/greenlight/latest/userguide/limitations.html">limitations</a>; <a href="https://github.com/strands-agents/box">Strands Box</a></li>
+    <li>Memory: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory-types.html">memory types</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory-strategies.html">strategies</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/specify-long-term-memory-organization.html">namespaces</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/strands-sdk-memory.html">Strands integration</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory-integrate-lang.html">LangGraph integration</a></li>
+    <li>Knowledge: <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base.html">Bedrock Knowledge Bases</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html">Managed vs customer-managed</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-setup.html">vector stores and S3 Vectors</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-retrieve.html">Retrieve</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-connector-managed-kb.html">Managed KB connector</a></li>
+    <li>Registry and Payments: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/registry.html">Registry</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/registry-concepts.html">Registry concepts</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/payments.html">Payments</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/payments-concepts.html">Payments concepts</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agentcore-regions.html">Regions</a></li>
+    <li>Dates, quotas and prices: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/doc-history.html">AgentCore release notes</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/bedrock-agentcore-limits.html">quotas</a>, <a href="https://aws.amazon.com/bedrock/agentcore/pricing/">pricing</a>, <a href="https://aws.amazon.com/blogs/machine-learning/reinvent-2026-recap-control-ai-costs-and-govern-agent-fleets-with-amazon-bedrock-agentcore-and-strands/">re:Invent 2026 recap (AWS ML Blog)</a>; research notes in <code>research/01</code>, <code>research/02</code>, <code>research/04</code> and <code>research/11-day6-verify.md</code></li>
+  </ul></div>
+</section>
+

@@ -1,0 +1,135 @@
+<!-- ================= D4S07 SECURING AGENTS AND HUMAN APPROVAL ================= -->
+<section class="sec" id="d4s07" data-title="Securing agents and human approval" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Securing agents: who may call, which credentials, which tool calls, and when a human must approve</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> secure an agent at its deterministic edges: <b>AgentCore Identity</b> checks who calls it (IAM SigV4 or a JWT from your IdP) and keeps outbound credentials (OAuth client credentials, user-delegated OAuth tokens, API keys) in a <b>token vault</b>; <b>AgentCore Policy</b> checks every tool call through the Gateway with <b>Cedar</b>; and actions that move money, delete data or message outsiders wait for a <b>human approval</b>, typically a Step Functions <code>.waitForTaskToken</code> task.</p>
+
+  <h3>Why it matters</h3>
+  <p>An agent decides at run time which tool to call with which arguments, and its input can be manipulated (a poisoned document, a crafted email). You cannot test every path, so you <b>limit what any path can do</b>. Skills 2.5.2 and 2.5.3 <span class="chip new">C03 new</span> cover access control for agentic apps and human oversight. Stems: "on behalf of the user", "no long-lived secrets in agent code", "refunds above a limit", "approval before execution".</p>
+
+  <h3>Four control points</h3>
+  <div class="arch"><svg viewBox="0 0 900 300" role="img" aria-label="Four control points around an agent">
+    <rect x="14" y="40" width="110" height="56" rx="8" fill="#ED7100"/><text class="w" x="69" y="64" text-anchor="middle">User</text><text class="w" x="69" y="82" text-anchor="middle" font-size="12">signed in</text>
+    <rect x="14" y="200" width="110" height="56" rx="8" fill="#DD344C"/><text class="w" x="69" y="224" text-anchor="middle">IdP</text><text class="w" x="69" y="242" text-anchor="middle" font-size="12">Cognito, Okta...</text>
+    <rect x="180" y="100" width="170" height="100" rx="8" fill="#01A88D"/><text class="w" x="265" y="126" text-anchor="middle">1 AgentCore Runtime</text><text class="w" x="265" y="146" text-anchor="middle" font-size="12">inbound: SigV4 or JWT</text><text class="w" x="265" y="166" text-anchor="middle" font-size="12">agent code + model</text><text class="w" x="265" y="186" text-anchor="middle" font-size="12">workload identity</text>
+    <rect x="400" y="20" width="170" height="60" rx="8" fill="#DD344C"/><text class="w" x="485" y="44" text-anchor="middle">2 Identity token vault</text><text class="w" x="485" y="62" text-anchor="middle" font-size="12">OAuth tokens, API keys</text>
+    <rect x="400" y="120" width="170" height="80" rx="8" fill="#8C4FFF"/><text class="w" x="485" y="146" text-anchor="middle">3 AgentCore Gateway</text><text class="w" x="485" y="166" text-anchor="middle" font-size="12">Policy engine (Cedar)</text><text class="w" x="485" y="184" text-anchor="middle" font-size="12">checks every tool call</text>
+    <rect x="400" y="230" width="170" height="60" rx="8" fill="#E7157B"/><text class="w" x="485" y="254" text-anchor="middle">4 Human approval</text><text class="w" x="485" y="272" text-anchor="middle" font-size="12">Step Functions callback</text>
+    <rect x="640" y="30" width="240" height="44" rx="8" fill="#ED7100"/><text class="w" x="760" y="57" text-anchor="middle">Lambda tool (execution role)</text>
+    <rect x="640" y="90" width="240" height="44" rx="8" fill="#527FFF"/><text class="w" x="760" y="117" text-anchor="middle">SaaS API (user's OAuth token)</text>
+    <rect x="640" y="150" width="240" height="44" rx="8" fill="#7AA116"/><text class="w" x="760" y="177" text-anchor="middle">Internal API (2LO or API key)</text>
+    <path class="ln" d="M69,96 L69,198" marker-end="url(#va)"/><text class="m" x="78" y="152" font-size="12">JWT</text>
+    <path class="ln" d="M124,68 L178,120" marker-end="url(#va)"/>
+    <path class="ln" d="M350,130 L398,60" marker-end="url(#va)"/><path class="ln" d="M350,150 L398,155" marker-end="url(#va)"/><path class="ln" d="M350,180 L398,250" marker-end="url(#va)"/>
+    <path class="ln" d="M570,150 L638,55" marker-end="url(#va)"/><path class="ln" d="M570,158 L638,112" marker-end="url(#va)"/><path class="ln" d="M570,168 L638,172" marker-end="url(#va)"/>
+  </svg><div class="cap2">The agent's reasoning is not trusted; the four boxes around it are deterministic. Day 4, Agents with AgentCore, introduced Runtime, Gateway and Identity; this section is about configuring them safely.</div></div>
+
+  <h3>1 Inbound: who may invoke the agent</h3>
+  <div class="cmp"><div><h4>IAM SigV4 (default)</h4><ul>
+    <li>Callers are AWS principals; IAM policies on <code>bedrock-agentcore:InvokeAgentRuntime</code> decide.</li>
+    <li>For backends, other agents, Step Functions. All of Day 1, IAM policy evaluation logic applies.</li>
+  </ul></div><div><h4>JWT bearer authorizer</h4><ul>
+    <li>Callers bring an OAuth access token from an OIDC IdP (Cognito user pool, Okta, Microsoft Entra ID and others). You set the <b>discovery URL</b>, allowed <b>audiences</b>, <b>clients</b>, <b>scopes</b> and <b>required claims</b>.</li>
+    <li>For end users of a web or chat app, and the basis for acting on their behalf.</li>
+  </ul></div></div>
+  <p>A runtime uses <b>one or the other, not both</b>. The Gateway has the same choice (plus authenticate-only, and none for development). A runtime <b>resource policy</b> can force all traffic through one Gateway role. Avoid the shortcut header <code>X-Amzn-Bedrock-AgentCore-Runtime-User-Id</code> in production: it passes a user ID that AgentCore does not verify (and needs <code>InvokeAgentRuntimeForUser</code>), whereas the JWT path checks issuer, signature and expiry.</p>
+
+  <h3>2 Outbound: which credentials the agent uses</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Credential</th><th>Whose authority</th><th>Use it for</th></tr>
+    <tr><td>IAM execution role (SigV4)</td><td>The agent or Gateway role</td><td>AWS services; Gateway Lambda and Smithy targets use the Gateway execution role</td></tr>
+    <tr><td>OAuth 2.0 <b>client credentials</b> (2LO)</td><td>The agent itself, machine to machine</td><td>Internal or partner APIs where the agent acts as a service, not as a person</td></tr>
+    <tr><td>OAuth 2.0 <b>authorization code</b> (3LO)</td><td><b>The user</b>, after consent</td><td>The user's own data in a SaaS app (calendar, CRM, tickets): the API sees the user's permissions</td></tr>
+    <tr><td>API key</td><td>Whoever owns the key</td><td>APIs without OAuth</td></tr>
+  </table></div>
+  <ul>
+    <li>Every agent has a <b>workload identity</b> (an ARN in the agent identity directory), created automatically on Runtime.</li>
+    <li>The <b>token vault</b> stores OAuth tokens, client secrets and API keys encrypted with an AWS managed or customer managed KMS key, and releases them only to the <b>same agent and user combination</b> that obtained them, on proof of workload identity.</li>
+    <li>Credential providers (built-in for Google, GitHub, Slack, Salesforce, Atlassian, or any OAuth 2.0 server) and SDK decorators such as <code>@requires_access_token</code> do the flow; no secret lives in code or environment variables.</li>
+  </ul>
+  <p><b>Acting on behalf of a user</b>, step by step: the user signs in and calls the runtime with a JWT; AgentCore exchanges it for a <b>workload access token</b> that carries <b>both</b> the agent's and the user's identity; the agent asks the vault for that user's token for the SaaS; the first time, the user gets an authorization URL and consents (3LO); later calls reuse or refresh the stored token. The SaaS audit log shows the real user, and the agent can never do more than that user may.</p>
+
+  <h3>Least privilege and private paths</h3>
+  <ul>
+    <li><b>One role per agent and per Gateway</b>, scoped to the exact Lambda functions, tables and models it needs. Tools, not the agent, should hold write permissions.</li>
+    <li><b>PrivateLink</b> endpoints <code>bedrock-agentcore</code> (data plane), <code>bedrock-agentcore-control</code> and <code>bedrock-agentcore.gateway</code> keep traffic off the internet. Endpoint policies match only IAM principals, so for OAuth (JWT) callers the policy needs <code>"Principal": "*"</code> and the JWT authorizer does the real check.</li>
+    <li>RCPs support Bedrock AgentCore, so the data perimeter of Day 1, Data perimeters and external access checks extends to agents.</li>
+  </ul>
+
+  <h3>3 Tool-level authorization: AgentCore Policy with Cedar</h3>
+  <p><b>AgentCore Policy</b> <span class="chip v">GA 3 Mar 2026</span> stores <b>Cedar</b> policies in a <b>policy engine</b> attached to a Gateway. The Gateway intercepts <b>every tool call</b> and asks the engine before the target runs, <b>outside the agent's code</b>, so a manipulated agent cannot argue its way past it. Cedar is deny by default: a call needs a <code>permit</code> and no <code>forbid</code>.</p>
+<pre><code>permit (
+  principal is AgentCore::OAuthUser,
+  action == AgentCore::Action::"RefundTool___issue_refund",
+  resource == AgentCore::Gateway::"arn:aws:bedrock-agentcore:us-east-1:123456789012:gateway/support-gw"
+)
+when {
+  principal.getTag("scope") like "*refund:write*" &amp;&amp;
+  context.input.amount &lt;= 500
+};</code></pre>
+  <ul>
+    <li><b>Principal</b> is <code>AgentCore::OAuthUser</code> (JWT claims become tags) or <code>AgentCore::IamEntity</code> (the caller's role ARN). <b>context.input</b> holds the tool arguments, so rules can test amounts, account IDs or recipients.</li>
+    <li>You can author in plain English; the service generates Cedar and checks it with automated reasoning for rules that are too permissive, too strict or never satisfiable.</li>
+    <li>Run new policies in <code>LOG_ONLY</code> mode before <code>ENFORCE</code>. Every decision is logged to CloudWatch.</li>
+  </ul>
+  <div data-opt="Deep dive: temporal policies (Aug 2026)">
+    <p><span class="chip v">2026-08</span> Likely too new for the exam, but it changes how approvals can be enforced. <b>Temporal policies</b> are written in <b>Dogwood</b>, an open-source superset of Cedar (every Cedar policy is valid Dogwood). A condition can look at <b>earlier events in the same policy session</b>: <code>formerly within 1h</code> (a matching event happened), <code>since within</code>, and <code>count</code> and <code>sum</code> aggregations. AWS's example permits <code>disburse_payment</code> only if <code>approve_claim</code> returned <code>approved: true</code> for the same claim ID within the last hour.</p>
+    <ul>
+      <li>The caller sends a session ID in the <code>x-amzn-bedrock-agentcore-policy-session-id</code> header; without it, an engine with temporal policies rejects the call.</li>
+      <li>Quotas: 20 temporal policies per engine, 3 temporal operators per policy, a time window of at most 24 hours.</li>
+      <li>Gateway and targets must be in the <b>same account and Region</b>; the Gateway role needs <code>bedrock-agentcore:GetWorkloadAccessToken</code>. Changing a temporal policy ends open sessions (HTTP 409 on the next call).</li>
+      <li>A count-based limit is per session only; use Gateway rate limits (also Aug 2026) for per-user limits across sessions.</li>
+      <li>Policies can also use <code>when guardrails { ... }</code> conditions on Bedrock Guardrails scores, closing the gap that Guardrails do not inspect tool arguments (Day 4, Guardrails).</li>
+    </ul>
+  </div>
+
+  <h3>4 Human approval: when and how</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Require a human when the action...</th><th>Examples</th></tr>
+    <tr><td>moves money or commits spend</td><td>refunds above a limit, payments, purchases, credit changes</td></tr>
+    <tr><td>destroys or exposes data</td><td>deleting records or resources, exporting data, changing sharing</td></tr>
+    <tr><td>speaks for the company to outsiders</td><td>emails or messages to customers, posts, legal or contract text</td></tr>
+    <tr><td>changes permissions or production</td><td>granting access, changing IAM, deploying</td></tr>
+  </table></div>
+  <p>Reads and reversible, low-value actions usually do not need it. The policy decides <b>which</b> calls need approval; a workflow <b>collects</b> it. The callback pattern from Day 3, Durable workflows: Step Functions and durable Lambda, fits well:</p>
+<pre><code>"WaitForManager": {
+  "Type": "Task",
+  "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+  "Parameters": {
+    "FunctionName": "notify-approver",
+    "Payload": {"refundId.$": "$.refundId", "taskToken.$": "$$.Task.Token"}
+  },
+  "TimeoutSeconds": 86400,
+  "Catch": [{"ErrorEquals": ["States.Timeout"], "Next": "TellUserExpired"}],
+  "Next": "RecordApproval"
+}</code></pre>
+  <ul>
+    <li>The task passes <code>$$.Task.Token</code> to a function that emails (SNS) or posts to Slack an <b>Approve / Reject link</b>. The link hits an authenticated API (API Gateway plus Lambda) that calls <code>SendTaskSuccess</code> or <code>SendTaskFailure</code> with the token. The token must come back from a principal in the <b>same account</b> as the state machine.</li>
+    <li><b>Standard workflows only</b>; Express does not support callbacks. Without a limit a task can wait up to the one-year execution maximum, so set <code>TimeoutSeconds</code> (and <code>HeartbeatSeconds</code> renewed by <code>SendTaskHeartbeat</code> when a worker reports progress). Both end in <code>States.Timeout</code>: <b>fail closed</b>.</li>
+    <li>The Step Functions integration for Amazon Bedrock supports <code>.waitForTaskToken</code>; the one for Bedrock AgentCore is request-response only, so an approval around an AgentCore call uses a Lambda callback task like the one above.</li>
+  </ul>
+  <div class="anim" id="a-d4s07-refund"></div>
+  <p><b>In-conversation confirmation</b> is the light alternative: the agent proposes the action and the app asks the same user to confirm. Amazon Bedrock Agents Classic <span class="chip leg">Legacy</span> (closed to new customers since 30 Jul 2026) had this built in (<code>requireConfirmation</code>, return of control). With AgentCore you build it in the application, or enforce it with a temporal policy. User confirmation protects the user from mistakes; it is not <b>separation of duties</b>, which needs a different approver.</p>
+
+  <div class="callout tip"><b class="h">Design tip</b>Give each tool the narrowest credential (user-delegated 3LO for user data, 2LO or a role for service actions), put every tool behind a Gateway with a Cedar policy that caps amounts and targets, and route the over-limit cases to a Standard workflow that waits for a manager who is not the requester. Log decisions (Policy to CloudWatch, Step Functions history, CloudTrail) so an auditor can replay who approved what.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"A good system prompt stops the agent from doing risky things." Prompts are advice to the model; only checks outside the agent (Policy, IAM, approval) are enforcement.</li>
+    <li>"Guardrails secure the tool calls." Guardrails filter text and do not inspect tool arguments or tool results; tool calls need Policy and least-privilege credentials.</li>
+    <li>"Give the agent a service account with full CRM access, it is simpler." Then every user can reach every record through the agent. Use 3LO so the CRM enforces each user's own permissions.</li>
+    <li>"An Express workflow is cheaper for approvals." Express cannot wait for a task token; human approval needs Standard.</li>
+    <li>"The user clicking Confirm is an approval." It is a confirmation by the requester, not an independent approval.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "employees sign in with the corporate IdP" &rarr; JWT inbound authorizer. "access the user's calendar or CRM records with their permissions" &rarr; AgentCore Identity 3LO with the token vault. "no credentials in code" &rarr; token vault, credential providers. "limit which tools and arguments, enforced outside the agent" &rarr; AgentCore Policy (Cedar) on the Gateway. "manager approval before refunds above X, wait up to N hours" &rarr; Step Functions Standard with <code>.waitForTaskToken</code> and a timeout.</li>
+    <li><b>Usual distractors:</b> Secrets Manager values read directly by agent code; instructions in the system prompt; an Express workflow; polling a DynamoDB flag in a loop; Bedrock Agents Classic for a new build; one shared admin role for all agents.</li>
+    <li><b>Deciding detail:</b> whose authority the action uses (the agent's or the user's) chooses 2LO or 3LO; whether the rule must hold even if the agent misbehaves chooses Policy over prompt or code.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Where do I enforce limits: in the tool code or in AgentCore Policy?</dt><dd>Both, for different reasons. Policy gives one central, logged rule across every agent and tool and can use the user's claims; the tool should still validate its own inputs because other clients may call it.</dd>
+    <dt>What if the approver never answers?</dt><dd>The task fails with States.Timeout after TimeoutSeconds. Catch it, tell the user the request expired, and do not perform the action. Never default to approve.</dd>
+    <dt>How do I stop someone from approving their own refund?</dt><dd>Authenticate the approval endpoint, compare the approver identity with the requester stored in the execution input, and reject matches. Keep the task token out of logs and URLs that the requester can see.</dd>
+    <dt>Do agents in other accounts share one Gateway?</dt><dd>They can call it with IAM or OAuth, but temporal policies only work when the Gateway and its targets are in one account and Region, so keep stateful approval rules close to the tools.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain how a support agent can refund a customer using the support employee's own CRM permissions, and how refunds above 500 USD get a manager's approval, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The employee signs in with the corporate IdP and calls the agent on AgentCore Runtime with a JWT, which the inbound JWT authorizer validates. AgentCore exchanges it for a workload access token that carries the agent's and the employee's identity, and the token vault returns that employee's OAuth token for the CRM, obtained once with consent (3LO). So the CRM sees the employee and enforces their permissions, and no secret sits in the agent. Every tool call goes through AgentCore Gateway, where a Cedar policy permits issue_refund only up to 500 USD. Above that, the agent calls an approval tool that starts a Standard Step Functions workflow; a waitForTaskToken task sends the manager an approve link, the endpoint calls SendTaskSuccess or SendTaskFailure, and a timeout fails closed. Only an approved request is then executed.</div></div>
+  <div class="quiz" data-q="d4s07"></div>
+</section>

@@ -1,0 +1,266 @@
+<!-- ================= D4S8 AGENT SKILLS AND AGENTS.MD ================= -->
+<section class="sec" id="d4s8" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Agent Skills and AGENTS.md</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <span class="g" data-g="skill">skill</span> is a folder with a <code>SKILL.md</code> whose name and description sit in the agent's context while the body and scripts load only when needed (<span class="g" data-g="progdisc">progressive disclosure</span>); <span class="g" data-g="agentsmd">AGENTS.md</span> is a plain Markdown file of project rules that coding agents read.</p>
+
+  <h3>A skill, file by file</h3>
+  <div class="two"><div>
+<pre class="cp"><code>refund-policy/                 <span class="c"># folder name = skill name</span>
+  SKILL.md                     <span class="c"># required</span>
+  scripts/check_window.py      <span class="c"># optional: code the agent can run</span>
+  references/policy-2026.md    <span class="c"># optional: read on demand</span>
+  assets/refund-email.txt      <span class="c"># optional: templates, data</span></code></pre>
+<pre class="cp"><code>---
+name: refund-policy
+description: Decide whether an order qualifies for a refund
+  under the 2026 policy and draft the customer reply. Use
+  when a customer asks for a refund or a return.
+license: Apache-2.0
+---
+1. Get the order with get_order. Never guess dates.
+2. Run scripts/check_window.py with the delivery date.
+3. Over $500: stop and ask for manager approval.
+4. Draft the reply from assets/refund-email.txt.</code></pre>
+  </div><div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Field or limit</th><th>Rule (agentskills.io)</th></tr>
+    <tr><td class="nw"><code>name</code></td><td>Required; 1-64 characters of a-z, 0-9 and hyphen; must match the folder name</td></tr>
+    <tr><td class="nw"><code>description</code></td><td>Required; 1-1,024 characters; say what it does and when to use it</td></tr>
+    <tr><td class="nw">Optional</td><td><code>license</code>, <code>compatibility</code> (max 500 characters), <code>metadata</code>, <code>allowed-tools</code> (experimental)</td></tr>
+    <tr><td class="nw">Body</td><td>Under 5,000 tokens; keep <code>SKILL.md</code> under 500 lines and move detail to <code>references/</code></td></tr>
+    <tr><td class="nw">In context</td><td>About 100 tokens per skill (name + description) at startup</td></tr>
+    <tr><td class="nw">Check it</td><td><code>skills-ref validate</code></td></tr>
+  </table></div>
+  </div></div>
+
+  <div class="anim" id="a-skills"></div>
+
+  <h3>Who reads skills</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Product</th><th>How</th></tr>
+    <tr><td class="nw">Claude Code</td><td><code>.claude/skills/&lt;name&gt;/SKILL.md</code> (project) or <code>~/.claude/skills/</code> (personal); Claude invokes a skill when relevant or you run <code>/skill-name</code>. Custom slash commands have merged into skills (Day 2)</td></tr>
+    <tr><td class="nw">Claude Agent SDK</td><td>A <code>skills</code> option in <code>ClaudeAgentOptions</code>; subagent definitions can preload skills</td></tr>
+    <tr><td class="nw">AgentCore Harness</td><td>Follows agentskills.io; metadata (~100 tokens) in the system prompt, instructions loaded by a tool call. Sources: AWS Skills (from the AWS Agent Toolkit, by glob), Git over HTTPS, Amazon S3 (with the execution role), or a path on the harness filesystem. Fetched once per session (Day 5)</td></tr>
+    <tr><td class="nw">Strands</td><td><code>Agent(plugins=[AgentSkills(skills="./skills/")])</code>: injects an <code>&lt;available_skills&gt;</code> block and a <code>skills</code> tool; you add file or shell tools for scripts. Python, TypeScript, Rust</td></tr>
+    <tr><td class="nw">MCP</td><td>"Skills over MCP" is a Beta MCP extension for serving skills from a server</td></tr>
+    <tr><td class="nw">Snowflake Cortex Agents</td><td>"Agent skills" is one of the tool types, next to Cortex Analyst, Cortex Search and MCP connectors</td></tr>
+  </table></div>
+
+  <h3>AGENTS.md</h3>
+  <ul>
+    <li>A "README for agents": build and test commands, code style, review rules. Plain Markdown, no required fields. The file <b>nearest</b> the edited code wins, and the user's prompt overrides it.</li>
+    <li>Came from OpenAI Codex, Amp, Jules, Cursor and Factory; used by 60,000+ projects; OpenAI donated it to the Agentic AI Foundation at its launch (2025-12-09).</li>
+    <li><b>Claude Code reads AGENTS.md only when there is no CLAUDE.md</b>; if both exist it reads only CLAUDE.md, unless CLAUDE.md imports AGENTS.md (<code>@AGENTS.md</code>).</li>
+    <li>Other tools: Kiro uses <code>.kiro/steering/*.md</code>, Cursor <code>.cursor/rules/*.mdc</code>, GitHub Copilot <code>.github/copilot-instructions.md</code> or the nearest AGENTS.md. OpenAI Codex concatenates every AGENTS.md from the project root down to the working directory (32 KiB default cap). See <a href="day13.html#d13s1">Deep dive E: The AI coding tool landscape</a>.</li>
+  </ul>
+  <div class="tw"><table class="t">
+    <tr><th class="nw"></th><th>AGENTS.md / CLAUDE.md</th><th>Skill</th><th>MCP tool</th></tr>
+    <tr><td class="nw">What</td><td>Always-on project instructions</td><td>On-demand instructions + files</td><td>A remote function</td></tr>
+    <tr><td class="nw">Loaded</td><td>Every session, in full</td><td>Description always; body when used</td><td>Definition every call; runs when called</td></tr>
+    <tr><td class="nw">Good for</td><td>"Run npm test before committing"</td><td>"How we do refunds", with a script</td><td>"Look up order 123" against live data</td></tr>
+  </table></div>
+  <div class="callout claude"><b class="h">Claude lens: context cost</b>CCAR-F scenarios ask where a rule belongs. Short, always-relevant rules go in CLAUDE.md (keep it under about 200 lines). Long procedures used now and then become skills, so only their description costs tokens until needed. Live data and actions are tools. A rule that must never be broken goes in a hook or permission, not in any of these files.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Skills are Claude-only."</b> Agent Skills is an open format, donated to AAIF on 2026-10-22, used by AgentCore Harness and Strands as well.</li>
+    <li><b>"A skill is a kind of tool."</b> It is text and files the agent reads. A skill's script still needs a tool (shell, code interpreter) to run.</li>
+    <li><b>"Put everything in AGENTS.md."</b> It loads in full every time. Move rarely needed detail into skills or referenced files.</li>
+    <li><b>"Skills are safe because they are just Markdown."</b> A skill can tell the agent to run its scripts. Review third-party skills like code.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: skills for a platform team</summary><div class="in"><p>"Write each procedure your agents need once, as a skill folder: instructions, scripts and templates. The agent sees a one-line description of every skill and loads the full procedure only when the task calls for it, so you can offer dozens without filling the context window. The same folder works in Claude Code, AgentCore Harness and Strands, and you can keep the skills in Git or S3 and version them like code."</p></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain progressive disclosure with numbers.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>At startup the agent sees only each skill's name and description, about 100 tokens per skill, so 30 skills cost about 3,000 tokens. When a task matches a description, the agent activates that skill and its SKILL.md body loads, which should stay under about 5,000 tokens. Scripts, references and assets load only if the instructions need them. Everything else stays out of context.</div></div>
+  <div class="quiz" data-q="d4s8"></div>
+</section>
+
+<!-- ================= D4S9 AGENT PAYMENT PROTOCOLS ================= -->
+<section class="sec" id="d4s9" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Agent payment protocols</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="x402">x402</span> and MPP let an agent pay for an API call inside HTTP (402, then a signed retry), <span class="g" data-g="ap2">AP2</span> adds signed mandates that prove what the user authorized, and the Agentic Commerce Protocol (ACP) runs a merchant checkout inside an AI assistant.</p>
+
+  <div class="anim" id="a-x402"></div>
+
+  <h3>x402 headers and schemes <span class="chip chg">Changed 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Step</th><th class="nw">V2 header</th><th class="nw">V1 header</th><th>Content (base64 JSON)</th></tr>
+    <tr><td class="nw">Server asks for payment (with 402)</td><td class="nw"><code>PAYMENT-REQUIRED</code></td><td class="nw">-</td><td>Accepted schemes, price, network, pay-to address</td></tr>
+    <tr><td class="nw">Client retries with proof</td><td class="nw"><code>PAYMENT-SIGNATURE</code></td><td class="nw"><code>X-PAYMENT</code></td><td>The signed <code>PaymentPayload</code></td></tr>
+    <tr><td class="nw">Server reports settlement</td><td class="nw"><code>PAYMENT-RESPONSE</code></td><td class="nw"><code>X-PAYMENT-RESPONSE</code></td><td><code>SettlementResponse</code>, success or failure</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Schemes</b>: <code>exact</code> (a fixed price) and <code>upto</code> (metered, up to a maximum) usually settle in the same round trip; <code>batch-settlement</code> confirms the authorization now and settles on-chain later.</li>
+    <li>Networks are named with chain ids such as <code>eip155:84532</code>; a price looks like <code>"$0.001"</code>. SDKs: TypeScript (<code>@x402/core</code>, <code>@x402/fetch</code>, <code>@x402/express</code>, <code>@x402/mcp</code>), Python and Go.</li>
+    <li>The public x402.org facilitator is for testnets; do not assume it for production. Schemes must not let a facilitator move funds against the client's intent.</li>
+    <li>Governance: the repository moved from Coinbase to <code>x402-foundation/x402</code>; the x402 Foundation has been operational since 2026-07-14.</li>
+  </ul>
+
+  <div id="dg-pay"></div>
+
+  <h3>Four protocols, four jobs</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Protocol</th><th>Job</th><th class="nw">Owner / status</th></tr>
+    <tr><td class="nw">x402</td><td>Pay per HTTP request (APIs, MCP tools, content) with a signed payment on 402</td><td class="nw">x402 Foundation (Linux Foundation)</td></tr>
+    <tr><td class="nw">MPP (Machine Payments Protocol)</td><td>Also HTTP 402: challenge in <code>WWW-Authenticate: Payment</code>, credential in <code>Authorization</code>; stablecoins, cards via Stripe, Lightning; sessions for metered billing</td><td class="nw">Co-authored by Tempo and Stripe</td></tr>
+    <tr><td class="nw">AP2 (Agent Payments Protocol)</td><td>Proof of intent: a <b>Checkout Mandate</b> (shared with the merchant) and a <b>Payment Mandate</b> (shared with the credential provider, networks and processor), each <b>Open</b> (constraints for autonomous buying) or <b>Closed</b> (one finalized purchase); human-present and human-not-present; an extension for A2A and MCP</td><td class="nw">From Google; v0.2; FIDO working groups <span class="chip prev">v0.2</span></td></tr>
+    <tr><td class="nw">ACP (Agentic Commerce Protocol)</td><td>Checkout inside an AI assistant; the business stays merchant of record; first platform ChatGPT, first provider Stripe (Shared Payment Token)</td><td class="nw">Stripe and OpenAI, Apache 2.0</td></tr>
+  </table></div>
+  <div class="callout aws"><b class="h">First look: AgentCore payments (Day 6)</b>AgentCore payments pays merchants that answer 402 using x402 (v1 and v2) or MPP, from a payment session with a spending limit (<code>maxSpendAmount</code>, currency, expiry) and a wallet connector (Coinbase CDP, Stripe Privy) or the AWS Billing instrument for AWS Marketplace x402 sellers. It checks the limit before signing, retries with the payment header, and releases the reservation if anything fails. A separate flow accepts payments in your own agent's checkout through Amazon Pay, Stripe or PayPal.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"x402 is a Coinbase product."</b> Coinbase contributed it; a Linux Foundation project governs it, with AWS, Google, Visa, Mastercard and Stripe among Premier members.</li>
+    <li><b>"X-PAYMENT is the current header."</b> It is the V1 name (still what the AgentCore docs show for x402 v1). V2 uses <code>PAYMENT-SIGNATURE</code>.</li>
+    <li><b>"ACP is IBM's protocol."</b> Different ACP. In commerce, ACP is the Stripe/OpenAI Agentic Commerce Protocol.</li>
+    <li><b>"Let the model decide how much to spend."</b> Put the budget outside the model: a session limit, a policy, or an Open mandate with constraints.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: agents that pay</summary><div class="in"><p>"An agent that needs a paid data API should not hold a company card. With x402 or MPP the API answers 402 with a price, the agent's wallet signs a payment within a budget you set, and the call is retried with proof. You get per-call pricing with no API key or account sign-up. When a person's purchase is involved, AP2 mandates record what they authorized, and ACP or AgentCore's checkout flow lets your own agent take payments through your payment provider."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we charge for our MCP server per call?</dt><dd>Yes: x402 has an <code>@x402/mcp</code> package and MPP has a guide for monetizing MCP servers; AgentCore Gateway integrates the Coinbase x402 Bazaar for paid tools.</dd>
+    <dt>Does the user need crypto?</dt><dd>x402 and MPP payments commonly use stablecoins; MPP also accepts cards through Stripe, and AgentCore's AWS Billing instrument bills the charge to the AWS account. x402 aims to cover all networks, crypto and fiat, and an MPP endpoint can also serve x402 clients.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: one x402 request from 402 to 200, with header names.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The agent calls GET /premium-data. The server answers 402 Payment Required with a PAYMENT-REQUIRED header: base64 JSON with the accepted schemes (exact, upto), price, network and pay-to address. The client checks its budget, signs a payment payload and retries the same request with PAYMENT-SIGNATURE. The server, usually through a facilitator, verifies and settles, then returns 200 with the data and a PAYMENT-RESPONSE header holding the settlement result. In V1 the client header was X-PAYMENT and the response X-PAYMENT-RESPONSE.</div></div>
+  <div class="quiz" data-q="d4s9"></div>
+</section>
+
+<!-- ================= D4S10 DESIGNING TOOLS AGENTS USE WELL ================= -->
+<section class="sec" id="d4s10" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Designing tools agents use well</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a tool is a contract with a non-deterministic caller, so build a few high-level tools with distinct names, describe each like you would to a new hire, return only high-signal fields in a token-efficient shape, turn failures into actionable <span class="g" data-g="toolerr">tool execution errors</span>, and measure it all with evaluations.</p>
+
+  <div class="callout claude"><b class="h">Claude lens: Tool design and MCP integration</b>This section maps to the CCAR-F domain "Tool design and MCP integration" (about 18% of the exam, per secondary sources until the official guide is read). The source is Anthropic's engineering post "Writing effective tools for agents - with agents" (Sep 2025). Scenarios ask which tool set, description or error message makes Claude succeed.</div>
+
+  <div class="anim" id="a-tooldesc"></div>
+
+  <h3>Principles from Anthropic's post</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Principle</th><th>Do</th><th>Instead of</th></tr>
+    <tr><td class="nw">Few, high-impact tools</td><td><code>search_contacts</code>, <code>schedule_event</code> (finds availability and books), <code>search_logs</code>, <code>get_customer_context</code></td><td><code>list_contacts</code>; <code>list_users</code> + <code>list_events</code> + <code>create_event</code>; <code>read_logs</code></td></tr>
+    <tr><td class="nw">Clear boundaries</td><td>Namespace by service and resource: <code>asana_search</code>, <code>jira_search</code>, <code>asana_projects_search</code>. Prefix vs suffix had "non-trivial effects" that vary by model: test both</td><td>Two servers each with a vague <code>search</code></td></tr>
+    <tr><td class="nw">High-signal results</td><td><code>name</code>, <code>image_url</code>, <code>file_type</code>; resolve UUIDs to names or a 0-indexed id</td><td><code>uuid</code>, <code>256px_image_url</code>, <code>mime_type</code></td></tr>
+    <tr><td class="nw">Let the agent choose verbosity</td><td>A <code>response_format</code> enum: <code>concise</code> or <code>detailed</code> (the post's example: 72 vs 206 tokens)</td><td>Always returning everything</td></tr>
+    <tr><td class="nw">Token efficiency</td><td>Pagination, range selection, filtering, truncation with sensible defaults, and a hint when truncated. Claude Code limits tool responses to <b>25,000 tokens</b> by default</td><td>One call that returns 10 MB</td></tr>
+    <tr><td class="nw">Actionable errors</td><td>"Invalid departure date: must be in the future. Current date is ..." with <code>isError: true</code></td><td>"Error 500" or a stack trace</td></tr>
+    <tr><td class="nw">Unambiguous parameters</td><td><code>user_id</code>, documented formats, strict schemas</td><td><code>user</code></td></tr>
+    <tr><td class="nw">Disclose risk</td><td>MCP annotations: <code>destructiveHint</code>, <code>openWorldHint</code></td><td>Burying "deletes data" in prose</td></tr>
+  </table></div>
+
+  <div id="w-toolba"></div>
+
+  <div class="callout tip"><b class="h">Model lens: tool calling differs by model (Bedrock, Dec 2026)</b>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Family</th><th>What changes in tool design</th></tr>
+      <tr><td class="nw">Claude Opus/Sonnet 5.6, Fable 5.2</td><td><code>tool_choice</code> <code>auto</code> or <code>none</code> only (forcing a tool returns 400); server-side tool search (regex, BM25). Strict tools (<code>"strict": true</code>) on 5.6: up to 256 strict tools and 500 properties</td></tr>
+      <tr><td class="nw">Other Claude 5.x, Ergo</td><td>Strict tools and structured outputs; schemas limited to 12 optional and 16 union-typed properties, every object <code>additionalProperties: false</code></td></tr>
+      <tr><td class="nw">Nova 2 Lite</td><td>No structured outputs: validate arguments inside the tool</td></tr>
+      <tr><td class="nw">Nova 2.5 Sonic</td><td>Tool use only through <code>InvokeModelWithBidirectionalStream</code> (voice agents)</td></tr>
+      <tr><td class="nw">Gemma 4 31B, other open weight</td><td>Gemma: native function calling, mantle only (Responses, Chat Completions). Open-weight structured output uses <code>response_format</code></td></tr>
+    </table></div>
+    <p class="small">A new strict schema compiles once (up to about 90 s, cached 24 h): set the client read timeout to 120 s or more. Name prefixes vs suffixes affect models differently, so test tool names on each model you ship.</p>
+    <a href="day9.html#d9s1">Deep dive A: How to read a model</a> and <a href="day9.html#d9s2">Deep dive A: Anthropic Claude</a></div>
+
+  <h3>The evaluation loop</h3>
+  <ol>
+    <li><b>Prototype</b> the tools as a local MCP server and connect it to Claude Code (<code>claude mcp add &lt;name&gt; &lt;command&gt;</code>) or your agent.</li>
+    <li><b>Write realistic tasks</b> that need several calls and have verifiable outcomes ("Customer 9182 was charged three times. Find the log entries and check whether others were affected"), not toy ones ("search logs for customer_id=9182").</li>
+    <li><b>Run them in a simple agent loop</b> and record accuracy, run time, number of calls, tokens and tool errors. Lots of redundant calls suggest pagination or filters; lots of invalid-parameter errors suggest a better description.</li>
+    <li><b>Let an agent improve the tools</b>: paste the transcripts into Claude Code and ask it to refactor descriptions and implementations. Check on a held-out test set so you do not overfit.</li>
+  </ol>
+  <p class="small">Anthropic's examples: Claude kept appending "2025" to web search queries until the tool description was fixed, and precise description changes helped Claude Sonnet 3.5 reach state of the art on SWE-bench Verified.</p>
+
+  <h3>Errors: two kinds in MCP</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c">// Tool execution error: the model can fix this</span>
+{"jsonrpc": "2.0", "id": 4, "result": {
+  "resultType": "complete",
+  "content": [{"type": "text",
+    "text": "Invalid departure date: must be in the future. Current date is 08/08/2025."}],
+  "isError": true}}</code></pre>
+  </div><div>
+<pre class="cp"><code><span class="c">// Protocol error: unknown tool or malformed request</span>
+{"jsonrpc": "2.0", "id": 3, "error": {
+  "code": -32602,
+  "message": "Unknown tool: invalid_tool_name"}}</code></pre>
+  <p class="small">The spec: clients SHOULD pass tool execution errors to the model so it can self-correct; protocol errors are less likely to help. In Strands, a tool returns <code>{"status": "error", "content": [...]}</code> for the same effect (Day 2).</p>
+  </div></div>
+
+  <div class="callout claude"><b class="h">Claude lens: exam traps</b><ul>
+    <li>"The agent keeps picking <code>search_docs</code> instead of <code>search_tickets</code>" = sharpen both descriptions and names (say what each searches and when not to use it), or merge them; not "add a system prompt rule".</li>
+    <li>"Tool responses blow the context" = pagination, filters, a concise <code>response_format</code>, truncation with guidance.</li>
+    <li>"The model retries the same bad call" = return an actionable error with <code>isError: true</code>, not an empty result.</li>
+    <li>"Twelve near-identical CRUD tools" = consolidate into a few workflow tools.</li>
+    <li>"Which tool is destructive?" = annotations help the client warn, but enforcement needs permissions, hooks or policy (Day 3).</li>
+  </ul></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Wrap every API endpoint as a tool."</b> Agents have limited context; one workflow tool beats five thin wrappers.</li>
+    <li><b>"Detailed responses are always better."</b> They cost tokens on every turn and dilute attention. Offer a concise default.</li>
+    <li><b>"Good tools need no testing."</b> Tool choice differs by model; measure with evaluations and re-run them when the model changes.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: tool quality is agent quality</summary><div class="in"><p>"Most agent failures we see are tool failures: two tools that sound alike, a parameter called 'user' that could be a name or an id, a search that dumps 40,000 tokens, an error that says only 500. We fix those first, because the model reads the tool descriptions on every call. We keep the tool set small and workflow-shaped, return names rather than ids, let the agent ask for a concise or detailed answer, and measure each change on realistic tasks."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How many tools is too many?</dt><dd>There is no fixed number in Anthropic's post; overlap matters more than count. Filter per agent and consider semantic tool search when the catalog is large (AgentCore Gateway, Day 6).</dd>
+    <dt>JSON, XML or Markdown results?</dt><dd>The post found no single best format: it varies by task and model, so evaluate.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: rewrite a tool called <code>query(q, user)</code> that returns raw database rows, using four principles.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Name it for the workflow and the resource, for example orders_search, with a description that says what it searches, when to use it and when not to. Rename the parameters to customer_id and query, with formats in the schema, and add limit and page parameters with small defaults. Return only high-signal fields such as order number, status and amount, with names instead of internal ids, and a response_format of concise or detailed. On failure return isError true with a message that says what to change, and truncate long results with a hint to narrow the search.</div></div>
+  <div class="quiz" data-q="d4s10"></div>
+</section>
+
+<!-- ================= D4CP CHECKPOINT ================= -->
+<section class="sec" id="d4cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Day 4 checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across the day, some "choose two"; 80% marks Day 4 ready, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d4cp"></div>
+</section>
+
+<!-- ================= DAY TOOLKIT ================= -->
+<section class="sec" id="d4recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Day 4 recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>MCP = agent to tools, A2A = agent to agent, AG-UI = agent to UI; Skills and AGENTS.md package know-how; x402, MPP, AP2 and ACP handle payments.</li>
+    <li>MCP: host, client per server, server; tools, resources, prompts; JSON-RPC 2.0 over stdio or Streamable HTTP (HTTP+SSE deprecated since 2025-03-26).</li>
+    <li>MCP 2026-07-28 is stateless: no <code>initialize</code>, no <code>Mcp-Session-Id</code>; <code>_meta</code> on every request; <code>server/discover</code>; MRTR with <code>input_required</code>; Tasks became an extension.</li>
+    <li>Deprecated in 2026-07-28: Roots, Sampling, Logging, DCR; removal no earlier than 2027-07-28. Headers <code>MCP-Protocol-Version</code>, <code>Mcp-Method</code>, <code>Mcp-Name</code>.</li>
+    <li>MCP auth: 401 + <code>resource_metadata</code> -> PRM -> AS metadata -> CIMD or pre-registration -> PKCE + <code>resource</code> -> validate <code>iss</code> -> Bearer; audience check; no token passthrough.</li>
+    <li>Threats: confused deputy, SSRF in discovery, handle hijacking, tool poisoning, rug pulls, shadowing. Annotations are untrusted hints.</li>
+    <li>A2A 1.0: card at <code>/.well-known/agent-card.json</code> with <code>supportedInterfaces</code>; <code>SendMessage</code>; <code>TASK_STATE_*</code>; results in artifacts; <code>A2A-Version: 1.0</code>; AWS samples still use 0.3.</li>
+    <li>AgentCore Runtime ports: HTTP 8080, MCP 8000 <code>/mcp</code>, A2A 9000 <code>/</code>, AG-UI 8080 <code>/invocations</code> or <code>/ws</code>. Strands: <code>A2AServer(agent_factory=...)</code>, <code>A2AAgent(endpoint=...)</code>.</li>
+    <li>Skills: name + description (~100 tokens) always, body (&lt;5,000 tokens) on use; Claude Code, AgentCore Harness, Strands. Claude Code reads AGENTS.md only without CLAUDE.md.</li>
+    <li>Tool design: few workflow tools, clear names, high-signal concise results, pagination (Claude Code caps at 25,000 tokens), actionable <code>isError</code> messages, evaluate.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what today covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where today maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Task 2.1 (agentic solutions: MCP for agent-tool interactions, 2.1.7 MCP servers stateless on Lambda or heavier on ECS, MCP client libraries); 3.1 (prompt injection, including through tool descriptions and results); AgentCore as an in-scope service (Runtime protocol contracts, Gateway as an MCP server)</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 1 (what open protocols are and why they reduce lock-in); Domain 2 (build vs buy: expose your product over MCP, partner agents over A2A, agentic commerce); Domain 3 (governance: who governs each standard, payment budgets and proof of user intent, third-party tool risk)</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Tool design and MCP integration (descriptions, consolidation, error handling, response size, MCP transports, scopes, auth); Claude Code configuration (MCP scopes, skills vs CLAUDE.md, AGENTS.md); agentic architecture (when to delegate to another agent)</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Three decisions from today: <b>publish or integrate</b> (an MCP server makes your product usable by every major assistant; A2A lets a partner's agent do work without a custom integration), <b>what you depend on</b> (open, foundation-governed protocols keep vendors replaceable; young ones such as AP2 v0.2 carry change risk), and <b>who can spend money</b> (budgets and mandates set by people, enforced outside the model).</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Day 4 flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on primary sources on 2026-12-21 and 2026-12-22. The hub has all days' cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Day 4 hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Day 4 sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>MCP spec 2026-07-28: <a href="https://modelcontextprotocol.io/specification/versioning">versioning</a>, <a href="https://modelcontextprotocol.io/specification/2026-07-28/changelog">changelog</a>, <a href="https://modelcontextprotocol.io/specification/2026-07-28/deprecated">deprecated features</a>, <a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http">Streamable HTTP</a>, <a href="https://modelcontextprotocol.io/specification/2026-07-28/server/tools">tools</a>, <a href="https://modelcontextprotocol.io/specification/2026-07-28/schema">schema</a>, <a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization">authorization</a>, <a href="https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices">security best practices</a>, <a href="https://modelcontextprotocol.io/extensions/overview">extensions</a>, <a href="https://modelcontextprotocol.io/registry/about">registry</a>, <a href="https://py.sdk.modelcontextprotocol.io/">Python SDK v2</a></li>
+    <li>A2A: <a href="https://a2a-protocol.org/latest/specification/">specification 1.0</a>, <a href="https://github.com/a2aproject/A2A/releases">releases</a>, <a href="https://github.com/a2aproject">a2aproject on GitHub</a></li>
+    <li>AG-UI: <a href="https://docs.ag-ui.com/introduction">introduction</a>, <a href="https://docs.ag-ui.com/concepts/events">events</a>, <a href="https://www.copilotkit.ai/blog/ag-ui-1.0">CopilotKit: AG-UI 1.0</a></li>
+    <li>Skills and AGENTS.md: <a href="https://agentskills.io/specification">agentskills.io specification</a>, <a href="https://agents.md/">agents.md</a>, Claude Code docs (skills, memory, MCP), <a href="https://strandsagents.com/docs/user-guide/sdk/plugins/skills/index.md">Strands AgentSkills</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-skills.html">AgentCore Harness skills</a></li>
+    <li>Payments: <a href="https://docs.x402.org/core-concepts/http-402">x402 HTTP 402</a>, <a href="https://docs.x402.org/guides/migration-v1-to-v2">x402 V1 to V2</a>, <a href="https://github.com/x402-foundation/x402">x402 repo</a>, <a href="https://mpp.dev/">MPP</a>, <a href="https://ap2-protocol.org/">AP2</a>, <a href="https://www.agenticcommerce.dev/">Agentic Commerce Protocol</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/payments-how-it-works.html">How AgentCore payments works</a></li>
+    <li>AgentCore: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-service-contract.html">Runtime service contract</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-mcp-protocol-contract.html">MCP contract</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-a2a-protocol-contract.html">A2A contract</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-agui-protocol-contract.html">AG-UI contract</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-using.html">Gateway</a></li>
+    <li>Strands: <a href="https://strandsagents.com/docs/user-guide/sdk/tools/mcp-tools/index.md">MCP tools</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/multi-agent/agent-to-agent/index.md">Agent-to-Agent</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/multi-agent/a2a-server-configuration/index.md">A2A server configuration</a></li>
+    <li>Governance: <a href="https://www.linuxfoundation.org/press/linux-foundation-announces-the-formation-of-the-agentic-ai-foundation">AAIF formation</a>, <a href="https://www.linuxfoundation.org/press/agentic-ai-foundation-announces-four-new-projects-agent-skills-open-responses-openenv-and-opensandbox">AAIF new projects</a>, <a href="https://www.linuxfoundation.org/press/linux-foundation-announces-operational-launch-of-x402-foundation-to-standardize-internet-native-payments-for-ai-agents-and-applications">x402 Foundation</a></li>
+    <li>Tool design and threats: <a href="https://www.anthropic.com/engineering/writing-tools-for-agents">Anthropic: Writing effective tools for agents</a>, <a href="https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks">Invariant Labs: tool poisoning</a>; research notes in <code>research/04</code>, <code>research/06</code>, <code>research/10a</code>, <code>research/10b</code> and <code>research/11-day4-verify.md</code></li>
+  </ul></div>
+</section>

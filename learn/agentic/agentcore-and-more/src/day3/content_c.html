@@ -1,0 +1,260 @@
+<!-- ================= D3S8 WHY MULTI-AGENT SYSTEMS FAIL ================= -->
+<section class="sec" id="d3s8" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Why multi-agent systems fail</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the <span class="g" data-g="mast">MAST</span> study read 1,642 traces from 7 frameworks and found 14 failure modes in 3 categories (system design, inter-agent misalignment, task verification); the most common are step repetition (15.7%), reasoning-action mismatch (13.2%) and not knowing when to stop (12.4%), and design-only fixes gained at most +15.6%.</p>
+
+  <p>"Why Do Multi-Agent LLM Systems Fail?" (Cemri and 12 co-authors; arXiv 2503.13657, v3 2025-10-26) built its taxonomy from 150 traces (inter-annotator agreement kappa 0.88), then labelled 1,642 traces from 7 frameworks; systems named in the paper include ChatDev, MetaGPT, HyperAgent, AppWorld, AG2, Magentic-One and OpenManus. An LLM judge (o1) matched the human labels with 94% accuracy. Shares below are each mode's share of all failures found. Click a cell.</p>
+
+  <div id="w-mast"></div>
+
+  <h3>What the paper concludes</h3>
+  <ul>
+    <li><b>Design matters, not only the model.</b> The same model fails very differently in different system designs. Role specifications gave <b>+9.4%</b> (ChatDev with GPT-4o); a verifier that checks the objective, not just whether code compiles, gave <b>+15.6%</b> (ProgramDev), the largest gain seen. Neither fixed everything.</li>
+    <li><b>Misalignment survives better protocols.</b> Inter-agent failures persist even with MCP and A2A: the problem is agents not modelling what others know, not the wire format.</li>
+    <li><b>Verifiers are often shallow.</b> Many check that code compiles. Verify at several levels: unit checks, the objective, and the end state.</li>
+    <li><b>Trade-offs move failures around.</b> MetaGPT had 60-68% fewer design and misalignment failures than ChatDev, but 1.56x more verification failures.</li>
+  </ul>
+
+  <div id="w-spotbug"></div>
+
+  <h3>The failure modes outside the taxonomy you will also meet</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Failure</th><th>What it looks like</th><th>Control that works</th></tr>
+    <tr><td class="nw">Loops and runaway fan-out</td><td>The same search again and again; 50 subagents for a simple question (Anthropic)</td><td>Turn and handoff caps in code, ping-pong detection, a cap on subagents per query, effort rules in the lead prompt</td></tr>
+    <tr><td class="nw">Context rot</td><td>Quality drops as tool output piles up, well inside the window</td><td>Subagents that return summaries, compaction, clearing old tool results (<a href="#d3s9">Long-running and durable agents</a>)</td></tr>
+    <tr><td class="nw">Compounding errors</td><td>One wrong step sends the whole trajectory elsewhere</td><td>Checkpoints, validation nodes, resume instead of restart</td></tr>
+    <tr><td class="nw">Lossy handoffs</td><td>The "game of telephone": details lost as results pass through the lead</td><td>Structured handoff fields; artifacts in a file store with references</td></tr>
+    <tr><td class="nw">Cost blow-ups</td><td>A swarm that bounces 20 times; specialists outside the parent's budget</td><td>Per-agent limits, <code>accumulated_usage</code> alarms, a token budget per request (Day 7)</td></tr>
+  </table></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A stronger model fixes these."</b> MAST shows the same model failing differently under different designs; termination, verification and role rules are system design.</li>
+    <li><b>"Add a verifier agent and quality is solved."</b> Shallow verifiers are a failure mode of their own (incorrect or incomplete verification together are about 17% of failures).</li>
+    <li><b>"MCP or A2A fixes coordination."</b> They standardise the transport. Agents still withhold information, ignore each other and derail.</li>
+    <li><b>"The category totals are in the paper."</b> The paper reports per-mode shares; totals by category on this page are sums of those, so quote the modes.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why your agent team misbehaves</summary><div class="in"><p>"A research team read over sixteen hundred failed multi-agent runs and sorted the failures. The top three are boring: agents repeat steps, they say one thing and do another, and they don't know when they're done. None of those is fixed by a smarter model. They're fixed by design: written roles, explicit stop conditions with caps in code, and a verifier that checks the actual goal, which was the best single fix they measured."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How do we find these in our own system?</dt><dd>Trace every agent and handoff (Day 7), sample failed runs, and label them with the 14 modes. The authors also show an LLM judge can label traces close to human agreement.</dd>
+    <dt>Which single change helps most?</dt><dd>In the paper, an objective-level verifier (+15.6%). In practice, also hard caps and explicit termination criteria, because step repetition and unclear termination are two of the top three modes.</dd>
+    <dt>Does this apply to Strands?</dt><dd>The study did not test Strands, but the modes are about design, so they apply to any framework: swarms ping-pong, graphs start joins early, specialists run past budgets.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name the three MAST categories, the top three modes, and the two fixes the paper measured.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Categories: system design issues, inter-agent misalignment, task verification. Top modes: step repetition 15.7%, reasoning-action mismatch 13.2%, unaware of termination conditions 12.4% (then disobey task specification 11.8%). Measured fixes: role specifications gave +9.4% on ChatDev with GPT-4o, and an objective-level verifier gave +15.6% on ProgramDev, the largest gain. Data: 1,642 traces from 7 frameworks.</div></div>
+  <div class="quiz" data-q="d3s8"></div>
+</section>
+
+<!-- ================= D3S9 LONG-RUNNING AND DURABLE AGENTS ================= -->
+<section class="sec" id="d3s9" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Long-running and durable agents</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a long task outgrows two things, the context window (fix it with <span class="g" data-g="ctxcompact">compaction</span>, notes and subagents) and the process (fix it with <span class="g" data-g="durableexec">durable execution</span>: Lambda durable functions checkpoint steps and wait up to a year at no compute cost, and Step Functions waits on a <span class="g" data-g="tasktoken">task token</span>).</p>
+
+  <h3>When the context runs out</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="14" width="130" height="26" rx="4"/><rect x="12" y="16" width="100" height="22" rx="3" style="fill:#e2680a;opacity:.5"/><text x="75" y="31" text-anchor="middle" font-size="8.5">history</text><path d="M75,44 L75,56" style="stroke:var(--muted)" fill="none" marker-end="url(#va)"/><rect class="bx" x="10" y="60" width="130" height="22" rx="4"/><rect x="12" y="62" width="30" height="18" rx="3" style="fill:#00a4a6"/><text x="90" y="75" text-anchor="middle" font-size="8.5">summary + recent</text></svg></div><div><h4>Compaction</h4><p>Summarize the history and keep going. Anthropic's Claude Code keeps the summary plus the 5 most recently used files; clearing old tool results is the lightest form. Tune for recall first.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="14" y="14" width="56" height="66" rx="5"/><text x="42" y="30" text-anchor="middle" font-size="8">progress.txt</text><path d="M24,40 L60,40 M24,50 L60,50 M24,60 L52,60" style="stroke:var(--muted)"/><rect class="bx" x="82" y="14" width="56" height="66" rx="5"/><text x="110" y="30" text-anchor="middle" font-size="8">features.json</text><text x="110" y="50" text-anchor="middle" font-size="8" style="fill:#159a5a">passes: true</text><text x="110" y="64" text-anchor="middle" font-size="8" style="fill:#e5484d">passes: false</text></svg></div><div><h4>Notes and a feature list</h4><p>Anthropic's long-running coding harness: a first "initializer" session writes <code>init.sh</code>, a <code>claude-progress.txt</code> log, a git commit and a JSON list of 200+ features all marked failing. Each later session reads them, does one feature, tests it end to end and commits.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="50" y="10" width="50" height="24" rx="4"/><text x="75" y="26" text-anchor="middle">lead</text><rect class="bx" x="14" y="60" width="50" height="24" rx="4"/><text x="39" y="76" text-anchor="middle" font-size="8">fresh context</text><path d="M66,34 L44,58" style="stroke:var(--muted)" fill="none" marker-end="url(#va)"/><path d="M52,60 L72,36" style="stroke:#159a5a" stroke-width="2" fill="none" marker-end="url(#va)"/><text x="112" y="70" text-anchor="middle" class="m" font-size="8">1-2K-token</text><text x="112" y="80" text-anchor="middle" class="m" font-size="8">summary back</text></svg></div><div><h4>Subagents with clean contexts</h4><p>Hand a chunk of work to a subagent that starts empty and returns a 1,000-2,000-token summary. Anthropic's research agents also save the plan to memory and start fresh subagents when the window nears its limit.</p></div></div>
+  </div>
+
+  <h3>When the process cannot be trusted to stay up</h3>
+  <p>An agent run can outlive its process: a container is replaced, a deployment rolls, a human takes three days to approve. Durable execution records each completed step, and after a failure it replays the code from the start but skips completed steps by using their stored results. The agent's model calls and tools run inside those steps.</p>
+
+  <div class="anim" id="a-durable"></div>
+  <div id="dg-durable"></div>
+
+<pre class="cp"><code><span class="c"># Lambda durable function (Python SDK): plan, run the agent, wait for a human, finish</span>
+from aws_durable_execution_sdk_python import DurableContext, StepContext, durable_execution, durable_step
+
+@durable_step
+def plan(step_ctx: StepContext, task: str) -&gt; dict:
+    return make_plan(task)                         <span class="c"># checkpointed: never re-run after a crash</span>
+
+@durable_step
+def research(step_ctx: StepContext, p: dict) -&gt; dict:
+    return run_agent_session(p)                    <span class="c"># e.g. invoke an AgentCore Runtime session</span>
+
+@durable_execution
+def handler(event: dict, context: DurableContext) -&gt; dict:
+    p = context.step(plan(event["task"]), name="plan")
+    findings = context.step(research(p), name="research")
+    def submit(callback_id: str, ctx) -&gt; None:     <span class="c"># send the id to Slack, email, a ticket...</span>
+        request_approval(callback_id, findings)
+    decision = context.wait_for_callback(submitter=submit, name="approval")   <span class="c"># suspended: no compute charge</span>
+    return publish(findings) if decision == "approve" else {"status": "rejected"}
+<span class="c"># The approver's app calls the Lambda API SendDurableExecutionCallbackSuccess with that callback id.</span></code></pre>
+
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Durability layer</th><th>Longest run or wait</th><th>How a human answers</th><th>Fits when</th></tr>
+    <tr><td class="nw">Lambda durable functions <span class="chip chg">Changed 2026</span></td><td>Up to 1 year; 30,000 operations and 1 MB checkpoints per execution</td><td><code>wait_for_callback</code> + <code>SendDurableExecutionCallbackSuccess</code></td><td>The workflow is ordinary code next to your agent (managed runtimes for Python, Node.js, Java and C#/.NET; a Go SDK; container images)</td></tr>
+    <tr><td class="nw">Step Functions (Standard)</td><td>Up to 1 year</td><td><code>.waitForTaskToken</code> + <code>SendTaskSuccess</code>; set <code>HeartbeatSeconds</code></td><td>You want a visual, audited state machine across many AWS services</td></tr>
+    <tr><td class="nw">AgentCore Runtime session alone</td><td>8 hours per microVM session (15-minute idle default)</td><td>Interrupt and resume within the session, or persist state and start a new one</td><td>The task finishes in one sitting</td></tr>
+    <tr><td class="nw">AgentCore Runtime Instances</td><td>Sessions up to 14 days</td><td>As above</td><td>Long sessions that keep local state (Day 5)</td></tr>
+  </table></div>
+  <p class="small"><span class="chip chg">Changed 2026</span> Lambda durable functions since launch (2025-12-02): a custom Durable Execution SDK (2026-07-28); limits raised from 3,000 operations and 256 KB to 30,000 and 1 MB (2026-10-13); a Go SDK with human and agent-in-the-loop callbacks (2026-10-15); pause, resume and delete, where a resume continues from the last checkpoint on the same version and paused time does not count toward the timeout by default (2026-11-17); MicroVM tasks or sessions, with shared files and memory, run as checkpointed operations with retries (2026-11-25).</p>
+
+  <div class="callout tip"><b class="h">The same idea at Anthropic: Managed Agents</b>Anthropic's "Scaling Managed Agents" design (about April 2026) splits an agent into three parts that can each be replaced. The session is an append-only log kept outside the context window and read with <code>getEvents()</code>. A crashed harness is restarted with <code>wake(sessionId)</code> and picks up from that log. The sandbox is a tool call, <code>execute(name, input) -&gt; string</code>. Credentials never reach the sandbox: Git is wired at start-up and MCP OAuth tokens sit in a vault behind a proxy. Anthropic reports time to first token down about 60% at p50 and more than 90% at p95. Day 8 shows where this fits in <a href="day8.html#d8s4">Coding and DevOps agents</a>.</div>
+
+  <div class="callout tip"><b class="h">First look: Runtime async work and Instances</b>AgentCore Runtime (Day 5) gives each session its own microVM. A session can keep working in the background after a response (its health ping reports <code>HealthyBusy</code>), ends after 15 idle minutes by default or 8 hours at most, and its local state is purged when it ends. Runtime Instances keep sessions up to 14 days. Anything that waits days for a person belongs in a durable layer outside the session.</div>
+  <div class="callout aws"><b class="h">Make every side effect idempotent</b>Replays and retries call steps again until their result is checkpointed. Give tools that charge, book or email an idempotency key (for example the session id plus the step name) so a retry cannot refund twice. In Strands, interrupts and session managers persist across restarts, Graph <code>invocation_state</code> survives interrupt and resume, and a Python Swarm's ping-pong window is restored on resume (Day 2).</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Compaction alone makes agents run forever."</b> Anthropic found Opus 4.5 with compaction still fell short on a big build: it tried to do everything at once, or declared the job done early. Structure (a feature list, progress notes, one feature per session) fixed it.</li>
+    <li><b>"Replay re-runs the model calls."</b> Completed steps return their stored result. Only code outside steps re-runs, so keep model calls and side effects inside steps.</li>
+    <li><b>"Waiting for a person keeps a process running."</b> A suspended durable function ends its invocation and is not billed for compute while it waits; a new invocation resumes it when the callback arrives.</li>
+    <li><b>"Harness tricks are permanent."</b> Anthropic added context resets because Sonnet 4.5 wrapped up early as its window filled ("context anxiety"); on Opus 4.5 the resets became dead weight. Re-test compaction and reset rules on every model upgrade.</li>
+  </ul></div>
+  <div class="callout tip"><b class="h">Mental map: the same thing elsewhere</b>Workflow engines and durable layers on other platforms (as of Dec 2026).
+    <div class="tw"><table class="t">
+      <tr><th>Primitive</th><th>AWS / Strands</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td class="nw">Graph / workflow</td><td>Strands Graph; Workflow in your code; Step Functions</td><td>Agent Framework graph-based workflows; sequential and concurrent orchestrations</td><td>ADK 2.0 <code>Workflow(edges=...)</code>; Sequential, Parallel and Loop agents are deprecated</td><td>Bring a harness that has one (LangGraph, CrewAI) to Agent Runtime</td><td>not mapped in this guide</td><td>OpenAI Agent Builder (visual) unavailable since 2026-11-30; use the Agents SDK</td><td>LangGraph <code>StateGraph</code>; CrewAI Flows (<code>@start</code>, <code>@listen</code>); Mastra <code>.then()</code>, <code>.branch()</code>, <code>.parallel()</code>; LlamaIndex Workflows; Pydantic Graph</td></tr>
+      <tr><td class="nw">Durable execution</td><td>Lambda durable functions; Step Functions task tokens; Strands session managers</td><td>Agent Framework workflows checkpoint, with human in the loop and time travel</td><td>Agent Runtime long-running agents and Sessions</td><td><code>DurableAgentServer</code> (crash recovery); AgentKit adds durable execution</td><td>not mapped in this guide</td><td>OpenAI Agents API long-running tasks with compaction; Claude Managed Agents session log and <code>wake(sessionId)</code> (beta)</td><td>LangGraph checkpointers (<code>PostgresSaver</code>); CrewAI Flow <code>@persist</code>; Pydantic AI is not durable on its own (add <code>StepPersistence</code> or Temporal)</td></tr>
+    </table></div>
+    <a href="day10.html#d10s2">Deep dive B: The layers to compare</a></div>
+  <details class="say" open><summary>Talk track: agents that take days</summary><div class="in"><p>"If a run can take longer than one process stays up, or waits on a person, don't keep it in memory. Put the workflow in a durable layer: a Lambda durable function if you want plain code, Step Functions if you want a visual state machine. Each step is checkpointed, a crash replays from the last good step, and a wait for an approval can sit for days without paying for compute. The agent itself runs inside one step, for example as an AgentCore Runtime session."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Lambda durable functions or Step Functions?</dt><dd>AWS's own comparison: durable functions keep the workflow in your Lambda code; Step Functions is a separate service with a graph language, a visual designer and 220+ native integrations. Both wait up to a year.</dd>
+    <dt>Can Step Functions call AgentCore directly?</dt><dd>Yes, through its optimized Amazon Bedrock AgentCore integration (request-response only), or through a Lambda step.</dd>
+    <dt>Can an approval app in another account return the task token?</dt><dd>No. Step Functions task tokens must come back from principals in the same account, so a cross-account approval app needs a relay, for example a Lambda function in the workflow's account that calls <code>SendTaskSuccess</code>.</dd>
+    <dt>What about Temporal?</dt><dd>Other durable engines exist and some frameworks document them; they were not checked for this guide.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: how does a durable agent survive a crash and a three-day wait for approval?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The workflow runs as a durable function: each step, such as plan and research, is checkpointed when it completes. After a crash, the code replays from the start but completed steps return their stored results, so the model is not called again. For approval, wait_for_callback sends a callback id to the approver and suspends the function with no compute charge; when the approver's app calls SendDurableExecutionCallbackSuccess, a new invocation resumes from that point. Step Functions does the same with a task token and SendTaskSuccess. Side-effecting tools need idempotency keys.</div></div>
+  <div class="quiz" data-q="d3s9"></div>
+</section>
+
+<!-- ================= D3S10 ENFORCE IT IN CODE ================= -->
+<section class="sec" id="d3s10" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Enforce it in code, not the prompt</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a prompt rule is followed most of the time; a rule that must hold every time (verify identity before a refund, cap the amount, never touch production) belongs in a <span class="g" data-g="detgate">deterministic gate</span> in code, with explicit <span class="g" data-g="escalation">escalation criteria</span> and a structured handoff when a person must take over.</p>
+
+  <div class="anim" id="a-enforce"></div>
+
+  <h3>Where the gate can live</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Gate</th><th>Example</th><th>Strength</th></tr>
+    <tr><td class="nw">Inside the tool</td><td><code>refund_order</code> refuses unless a verified customer id is in <code>invocation_state</code> and the amount is under the cap</td><td>Always runs, whatever called the tool</td></tr>
+    <tr><td class="nw">Agent hook</td><td>Strands <code>BeforeToolCallEvent</code> sets <code>cancel_tool</code> or raises an interrupt; Claude Agent SDK <code>PreToolUse</code> returns <code>permissionDecision: "deny"</code>; Claude Code hook exits 2</td><td>One policy over many tools; the model gets the reason back</td></tr>
+    <tr><td class="nw">Workflow order</td><td>A Graph custom node that must pass before the refund node can run</td><td>Ordering is guaranteed by edges, not by the model</td></tr>
+    <tr><td class="nw">Platform policy</td><td>AgentCore Policy at the Gateway: default deny, forbid wins, rules on tool inputs (Day 6)</td><td>Outside the agent's process; survives a compromised agent</td></tr>
+    <tr><td class="nw">Permissions</td><td>Claude Code permission deny rules; IAM on the tool's credentials</td><td>The action is impossible, not just discouraged</td></tr>
+  </table></div>
+
+  <div class="two"><div>
+<pre class="cp"><code><span class="c"># Strands: a precondition the model cannot talk its way past</span>
+from strands.hooks import HookProvider, HookRegistry, BeforeToolCallEvent
+
+class RefundGate(HookProvider):
+    def register_hooks(self, registry: HookRegistry, **kwargs) -&gt; None:
+        registry.add_callback(BeforeToolCallEvent, self.check)
+    def check(self, event: BeforeToolCallEvent) -&gt; None:
+        u = event.tool_use
+        if u["name"] != "refund_order":
+            return
+        state = event.invocation_state           <span class="c"># set by your app, unseen by the model</span>
+        if not state.get("verified_customer_id"):
+            event.cancel_tool = "Verify the customer with get_customer first."
+        elif u["input"]["amount"] &gt; 500:
+            if event.interrupt("refund-approval", reason=u["input"]) != "approve":
+                event.cancel_tool = "Over $500 needs a manager. Escalate."</code></pre>
+  </div><div>
+<pre class="cp"><code><span class="c"># Claude Agent SDK: the same gate as a PreToolUse hook</span>
+from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
+
+async def refund_gate(input_data, tool_use_id, context):
+    args = input_data["tool_input"]
+    if args.get("amount", 0) &gt; 500:
+        return {"hookSpecificOutput": {
+            "hookEventName": input_data["hook_event_name"],
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "Over $500: escalate to a human."}}
+    return {}                                     <span class="c"># no opinion: normal permissions apply</span>
+
+options = ClaudeAgentOptions(hooks={"PreToolUse": [
+    HookMatcher(matcher="mcp__billing__refund_order",
+                hooks=[refund_gate], on_failure="block")]})   <span class="c"># fail closed</span></code></pre>
+  </div></div>
+  <p class="small">In Strands, <code>event.invocation_state</code> on a <code>BeforeToolCallEvent</code> carries what your app passed to the call, never what the model wrote; <code>cancel_tool</code> text goes back to the model as the tool result (Day 2). The Agent SDK runs matching hooks in parallel and the most restrictive decision wins (deny, then defer, then ask, then allow). By default a hook that crashes lets the call through to the normal permission flow; <code>on_failure="block"</code> (Python SDK 0.2.177+) makes a crashing guard block instead.</p>
+
+  <h3>Escalation criteria and a structured handoff</h3>
+  <p>Decide in advance when the agent stops and hands over, and write it down as rules the code can check where possible: the customer asks for a person; the request falls outside policy or needs an exception; the same step has failed repeatedly; or the action is high-risk or irreversible (cancellations, large refunds, payments), which is OpenAI's guidance too. When it hands over, the person should not have to read the transcript. Send a structured summary:</p>
+<pre class="cp"><code>{"customer_id": "C-8812", "verified": true, "order_id": "987", "request": "full refund",
+ "amount": 640.00, "policy": "refunds over $500 need a manager",
+ "done_so_far": ["looked up order", "confirmed delivery 12 days ago", "checked damage photos"],
+ "reason_for_escalation": "amount over cap", "recommended_action": "approve", "conversation_id": "..."}</code></pre>
+
+  <div class="callout claude"><b class="h">Claude lens (CCAR-F)</b>This is one of the most tested ideas in the CCAR-F scenarios (customer support agent, multi-agent research, CI/CD), according to the published exam guide summaries. When an answer choice says "add a stronger instruction to the system prompt" and another says "add a programmatic check (a hook or a tool precondition) that blocks the call until the condition holds", the deterministic one is right for anything that must never fail. Claude Code's own docs describe hooks as giving "deterministic control" so that actions always happen "rather than relying on the LLM to choose to run them", and they recommend permission rules, not hooks, to enforce a plain allow or deny.</div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Human oversight is a designed control with named escalation criteria, not "a person watches the bot". For each action, decide: fully automated, automated under a coded limit, or human approval. Then measure the escalation rate and the approval delay as KPIs, because both cost money and customer patience.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A clearer prompt makes the rule reliable."</b> It moves the failure rate, it does not remove it. At 10,000 refunds a month, 1 slip in 200 is 50 bad refunds.</li>
+    <li><b>"Few-shot examples are enforcement."</b> They improve behaviour on average; they are not a gate.</li>
+    <li><b>"A hook is always fail-closed."</b> In the Claude Agent SDK a crashing hook lets the call proceed unless you set <code>on_failure="block"</code>. Test the failure path of every guard.</li>
+    <li><b>"Approval solves safety."</b> Approvers get tired and approval screens can hide arguments; show the full tool input and keep caps in code as well.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: rules that must never break</summary><div class="in"><p>"The model follows instructions very well, but 'very well' isn't 'always'. For anything where one mistake is a real loss, a refund to the wrong person, a deleted database, we take the rule out of the prompt and put it in code: the refund tool itself checks the customer is verified and the amount is under the cap, and a hook pauses anything bigger for a manager. The prompt still explains the policy so the model behaves well, but the code is what guarantees it."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Doesn't the model get stuck when a gate blocks it?</dt><dd>Return a clear reason ("verify the customer first", "over the cap: escalate"). Strands sends <code>cancel_tool</code> text back as the tool result; the Agent SDK returns the deny reason. The model then takes the next step.</dd>
+    <dt>Where should identity checks live?</dt><dd>Your app authenticates the user and passes the verified id in <code>invocation_state</code>. The model should never supply whose account it is acting on.</dd>
+    <dt>Hooks or AgentCore Policy?</dt><dd>Both. Hooks run inside your agent; Policy runs at the Gateway, outside it, so it still holds if the agent is compromised (Day 6).</dd>
+  </dl></div></details>
+  <div id="w-violate"></div>
+  <div class="teach"><p class="tq">Teach it back: a support agent sometimes refunds before verifying the customer. What do you change, and why not the prompt?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Add a deterministic precondition: the refund tool, or a BeforeToolCallEvent or PreToolUse hook, blocks refund calls until the app has put a verified customer id in invocation state, and returns a reason so the model calls the verification tool first. Amounts over the cap raise an interrupt or are denied with an instruction to escalate. A stronger prompt or more examples only lower the failure rate; at production volume even 1 in 200 means many bad refunds, so the rule must be enforced in code. Define escalation criteria and send a structured summary to the human.</div></div>
+  <div class="quiz" data-q="d3s10"></div>
+</section>
+
+<!-- ================= D3CP CHECKPOINT ================= -->
+<section class="sec" id="d3cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Day 3 checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed scenario questions across the day, some "choose two"; 80% marks Day 3 ready, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d3cp"></div>
+</section>
+
+<!-- ================= DAY TOOLKIT ================= -->
+<section class="sec" id="d3recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Day 3 recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>Start with one agent and about 20 real eval tasks; split only for parallel read-heavy work, context isolation or a prompt doing too much. Multi-agent costs about 15x chat tokens.</li>
+    <li>Parallel reads, single writer: fan out research, keep one agent that decides and changes state (Cognition's two principles).</li>
+    <li>Five workflow patterns: prompt chaining, routing, parallelization (sectioning, voting), orchestrator-workers, evaluator-optimizer; then the autonomous agent.</li>
+    <li>Architectures differ in who picks the next agent (supervisor, handoffs, edges) and who talks to the user; names differ by framework.</li>
+    <li>Agents as tools: the specialist sees only its input; <code>preserve_context</code> False by default; <code>delegate=True</code> skips the orchestrator's re-wording; Python limits are not shared.</li>
+    <li>Python Swarm: 20 handoffs, 20 iterations, 900 s, 300 s per node, ping-pong detection off by default; TypeScript limits default to Infinity.</li>
+    <li>Graph: Python join = OR (any parent), TypeScript = AND (all); add an all-parents condition in Python; cycles need <code>set_max_node_executions</code>.</li>
+    <li>Anthropic research system: +90.2%, tokens explain 80% of BrowseComp variance, 3-5 parallel subagents, detailed briefs, effort rules, ~20-query eval.</li>
+    <li>MAST: 1,642 traces, 14 modes, 3 categories; top modes step repetition, reasoning-action mismatch, unaware of termination; best fix +15.6% objective verifier.</li>
+    <li>Durable: Lambda durable functions and Step Functions wait up to 1 year; rules that must hold go in code (tool preconditions, hooks, Policy), with escalation criteria.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what today covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where today maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Task 2.1 (agentic solutions: Strands multi-agent patterns, AWS Agent Squad, stopping conditions, human review, ReAct with Step Functions); 4.3.4 (tool-calling observability and multi-agent coordination tracking: handoff events, <code>accumulated_usage</code>); 5.1.7 (agent evaluation: rubric judges, end-state checks)</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 2 (value vs cost: when a 15x token bill pays); Domain 3 (human oversight, escalation criteria, safeguards as designed controls); Domain 4 (readiness: start simple, measure with evals before scaling)</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Agentic architecture and orchestration (coordinator and subagents, delegation briefs, workflow patterns); context management and reliability (summaries, compaction, durable runs, error compounding); programmatic enforcement over prompt instructions, hooks, escalation and structured handoffs</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Three decisions from today: <b>which tasks earn a multi-agent design</b> (high value, parallel, read-heavy), <b>which actions need a coded limit or a person</b> (and what the escalation rate costs), and <b>how failure is measured</b> (an eval set from day one, labelled failure modes, token spend per task).</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Day 3 flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on primary sources on 2026-12-22. The hub has all days' cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Day 3 hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Day 3 sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>Anthropic engineering: <a href="https://www.anthropic.com/engineering/building-effective-agents">Building effective agents</a>, <a href="https://www.anthropic.com/engineering/multi-agent-research-system">How we built our multi-agent research system</a>, <a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents">Effective context engineering</a>, <a href="https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents">Effective harnesses for long-running agents</a></li>
+    <li>Cognition, <a href="https://cognition.com/blog/dont-build-multi-agents">Don't Build Multi-Agents</a>; OpenAI, <a href="https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/">A practical guide to building agents</a>; LangChain, <a href="https://docs.langchain.com/oss/python/langchain/multi-agent">multi-agent docs</a></li>
+    <li>MAST: Cemri et al., <a href="https://arxiv.org/abs/2503.13657">Why Do Multi-Agent LLM Systems Fail?</a> (v3 2025-10-26)</li>
+    <li>Strands docs: <a href="https://strandsagents.com/docs/user-guide/sdk/multi-agent/multi-agent-patterns/index.md">choose a multi-agent pattern</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/multi-agent/agents-as-tools/index.md">agents as tools</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/multi-agent/swarm/index.md">Swarm</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/multi-agent/graph/index.md">Graph</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/multi-agent/workflow/index.md">workflow</a></li>
+    <li>AWS: <a href="https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html">Lambda durable functions</a>, <a href="https://docs.aws.amazon.com/lambda/latest/dg/durable-supported-runtimes.html">durable functions supported runtimes</a> (read 2026-12-22), <a href="https://docs.aws.amazon.com/durable-execution/sdk-reference/operations/callback/">Durable Execution SDK callbacks</a>, <a href="https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html">Step Functions integration patterns (task tokens)</a>, <a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/agentic-ai-patterns/introduction.html">Prescriptive Guidance: agentic AI patterns</a></li>
+    <li>Claude docs: <a href="https://code.claude.com/docs/en/hooks-guide">Claude Code hooks guide</a>, <a href="https://code.claude.com/docs/en/agent-sdk/hooks">Agent SDK hooks</a>; research notes in <code>research/03</code>, <code>research/06</code>, <code>research/08</code>, <code>research/10a</code>, <code>research/10b</code> and <code>research/11-day3-verify.md</code> with every URL</li>
+  </ul></div>
+</section>

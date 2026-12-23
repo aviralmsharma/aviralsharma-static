@@ -1,0 +1,82 @@
+Object.assign(QUIZ, {
+  d3s01: [
+    {q:'An internal reporting API runs as an Amazon ECS service on AWS Fargate with a desired count of 2 tasks. Nobody uses it between 20:00 and 08:00, and no scaling policy changes the desired count. What does the company pay for during those 12 idle hours?',
+     o:['Nothing, because Fargate is serverless and scales to zero when there are no requests','The vCPU and memory of the 2 running tasks, billed per second','Only the requests that reach the tasks, like Lambda','The EC2 instances in the cluster that host the 2 tasks'],
+     a:1,
+     w:['Fargate removes hosts, not running tasks. An ECS service keeps its desired count running whether or not traffic arrives, so the tasks keep billing.',
+        'Right: Fargate bills the vCPU and memory configured for each running task, per second with a 1-minute minimum. To cut idle cost, use a scheduled scaling action to lower the desired count, or move bursty work to Lambda.',
+        'Per-request billing is the Lambda (default) model. Fargate has no request charge; it charges for task size multiplied by run time.',
+        'With Fargate there are no cluster instances to pay for. That would be the ECS on EC2 model, where idle capacity on your instances is your cost.'],
+     e:'Fargate means no servers, not no running tasks.',
+     k:['1.1.6']},
+    {q:'A team moves a busy Lambda function to Lambda Managed Instances to use its Savings Plan. The handler stores the current request ID and customer record in module-level variables during each invocation. What risk does the move introduce?',
+     o:['None, because each execution environment still processes exactly one invocation at a time','Requests running at the same time in one environment can overwrite each other\'s module-level data, so the code must be made thread-safe','The function will hit the 15-minute timeout more often because instances are shared','Cold starts will increase because Lambda Managed Instances scale to zero between requests'],
+     a:1,
+     w:['That is the Lambda (default) model. Lambda Managed Instances deliberately run many invocations at once in one environment to use the EC2 capacity well.',
+        'Right: with multi-concurrent invocations, module-level variables are shared by every request in flight in that environment. AWS notes that thread safety, state management and context isolation must be handled differently, so per-request data belongs in local variables.',
+        'Run time per invocation does not grow because of sharing, and the timeout limits are the same or longer (90 minutes for async and event source invokes on Managed Instances). The real issue is shared memory.',
+        'The reverse: Lambda Managed Instances keep a configured minimum of environments running and do not scale to zero, which reduces cold starts for steady traffic.'],
+     e:'Multi-concurrency changes the programming contract, not only the price.',
+     k:['1.1.6','1.1.2']},
+    {q:'A team wants to run a containerized service on AWS Fargate. Which TWO requirements would force it onto EC2-backed capacity instead? (Choose TWO.)',
+     o:['Each task needs a GPU for inference','The container must run in privileged mode to load a kernel module','Each task runs continuously for 6 hours','Each task needs 8 vCPU and 32 GB of memory','The image is built for arm64 to run on Graviton'],
+     a:[0, 1],
+     w:['Right: Fargate offers no GPUs; the gpu task definition parameter is not valid on Fargate. GPU work needs EC2 instances, for example ECS Managed Instances or EKS GPU nodes.',
+        'Right: privileged containers are not supported on Fargate, and there is no host kernel you control. Kernel modules and host-level agents need EC2 instances you manage.',
+        'Fargate tasks have no maximum run time; long-running services and jobs are a normal Fargate use case. The run-time limit belongs to Lambda.',
+        'Fargate supports tasks up to 16 vCPU and 120 GB of memory, so 8 vCPU and 32 GB fits comfortably.',
+        'Fargate runs Linux containers on the ARM64 architecture as well as x86_64, so a Graviton image does not force EC2.'],
+     k:['1.1.6']},
+    {q:'A startup has one container image for a public HTTPS web API. The developers have never run containers in production. They want a managed path that creates the load balancer, TLS endpoint and auto scaling for them, while keeping the option to change ECS settings later. What should they use?',
+     o:['AWS App Runner with automatic deployments from the image repository','Amazon EKS with Auto Mode and an Ingress for the ALB','Amazon ECS Express Mode with the container image','Amazon ECS on EC2 with an Auto Scaling group capacity provider'],
+     a:2,
+     w:['App Runner closed to new customers on 30 Apr 2026, and AWS directs new users to ECS Express Mode. It is never the answer for a new design.',
+        'EKS Auto Mode removes node work, but the team would still have to learn Kubernetes objects, Ingress and the cluster itself, and pay the cluster fee. Nothing in the stem asks for Kubernetes.',
+        'Right: Express Mode turns one image into a Fargate service with an HTTPS ALB, auto scaling and an AWS-provided domain name, at no extra charge. All resources stay in the account as normal ECS resources the team can edit later.',
+        'ECS on EC2 adds instances, AMIs and a capacity provider to manage, which is the opposite of what a team new to containers asked for.'],
+     k:['1.1.6']}
+  ]
+});
+EXAM.push(
+  {s:'d3s01', k:['1.1.6'], q:'A media company transcodes videos that customers upload to an S3 bucket. Each job takes 45 to 90 minutes and needs GPU acceleration to meet the delivery SLA. Upload volume is unpredictable: some days bring thousands of files, other days almost none. The platform team already runs other services on Amazon ECS and wants the solution with the LEAST operational overhead. The team does not want to build AMIs or patch operating systems. Which solution will meet these requirements?',
+   o:['Send S3 event notifications to an AWS Lambda function with 10,240 MB of memory that runs the transcoding code directly.',
+      'Send S3 event notifications to an SQS queue. Run an ECS service on an ECS Managed Instances capacity provider configured with GPU instance types, and scale the task count on queue depth with Application Auto Scaling.',
+      'Send S3 event notifications to an SQS queue. Run an ECS service on AWS Fargate with 16 vCPU tasks, and scale the task count on queue depth with Application Auto Scaling.',
+      'Send S3 event notifications to an SQS queue. Build a custom GPU AMI and run an EC2 Auto Scaling group with a poller script that scales on queue depth.'],
+   a:1,
+   w:['This breaks two requirements. The default Lambda compute type has no GPUs, and 45-90 minute jobs exceed the timeout (15 minutes in exam-era answers, 30 since Nov 2026).',
+      'Right: the queue absorbs the unpredictable volume, the task count follows the backlog, and ECS Managed Instances give GPU instance types while AWS provisions, patches and scales the hosts. The team keeps its ECS tooling and builds no AMIs.',
+      'Fargate has no GPUs, so the SLA that depends on GPU acceleration cannot be met, however large the task.',
+      'This works technically but breaks the operations requirement: the team would build and patch the GPU AMI and maintain the scaling logic itself.'],
+  },
+  {s:'d3s01', k:['1.1.6','1.1.2'], q:'A retailer is splitting a monolith into two services. The catalog API serves steady, high traffic 24 hours a day and is being containerized; today it keeps shopping-cart sessions in local memory, which the team is moving to Amazon ElastiCache. The second service processes partner webhooks: a few calls per hour, each finishing in under 30 seconds, with nothing to do for long periods. The company wants to minimize operational overhead and pay as little as possible for idle capacity. Which combination of steps will meet these requirements? (Choose TWO.)',
+   o:['Run the catalog API as an ECS service on AWS Fargate with service auto scaling, and cover its steady usage with a Compute Savings Plan.',
+      'Run the webhook processor as an AWS Lambda function behind an HTTPS endpoint.',
+      'Run the webhook processor as an ECS service on AWS Fargate with a minimum of 2 tasks for availability.',
+      'Run the catalog API on self-managed EC2 instances built from a hardened custom AMI in an Auto Scaling group.',
+      'Run the catalog API on AWS App Runner so that scaling and TLS are handled for the team.'],
+   a:[0, 1],
+   w:['Right: with sessions moved out of memory, the API is stateless, so Fargate tasks can be added and removed freely with no hosts to patch. A Compute Savings Plan discounts the steady Fargate usage.',
+      'Right: a few short calls per hour is the case Lambda was built for. It scales to zero between calls and bills only per request and duration, so idle time costs nothing.',
+      'Two always-running tasks bill 24 hours a day for a service that is idle most of the time, which breaks the requirement to pay as little as possible for idle capacity.',
+      'Self-managed instances and a custom AMI add patching and image work that nothing in the stem requires, which breaks the operational overhead requirement.',
+      'App Runner closed to new customers on 30 Apr 2026, so it is not available for a new design. ECS Express Mode is the recommended replacement.']
+  }
+);
+FLASH.push(
+  {f:'Lambda Event Function maximum timeout', b:'900 s (15 min) until 19 Nov 2026, now 1,800 s (30 min) for sync, async and event source invokes. On Lambda Managed Instances, async and event source invokes allow 90 min. Exam-era items assume 15 min.'},
+  {f:'Lambda Managed Instances: how is it priced and how does it differ?', b:'$0.20 per million requests + EC2 instance price + 15% management fee (9.75% for GPU G-series); no duration charge; Savings Plans and RIs apply to the EC2 part. Many requests per environment, runs in your VPC, does not scale to zero.'},
+  {f:'Largest Fargate task, and what Fargate cannot do', b:'16 vCPU and 120 GB memory, ephemeral storage 20-200 GiB. No GPUs, no privileged containers, always awsvpc networking. Billed per second with a 1-minute minimum.'},
+  {f:'ECS Express Mode vs App Runner', b:'Express Mode (Nov 2025): one image becomes a Fargate service with HTTPS ALB, auto scaling and a domain name; up to 25 services share one ALB; no extra charge. App Runner closed to new customers on 30 Apr 2026 (Legacy).'},
+  {f:'EKS cluster fee', b:'$0.10 per cluster-hour while the Kubernetes version is in standard support (14 months), $0.60 per hour in extended support (12 more months), plus nodes, Fargate pods or Auto Mode fees.'}
+);
+SOURCES.push(
+  {s:'d3s01', t:'Lambda quotas (timeouts, memory, payloads) - Lambda Developer Guide', u:'https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html'},
+  {s:'d3s01', t:'Lambda Managed Instances - Lambda Developer Guide', u:'https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances.html'},
+  {s:'d3s01', t:'AWS Lambda pricing (Event Functions, Managed Instances, Web Functions, MicroVMs)', u:'https://aws.amazon.com/lambda/pricing/'},
+  {s:'d3s01', t:'Amazon ECS task definition differences for Fargate', u:'https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-tasks-services.html'},
+  {s:'d3s01', t:'Announcing Amazon ECS Express Mode (Nov 2025)', u:'https://aws.amazon.com/about-aws/whats-new/2025/11/announcing-amazon-ecs-express-mode/'},
+  {s:'d3s01', t:'AWS App Runner availability change', u:'https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html'},
+  {s:'d3s01', t:'What is AWS Elastic Beanstalk?', u:'https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/Welcome.html'},
+  {s:'d3s01', t:'Amazon EKS pricing', u:'https://aws.amazon.com/eks/pricing/'}
+);

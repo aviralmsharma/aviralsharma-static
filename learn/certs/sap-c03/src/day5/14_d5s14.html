@@ -1,0 +1,109 @@
+<!-- ================= D5S14 METRICS, LOGS AND TRACES ================= -->
+<section class="sec" id="d5s14" data-title="Metrics, logs and traces" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Metrics, logs and traces: which signal answers which question, and how to collect each one</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <b>metric</b> tells you <b>that</b> something is wrong (cheap numbers over time, alarmable), a <b>trace</b> tells you <b>where</b> in a distributed request the time or error went, and a <b>log</b> tells you <b>why</b> (the detailed event); on AWS they live in CloudWatch metrics, CloudWatch Logs and X-Ray, you instrument new code with <b>OpenTelemetry (ADOT)</b> because the X-Ray SDKs and daemon are in maintenance mode, and the <b>trace ID</b> is the thread that joins the three.</p>
+
+  <h3>Why it matters</h3>
+  <p>A checkout API is slow for some users. The dashboard shows p99 latency rising, but not which of six services is slow, and the logs of six services are too many to read. Teams that only collect one signal spend hours. Exam stems test whether you pick the signal and the AWS feature that answers the stated question with the least effort: "find which downstream call adds latency", "count errors in application logs", "high-cardinality metrics", "stream logs to another tool".</p>
+
+  <h3>Three signals, three questions</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><path class="ln" d="M12,80 L138,80"/><path d="M14,70 L34,64 L54,66 L74,58 L94,60 L110,30 L136,22" fill="none" stroke="#E7157B" stroke-width="3"/><path d="M14,40 L136,40" fill="none" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="4 3"/><text class="m" x="20" y="34" font-size="9">alarm threshold</text></svg></div><div><h4>Metric</h4><p>A <b>number over time</b> (latency p99, error count). Cheap to store and alarm on. Answers <b>"is something wrong, and since when?"</b></p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="10" y="14" width="120" height="12" rx="3" fill="#E7157B"/><rect x="24" y="34" width="100" height="12" rx="3" fill="#ED7100"/><rect x="34" y="54" width="22" height="12" rx="3" fill="#527FFF"/><rect x="60" y="54" width="62" height="12" rx="3" fill="var(--bad)"/><text class="m" x="10" y="86" font-size="9">one request, nested spans</text></svg></div><div><h4>Trace</h4><p>One request's path as <b>timed spans</b> across services. Answers <b>"where did the time or the error go?"</b></p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="10" y="12" width="130" height="72" rx="5"/><text class="m" x="16" y="30" font-size="9">{"level":"WARN",</text><text class="m" x="16" y="44" font-size="9"> "trace":"1-5e3...",</text><text class="m" x="16" y="58" font-size="9"> "pages":12,</text><text class="m" x="16" y="72" font-size="9"> "msg":"slow query"}</text></svg></div><div><h4>Log</h4><p>A <b>detailed event</b> with context, ideally structured JSON. Answers <b>"why did it happen?"</b></p></div></div>
+  </div>
+  <p>The usual path in an incident: an <b>alarm on a metric</b> fires, the <b>trace</b> of a slow request shows which hop is slow, and the <b>log lines with the same trace ID</b> explain it.</p>
+
+  <h3>CloudWatch metrics</h3>
+  <ul>
+    <li>A metric is identified by a <b>namespace</b> (AWS ones look like <code>AWS/Lambda</code>; custom ones you name), a <b>metric name</b> and up to <b>30 dimensions</b> (name/value pairs such as <code>FunctionName=checkout</code>).</li>
+    <li><b>Every unique dimension combination is a separate metric.</b> CloudWatch does not aggregate custom metrics across dimensions: publish <code>Service, Route</code> and you cannot later ask for <code>Service</code> alone (except with a metric math SEARCH). It is also a separate billable metric (cost in Day 4, Storage, database and observability cost).</li>
+    <li><b>Resolution:</b> standard is 1 minute (AWS service metrics); custom metrics can be <b>high resolution</b> at 1 second, with alarms of 10 or 30 seconds at a higher price.</li>
+    <li><b>Retention rolls up:</b> sub-minute data for 3 hours, 1-minute data for 15 days, 5-minute data for 63 days, 1-hour data for 15 months.</li>
+    <li><b>Percentiles</b> (p99) need raw values; averages hide the slow tail that users feel.</li>
+    <li><b>Metric math</b> computes new series from others, for example <code>100 * errors / requests</code> as an error rate you can alarm on, or a sum across Regions.</li>
+  </ul>
+  <div class="cmp"><div><h4>PutMetricData</h4><ul>
+    <li>An API call per batch of data points; each call is billed.</li>
+    <li>Synchronous: adds a network call to your code path.</li>
+  </ul></div><div><h4>Embedded metric format (EMF)</h4><ul>
+    <li>You write a <b>structured JSON log line</b> with an <code>_aws.CloudWatchMetrics</code> block; CloudWatch <b>extracts the metrics</b> from the log asynchronously.</li>
+    <li>No PutMetricData calls, and the full event stays in the log for later queries. Best fit for Lambda and containers; Powertools Metrics emits EMF.</li>
+  </ul></div></div>
+  <p><span class="chip v">Jun 2026</span> <b>OpenTelemetry metrics in CloudWatch</b>: send metrics over <b>OTLP</b>, query them with <b>PromQL</b>, up to <b>150 labels</b> per data point, billed per GB ingested with 15 months of storage instead of per metric. It is the AWS-recommended path for new, high-cardinality metrics, and PromQL alarms work on them.</p>
+
+  <h3>CloudWatch Logs</h3>
+  <ul>
+    <li><b>Log groups</b> hold <b>log streams</b> (one per Lambda execution environment or container, for example). Retention is set per group and is <b>never expire</b> by default.</li>
+    <li><b>Logs Insights</b> runs ad hoc queries over one or many log groups: <code>fields @timestamp, @message | filter level = "ERROR" | stats count(*) by bin(5m)</code>. It discovers JSON fields automatically.</li>
+    <li>A <b>metric filter</b> turns matching log events into a CloudWatch metric (count of <code>"ERROR"</code>, or a number extracted from a field) that you can alarm on. It applies to new events only.</li>
+    <li>A <b>subscription filter</b> streams matching events in near real time to Kinesis Data Streams, Data Firehose, Lambda or an OTLP endpoint; up to <b>5 per log group</b>, plus one <b>account-level</b> filter per Region. Cross-account use is the next section.</li>
+    <li><span class="chip chg">Renamed Dec 2026</span> <b>Log classes:</b> <b>Standard</b> has every feature. <b>Essentials</b> (called Infrequent Access until Dec 2026; APIs now return ESSENTIALS) has cheaper ingestion and Logs Insights, but <b>no metric filters, subscription filters, Live Tail, EMF extraction or anomaly detection</b>. The class is fixed when the group is created.</li>
+  </ul>
+
+  <h3>Distributed tracing with X-Ray</h3>
+  <ul>
+    <li>The first traced service (an <b>API Gateway REST API</b> with active tracing, an ALB, or your code) adds a <b>trace ID</b> in the <code>X-Amzn-Trace-Id</code> header: <code>Root=1-...;Parent=...;Sampled=1</code>. Every hop passes it on.</li>
+    <li>Each service sends a <b>segment</b> (its own work); a segment holds <b>subsegments</b> for downstream calls. DynamoDB, S3 and external APIs send nothing themselves, so X-Ray builds <b>inferred segments</b> for them from your client subsegments. Together they form the <b>trace</b> and the <b>trace map</b>.</li>
+    <li><b>Sampling</b> decides which requests are traced. The default rule records the <b>first request each second plus 5%</b> of the rest; add rules per route, for example 100% for payment calls and 1% for health checks.</li>
+    <li><b>Annotations</b> are indexed key/value pairs (up to 50 per trace) you can search with filter expressions (<code>annotation.tenant = "t-42"</code>); <b>metadata</b> is stored but not indexed. Traces are kept <b>30 days</b>.</li>
+    <li><span class="chip v">Nov 2024</span> <b>Transaction Search</b> ingests <b>100% of spans</b> as structured logs in the <code>aws/spans</code> log group and indexes a chosen percentage as trace summaries. You can then search every span attribute (order ID, customer) and use log features on spans.</li>
+  </ul>
+  <div class="anim" id="a-d5s14-trace"></div>
+
+  <h3>Instrumenting: OpenTelemetry and ADOT</h3>
+  <p><span class="chip chg">Changed Feb 2026</span> The <b>X-Ray SDKs and X-Ray daemon</b> have been in <b>maintenance mode since 25 Feb 2026</b>: security fixes only, no new features. The X-Ray service itself stays. New instrumentation uses <b>OpenTelemetry</b>.</p>
+  <ul>
+    <li><span class="chip new">C03 new</span> <b>AWS Distro for OpenTelemetry (ADOT)</b> is the AWS-supported OpenTelemetry distribution: language SDKs with auto-instrumentation, the <b>collector</b> (sidecar, daemon or EKS add-on) and <b>Lambda layers</b>.</li>
+    <li>Spans go to the X-Ray <b>OTLP traces endpoint</b>; the same collector can send metrics and logs. Instrument once, and change the backend by configuration.</li>
+    <li>Lambda and API Gateway REST APIs have a built-in <b>active tracing</b> switch. <b>API Gateway HTTP APIs do not support X-Ray tracing</b>; trace from the backend instead.</li>
+  </ul>
+
+  <h3>Containers: Container Insights</h3>
+  <ul>
+    <li><b>Container Insights</b> collects CPU, memory, network and restart data per cluster, service, task or pod and container, as performance log events from which CloudWatch extracts metrics.</li>
+    <li><span class="chip v">Nov 2023</span> <b>EKS enhanced observability</b>: install the <b>CloudWatch Observability EKS add-on</b>; adds container-level, kube-state and <b>control plane</b> metrics.</li>
+    <li><span class="chip v">Dec 2024</span> <b>ECS enhanced observability</b>: choose <b>Enhanced</b> at cluster or account level, for EC2 and Fargate; container-level drill-down. Instance metrics on EC2 need the CloudWatch agent as a daemon service.</li>
+  </ul>
+  <div class="callout first"><b class="h">First look: Application Signals</b>CloudWatch <b>Application Signals</b> uses OpenTelemetry auto-instrumentation to build service-level views (latency, errors, dependencies) and <b>SLOs</b> for EKS, ECS, EC2 and Lambda, without you designing metrics. Full coverage: Day 5, Alerting, user experience and SLOs.</div>
+  <p><span class="chip v">Jun 2025</span> <b>CloudWatch investigations</b> (GA, no extra cost) can start from an alarm and walk metrics, logs, traces and recent changes to suggest a root cause; more in Day 5, Operational automation.</p>
+
+  <div data-opt="Deep dive: an EMF log line and a trace-to-log query">
+    <p>One EMF line publishes a latency metric with one dimension and keeps the high-cardinality order ID in the log only:</p>
+<pre><code>{"_aws":{"Timestamp":1766400000000,
+  "CloudWatchMetrics":[{"Namespace":"Checkout",
+    "Dimensions":[["Service"]],
+    "Metrics":[{"Name":"LatencyMs","Unit":"Milliseconds"}]}]},
+ "Service":"checkout","LatencyMs":2380,
+ "orderId":"o-88121","xray_trace_id":"1-6767a1b2-3f0c..."}</code></pre>
+    <p>Only fields named in <code>Dimensions</code> become dimensions, so <code>orderId</code> creates no new metric but can still be queried. To find every line of one request across several log groups:</p>
+<pre><code>fields @timestamp, @log, @message
+| filter @message like "1-6767a1b2-3f0c"
+| sort @timestamp asc</code></pre>
+    <p>Lambda writes the trace ID itself in the <code>REPORT</code> line (<code>XRAY TraceId: ... Sampled: true</code>) for traced invocations; Powertools Logger adds an <code>xray_trace_id</code> field to every application log line. With Transaction Search on, the same query can run on <code>aws/spans</code> too.</p>
+    <p><b>Sampling across hops:</b> the sampling decision travels in the trace header (<code>Sampled=1</code>). Let the first hop decide and propagate it, so a trace is never half recorded.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>A good baseline per service: structured JSON logs that carry the <b>trace ID</b>; RED metrics (rate, errors, duration as p99) as EMF or OpenTelemetry metrics with <b>low-cardinality dimensions</b>; OpenTelemetry tracing through ADOT with sampling rules per route; alarms on the metrics, not on log searches. High-cardinality detail (customer, order) goes into logs and span attributes, not into metric dimensions.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Start new services on the X-Ray SDK." It is in maintenance mode since Feb 2026; use OpenTelemetry (ADOT) and send to X-Ray.</li>
+    <li>"I can aggregate my custom metric across a dimension I published." CloudWatch keeps only the combinations you published; publish the roll-up too, or use SEARCH in metric math.</li>
+    <li>"Put the customer ID in a dimension for per-customer graphs." Each value is a new metric; use logs, span attributes, or OpenTelemetry metrics billed per GB.</li>
+    <li>"A metric filter counts errors already in the log group." It only sees events after it is created, and it cannot be added to an Essentials log group.</li>
+    <li>"Enable X-Ray on the HTTP API." HTTP APIs have no X-Ray tracing; REST APIs do.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "which downstream service adds latency" or "across microservices" points to distributed tracing (OpenTelemetry/ADOT to X-Ray); "count occurrences of a log pattern and alarm" points to a metric filter; "ad hoc query of logs" points to Logs Insights; "custom metrics from Lambda without extra API calls" points to EMF; "standard, vendor-neutral instrumentation" points to ADOT; "container-level CPU and memory in ECS or EKS" points to Container Insights enhanced observability; "search 100% of spans by business attribute" points to Transaction Search.</li>
+    <li><b>Usual distractors:</b> new X-Ray SDK or daemon work; per-request IDs as metric dimensions; parsing logs with a Lambda to publish PutMetricData when a metric filter or EMF does it; enabling tracing on an HTTP API; Essentials logs for a group that needs subscription or metric filters.</li>
+    <li><b>Deciding detail:</b> which question the stem asks (that, where or why) and whether the data must be <b>alarmable</b> (metric) or <b>searchable in detail</b> (logs, spans).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>EMF or OpenTelemetry metrics for a new service?</dt><dd>EMF is simple from Lambda and keeps each event in the log, but bills per metric and dimension combination. OpenTelemetry metrics fit when you already use OpenTelemetry or Prometheus tooling, need many labels, or want PromQL; cost follows bytes ingested.</dd>
+    <dt>Do I still need X-Ray if I use OpenTelemetry?</dt><dd>OpenTelemetry is the instrumentation; X-Ray (with Transaction Search) is still the AWS trace backend that stores and shows spans. Only the X-Ray SDKs and daemon are in maintenance mode.</dd>
+    <dt>Why are some traces missing a service?</dt><dd>Usually a hop drops the trace header (a queue consumer or an uninstrumented HTTP client), or sampling decisions differ between hops. Propagate context through every client and let the first hop decide sampling.</dd>
+    <dt>How much tracing is enough?</dt><dd>Enough to see each route's slow tail: sample by route, trace every state-changing or payment call, sample health checks low. Use Transaction Search when you must find any individual request.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how you would go from a latency alarm to the root cause in an API Gateway, Lambda and DynamoDB app, naming the signal used at each step.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The alarm is on a metric: p99 Latency of the REST API, or an error-rate metric math expression. It tells me that users suffer and since when. Then I open a trace of a slow request: API Gateway and Lambda have active tracing, the function uses OpenTelemetry through ADOT, and the DynamoDB call appears as a subsegment with an inferred DynamoDB node. The timeline shows which span holds the time, say the DynamoDB Query. I copy the trace ID and run a Logs Insights query on the function's log group filtering on it; the structured log line for that request shows why, for example that the query read twelve pages because of a missing key condition. Metric says that, trace says where, log says why.</div></div>
+  <div class="quiz" data-q="d5s14"></div>
+</section>

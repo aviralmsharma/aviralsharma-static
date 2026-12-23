@@ -1,0 +1,306 @@
+<!-- ================= D5S1 AGENTCORE IN ONE PICTURE ================= -->
+<section class="sec" id="d5s1" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>AgentCore in one picture</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="agentcore">Amazon Bedrock AgentCore</span> is 13 AWS services that run, connect, remember, secure, observe and improve agents; you can use any subset, with any framework and any model, and Harness or Runtime is where the agent itself runs.</p>
+
+  <div class="callout tip"><b class="h">Coming from Day 4</b>On Day 4 you put MCP on the agent-to-tool edge, A2A on the agent-to-agent edge and AG-UI on the agent-to-UI edge. Today those protocols become contracts on AgentCore Runtime ports, and the Strands agent from Day 2 becomes the code you deploy. Day 6 covers the services that connect and govern it (Gateway, Identity, Policy, Memory, Registry, Payments).</div>
+
+  <h3 id="planh">Today's plan</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>The 13 services</h3>
+  <p>Click a tile to jump to where it is taught. The colour groups follow the job each service does.</p>
+  <div id="w-pmap"></div>
+
+  <h3>One agent, the whole platform</h3>
+  <p>The diagram follows one request through the services. Swap where the agent runs: the services around it stay the same, which is what "use any subset" means in practice.</p>
+  <div id="dg-oneagent"></div>
+
+  <h3>From preview to re:Invent 2026</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">When</th><th>What happened</th></tr>
+    <tr><td class="nw">2025-07-16</td><td>Preview: Runtime, Memory, Gateway, Identity, Code Interpreter, Browser, Observability, in 4 Regions</td></tr>
+    <tr><td class="nw">2025-10-13</td><td>GA in 9 Regions. Every service gained VPC, PrivateLink, CloudFormation and tagging; Runtime added A2A</td></tr>
+    <tr><td class="nw">2025-12 (re:Invent 2025)</td><td>Policy and Evaluations previews; WebSocket bidirectional streaming on Runtime</td></tr>
+    <tr><td class="nw">2026-03</td><td>Evaluations and Policy GA; AgentCore CLI GA (v0.4.0); AG-UI on Runtime; stateful MCP</td></tr>
+    <tr><td class="nw">2026-04-22</td><td>Harness and Registry previews; Node.js zip deploys; VPC egress</td></tr>
+    <tr><td class="nw">2026-06-17</td><td>Harness GA; Web Search GA; Optimization recommendations and A/B tests GA</td></tr>
+    <tr><td class="nw">2026-08</td><td>Runtime Instances GA; Registry GA; Payments GA in 12 Regions (preview since 2026-05); Runtime quotas become per account</td></tr>
+    <tr><td class="nw">2026-09 to 2026-11</td><td>Next-generation Runtime (V2), then V2 as the default for new runtimes; x86_64; G7 GPUs on Instances; CLI v1.0 (2026-10)</td></tr>
+    <tr><td class="nw">2026-12-01 (re:Invent 2026)</td><td>Previews: cost visibility, Registry fleet cost, Strands Box, IAM for agents. Ergo in the harness; cheaper built-in evaluators; Rust SDK</td></tr>
+  </table></div>
+
+  <h3>Regions differ by service <span class="chip v">v</span></h3>
+  <ul>
+    <li><b>Runtime</b> (V1 microVMs): 21 commercial Regions plus GovCloud. <b>Harness</b> and Memory: 15 commercial Regions plus GovCloud, so six Regions have Runtime but no Harness.</li>
+    <li><b>Gateway, Identity, the built-in tools and Observability</b>: all 24 Regions, including China and GovCloud.</li>
+    <li><b>Runtime V2</b> on ARM64 uses the V1 list minus us-west-1 and ap-south-2, plus both China Regions, and is not in GovCloud. <b>Runtime Instances</b> use the Harness list plus us-west-1, minus sa-east-1.</li>
+    <li>Check the Regions page before you promise a launch Region: lists change monthly.</li>
+  </ul>
+  <div class="callout tip"><b class="h">Mental map: the managed agent runtime elsewhere</b>
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>AgentCore Runtime (your code) and Harness (config)</td><td>Foundry Agent Service: hosted agent (your container) or prompt agent</td><td>Agent Runtime (formerly Vertex AI Agent Engine); Managed Agents API</td><td>Agent Bricks: Agent Runtime on Databricks Apps</td><td>Cortex Agents (Snowflake runs the loop)</td><td>OpenAI Agents API (Codex harness); Claude Managed Agents (beta)</td><td>LangSmith Deployment (Agent Server), or your own containers</td></tr>
+    </table></div>
+    As of Dec 2026. LangSmith Deployment is commercial and hosts open-source frameworks. More: <a href="day10.html#d10s2">Deep dive B: The layers to compare</a>.</div>
+
+  <div class="callout aws"><b class="h">Two things called "Gateway"</b><b>AgentCore Gateway</b> is the MCP front door for tools, Runtime agents and other targets (Day 6). <b>Amazon Bedrock Gateway</b> <span class="chip prev">Gated preview</span> is a different product from re:Invent 2026: sign-in through Okta, Entra ID or IAM, per-user or per-group model allow-lists, and dollar budgets that stop model requests at the limit. One governs tool calls, the other governs model spend.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"AgentCore is all or nothing."</b> Each service is used and billed on its own. A team can host on EKS and use only Gateway and Observability.</li>
+    <li><b>"AgentCore needs Bedrock models."</b> Runtime runs any model in or outside Bedrock; Harness supports Bedrock, OpenAI, Gemini, LiteLLM and OpenAI-compatible endpoints.</li>
+    <li><b>"AgentCore needs Strands."</b> The docs show Strands, LangGraph, Google ADK and the OpenAI Agents SDK on Runtime; the samples add CrewAI, LlamaIndex, Pydantic AI, Mastra, the Claude Agent SDK and more. Harness runs a Strands loop for you, but you never write Strands code for it.</li>
+    <li><b>"AgentCore is the new name for Bedrock Agents."</b> Bedrock Agents is now Bedrock Agents Classic, closed to new customers since 2026-07-30. AgentCore is a separate platform, and the migration target.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: AgentCore for a startup CTO</summary><div class="in"><p>"AgentCore is the set of AWS services you would otherwise build around an agent: a place to run it with one isolated microVM per user session, a tool gateway, identity and token handling, memory, policy, tracing and evaluation. You pick the pieces you need. Keep your framework and your model; if you do not want to write the loop at all, Harness runs one from configuration. You pay per use, and the agent never shares a VM with another user's session."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>We already run on EKS. Is AgentCore still useful?</dt><dd>Yes: Gateway, Identity, Memory, Policy and Observability work with agents hosted outside Runtime (the samples have an "agents hosted outside runtime" folder). You lose the per-session microVM, which you then build yourself.</dd>
+    <dt>Is it production-ready or still preview?</dt><dd>Harness, Runtime, Memory, Gateway, Identity, Code Interpreter, Browser, Observability, Evaluations, Policy, Registry and Payments (Aug 2026) are GA. In Optimization, recommendations, batch evaluation and A/B tests are GA and Failure Insights is preview; the re:Invent 2026 additions are previews. Check the chip on each feature.</dd>
+    <dt>Is it approved for regulated data?</dt><dd>AgentCore is HIPAA eligible and in scope for FedRAMP, SOC 2, ISO 27001, 27017, 27018 and 27701 and CSA STAR. Data at rest is encrypted by default, except gateway, target and tool names and the gateway's CloudWatch logs; customer-managed keys are offered for Memory and Gateway only. Keep PII out of names. More: <a href="day11.html#d11s5">Deep dive C: Data protection on Bedrock and AgentCore</a>.</dd>
+    <dt>How do we see AgentCore cost per agent?</dt><dd>Tag the resources, activate the tags in Billing, and use Cost Explorer. Cost visibility and Registry fleet cost are previews (<a href="#d5s8">How AgentCore is priced</a>).</dd>
+  </dl></div></details>
+  <div class="yt" data-id="usFIb9aEd1U" data-title="Amazon Bedrock AgentCore: Deploy &amp; Operate AI Agents in Minutes" data-ch="Amazon Web Services" data-len="6:57" data-min="7" data-why="The official tour of the services. Recorded about a year ago, before Harness and Instances existed."></div>
+  <div class="teach"><p class="tq">Teach it back: what is AgentCore, and which two services actually run the agent?</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>AgentCore is a set of 13 AWS services for agents built with any framework and model: Harness and Runtime run the agent; Gateway, Code Interpreter and Browser give it tools; Memory gives it context; Identity and Policy secure what it does; Observability, Evaluations and Optimization measure and improve it; Registry catalogs agents and tools; Payments lets agents pay. Each service is used and billed on its own. Harness runs a loop you configure; Runtime runs your own code, one microVM per session.</div></div>
+  <div class="quiz" data-q="d5s1"></div>
+</section>
+
+<!-- ================= D5S2 AGENTCORE HARNESS ================= -->
+<section class="sec" id="d5s2" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>AgentCore Harness</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="acharness">AgentCore Harness</span> runs an agent loop you define in configuration (model, prompt, tools, skills, memory, limits) on a managed Runtime with one microVM per session; there is no harness fee, the defaults are 75 iterations and 3,600 seconds, and every per-call override is something your app must police.</p>
+
+  <h3>What you declare, what AWS runs</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c"># AgentCore CLI (npm install -g @aws/agentcore)</span>
+agentcore create --name SupportBot        <span class="c"># a harness project is the default</span>
+cd SupportBot
+agentcore add harness --name triage \
+  --max-iterations 30 --timeout-seconds 900 --max-tokens 8192 \
+  --truncation '{"strategy":"summarization"}' \
+  --lifecycle-config '{"idleRuntimeSessionTimeout":600,"maxLifetime":7200}'
+agentcore deploy                           <span class="c"># creates the managed Runtime + Memory</span>
+agentcore invoke --harness triage \
+  --session-id "$(uuidgen)" --prompt "Why was order 123 late?"</code></pre>
+  </div><div>
+<pre class="cp"><code>import boto3
+ac = boto3.client("bedrock-agentcore", region_name="us-west-2")
+resp = ac.invoke_harness(
+    harnessArn=HARNESS_ARN,
+    runtimeSessionId=session_id,        <span class="c"># 33+ characters; reuse to continue</span>
+    messages=[{"role": "user",
+               "content": [{"text": "Why was order 123 late?"}]}])
+for ev in resp["stream"]:
+    if "contentBlockDelta" in ev:
+        print(ev["contentBlockDelta"]["delta"].get("text", ""), end="")
+    elif "messageStop" in ev:
+        print("\nstop:", ev["messageStop"]["stopReason"])</code></pre>
+  </div></div>
+  <ul>
+    <li><b>Control plane</b>: <code>CreateHarness</code>, <code>GetHarness</code> (poll until <code>"status": "READY"</code>), <code>UpdateHarness</code>, <code>ListHarnessVersions</code>, <code>CreateHarnessEndpoint</code>. CloudFormation has <code>Harness</code> and <code>HarnessEndpoint</code> types.</li>
+    <li><b>Data plane</b>: <code>InvokeHarness</code> streams events: <code>messageStart</code>, <code>contentBlockDelta</code>, <code>messageStop</code> (with the stop reason), <code>metadata</code> (tokens, latency, cache counts), <code>hookEvent</code>, <code>runtimeClientError</code>.</li>
+    <li><b>What it creates</b>: a managed Runtime, its DEFAULT endpoint and a managed Memory. In CloudTrail the harness shows up as <code>AWS::BedrockAgentCore::Runtime</code>, and invocations as <code>InvokeAgentRuntime</code>.</li>
+  </ul>
+
+  <div class="anim" id="a-harness"></div>
+
+  <h3>What goes in the configuration</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Part</th><th>Options (Dec 2026)</th></tr>
+    <tr><td class="nw">Model</td><td>Bedrock (including OpenAI GPT-5.5 and GPT-5.4 through Bedrock Mantle, and Amazon Ergo since 2026-12-01), OpenAI, Gemini, LiteLLM, or any OpenAI-compatible endpoint (<code>apiBase</code>). You can switch provider mid-session. If you omit the model, the harness uses the recommended one: Claude Opus 5 (<code>global.anthropic.claude-opus-5</code>) in commercial Regions <span class="chip v">v</span>. The CLI scaffold sets Claude Sonnet 5.5.</td></tr>
+    <tr><td class="nw">Tools</td><td>Shell, <code>file_operations</code>, AgentCore Gateway, remote MCP servers, Browser, Code Interpreter, inline functions (your app runs them and returns a <code>toolResult</code>). Connections to catalog MCP connectors (GitHub, Atlassian, Linear, PagerDuty, Stripe and others) <span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">Skills</td><td>From Git, S3 or the AWS catalog (the Skills format from Day 4)</td></tr>
+    <tr><td class="nw">Memory</td><td>Managed AgentCore Memory, <b>on by default</b> (short- and long-term, scoped by actor id), or bring your own; up to 5 EFS or S3 Files mounts</td></tr>
+    <tr><td class="nw">Hooks</td><td>Before and after an invocation and a tool call. A Lambda target can allow or deny (stop reason <code>hook_stopped</code>); SNS and EventBridge targets only notify</td></tr>
+    <tr><td class="nw">Environment</td><td>The managed container or your own image; VPC mode; inbound IAM or JWT; up to 10 interactive shells per session</td></tr>
+    <tr><td class="nw">Limits</td><td><code>maxIterations</code> 75, <code>timeoutSeconds</code> 3,600, <code>maxTokens</code> unset, idle 900 s, <code>maxLifetime</code> 28,800 s (the most a harness session can live). Truncation: <code>sliding_window</code>, <code>summarization</code> or <code>none</code></td></tr>
+  </table></div>
+
+  <div class="callout tip"><b class="h">Model lens: what changes when you swap the harness model</b>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Family</th><th>Watch for (Bedrock, Dec 2026)</th></tr>
+      <tr><td class="nw">Claude 5.x</td><td>The recommended default. <code>tool_choice</code> is auto or none only and sampling is fixed; Opus and Sonnet 5.6 are called through <code>global.</code> cross-Region profiles</td></tr>
+      <tr><td class="nw">OpenAI GPT, gpt-oss</td><td>GPT-5.6 Sol needs a cross-Region ID on bedrock-runtime and is In-Region only on bedrock-mantle; the execution role also needs <code>bedrock:InvokeModel</code> on the account's default project ARN. gpt-oss has Responses only on mantle</td></tr>
+      <tr><td class="nw">Gemini, Gemma</td><td>The Gemini provider calls Google's API, outside AWS. Gemma 4 is on Bedrock through mantle only, with <code>apiBase</code> ending in <code>/openai/v1</code> (plain <code>/v1</code> is rejected)</td></tr>
+      <tr><td class="nw">Nova, Ergo</td><td>Ergo-1.0 joined the harness on 2026-12-01 (1M context, fixed effort). Nova 2 Lite has reasoning off by default, no structured outputs and no mantle</td></tr>
+      <tr><td class="nw">Llama, DeepSeek, Qwen, Kimi, Mistral</td><td>Check the lifecycle before you pin one: Kimi K3 (launched 2026-09) goes EOL on 2027-01-30. On mantle, DeepSeek V3.2 and Qwen3 Coder Next take client tools but no server-side tools</td></tr>
+    </table></div>
+    Pin the model you tested; re-run evaluations after any swap. More: <a href="day9.html#d9s8">Deep dive A: Picking models for agent roles</a>, <a href="day9.html#d9s7">Deep dive A: Where each model runs</a>.</div>
+
+  <h3>Why a harness run stops</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw"><code>stopReason</code></th><th>Meaning</th><th>What your app does</th></tr>
+    <tr><td class="nw"><code>end_turn</code></td><td>The agent finished</td><td>Show the answer</td></tr>
+    <tr><td class="nw"><code>tool_use</code> (final)</td><td>Waiting for an inline function result</td><td>Run the function, send only the matching <code>toolResult</code> on the same session</td></tr>
+    <tr><td class="nw"><code>max_iterations_exceeded</code></td><td><code>maxIterations</code> cap hit</td><td>Log it; narrow the task or raise the cap deliberately</td></tr>
+    <tr><td class="nw"><code>timeout_exceeded</code></td><td><code>timeoutSeconds</code> wall clock hit</td><td>Move long work to async (<a href="#d5s3">Runtime: how a session works</a>)</td></tr>
+    <tr><td class="nw"><code>max_output_tokens_exceeded</code></td><td><code>maxTokens</code> budget spent</td><td>Tell the user; budgets are a cost control</td></tr>
+    <tr><td class="nw"><code>max_tokens</code></td><td>The model's per-turn output limit</td><td>Ask for shorter output</td></tr>
+    <tr><td class="nw"><code>hook_stopped</code></td><td>A Lambda hook said deny</td><td>Show the hook's reason</td></tr>
+  </table></div>
+
+  <div class="callout mis"><b class="h">Per-invocation overrides are a trust boundary</b>The harness does <b>not</b> add a security layer between the caller and the microVM: whoever may call <code>InvokeHarness</code> may also override fields. <ul>
+    <li><code>model.additionalParams</code> passes straight to the provider: a caller can redirect the signed request to another endpoint (LiteLLM <code>aws_bedrock_runtime_endpoint</code>), inject headers (OpenAI <code>extra_headers</code>) or try to assume another role (LiteLLM <code>aws_role_name</code>). <code>modelId</code> and <code>apiBase</code> can move inference to another model, Region or provider.</li>
+    <li><code>skills</code> can be overridden per call and are treated as trusted instructions and scripts; invoke-time skills are appended and win on a name clash with configured ones.</li>
+    <li>What protects you: strip or allowlist <code>model</code>, <code>additionalParams</code>, <code>apiBase</code>, <code>modelId</code> and <code>skills</code> in your backend; deny <code>sts:AssumeRole</code> on the execution role if not needed; restrict egress with VPC security groups. One built-in guard: the harness rejects a <code>toolUse</code> block in the final message, so a caller cannot dispatch a tool directly.</li>
+  </ul></div>
+
+  <h3>Versions, endpoints, export</h3>
+  <ul>
+    <li>Every update makes an immutable harness version; named harness endpoints point at a version, and you roll back by repointing (the same model as Runtime, <a href="#d5s6">Runtime: deploy, version, secure</a>). On V2 each endpoint gets its own snapshot build.</li>
+    <li><code>agentcore export harness</code> writes a deployable Strands Python agent under <code>app/</code> plus <code>EXPORT_NOTES.md</code> listing manual follow-ups. That is the exit when you need custom orchestration.</li>
+    <li><b>Tags reach the managed Runtime, endpoint and Memory only at creation</b>. Put cost-allocation tags in <code>CreateHarness</code> (or <code>agentcore add harness --tags</code>); later tag changes stay on the harness.</li>
+  </ul>
+  <div class="callout tip"><b class="h">Managed defaults change <span class="chip chg">Changed 2026</span></b>Since 2026-11 an unset field means "the current AgentCore recommended behaviour": model, instructions, summarization on overflow, prompt caching and built-in planning, web, filesystem, offload and subagent tools. Those defaults evolve. For behaviour you test and ship, set <code>model</code>, <code>systemPrompt</code> and list individual <code>allowedTools</code> instead of a wildcard.</div>
+
+  <h3>Harness or Runtime?</h3>
+  <div id="w-hvr"></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Need</th><th class="nw">Harness</th><th class="nw">Runtime</th></tr>
+    <tr><td>Write no agent code</td><td>Yes: configuration only</td><td>No: you bring the loop</td></tr>
+    <tr><td>Your own framework, graph or swarm patterns</td><td>No (multi-agent is limited to agents exposed as MCP tools)</td><td>Yes, any framework</td></tr>
+    <tr><td>Bidirectional streaming (voice)</td><td>No</td><td>Yes (WebSocket)</td></tr>
+    <tr><td>Sessions longer than 8 hours</td><td>No: <code>maxLifetime</code> is at most 28,800 s</td><td>Yes, on Instances (14 days)</td></tr>
+    <tr><td>Isolation, VPC, IAM or OAuth inbound, versions and endpoints, shells, filesystems</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td>Price of the loop itself</td><td>No harness fee</td><td>Nothing extra either: you pay Runtime in both cases</td></tr>
+  </table></div>
+
+  <h3>Coming from Bedrock Agents Classic</h3>
+  <p>Bedrock Agents is now <b>Bedrock Agents Classic</b>: accounts with no usage in the 12 months before 2026-07-30 get a 403 on <code>CreateAgent</code>; there is no end-of-life date and the model catalog is frozen. AWS points customers to the harness or to code on Runtime.</p>
+  <div class="two"><div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Classic</th><th class="nw">AgentCore</th></tr>
+    <tr><td>Action groups</td><td>Gateway MCP tools</td></tr>
+    <tr><td>Knowledge base</td><td>Gateway or a retrieval tool</td></tr>
+    <tr><td>UserInput</td><td>Inline function tools</td></tr>
+    <tr><td>Code interpreter</td><td>AgentCore Code Interpreter</td></tr>
+    <tr><td>Memory</td><td>AgentCore Memory</td></tr>
+    <tr><td>Multi-agent collaboration</td><td>Code-defined Swarm or Graph on Runtime (Day 3)</td></tr>
+  </table></div>
+  </div><div>
+<pre class="cp"><code><span class="c"># Path 1: rebuild as a harness</span>
+agentcore add harness --name triage ...
+agentcore add tool --harness triage --type ... --name ...
+
+<span class="c"># Path 2: import the classic agent as Strands code</span>
+agentcore create --name Imported --type import \
+  --agent-id AGENT123 --agent-alias-id ALIAS456 \
+  --region us-east-1 --framework Strands --memory none</code></pre>
+  <p class="small">Harness gaps called out by AWS: limited multi-agent support and no per-stage prompt overrides. The <code>amazon-bedrock</code> skill in <code>aws/agent-toolkit-for-aws</code> guides the migration.</p>
+  </div></div>
+
+  <div class="callout claude"><b class="h">Claude lens: same idea, different names</b>The harness <code>maxIterations</code> plays the role of the Claude Agent SDK's <code>max_turns</code> and of Strands' <code>limits={"turns": N}</code> (Day 2): a cap in code, not a sentence in the prompt. Harness skills are the same SKILL.md bundles Claude Code loads. CCAR-F scenarios that ask "how do you stop a runaway loop" want the configured cap plus a typed stop reason your code handles.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"No harness fee means it is free."</b> The microVM, the model tokens, Memory (on by default), the tools and CloudWatch all bill. Tool definitions add input tokens to every model call even when the tool is never used.</li>
+    <li><b>"The harness is a different security boundary from Runtime."</b> It is the same: IAM or JWT authentication plus microVM isolation. Input validation is yours.</li>
+    <li><b>"Defaults are stable."</b> Managed defaults, including the model, change over time.</li>
+    <li><b>"Harness runs wherever AgentCore runs."</b> It is in 15 commercial Regions plus GovCloud, six fewer than Runtime.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: when to start with the harness</summary><div class="in"><p>"If your agent is a model, a prompt, a handful of tools and some memory, you do not need to write or host a loop. You describe it, AgentCore runs it in an isolated session, and you get versions, endpoints, tracing and limits out of the box, with no fee for the harness itself. Lock the model and prompt so behaviour does not drift, keep the override fields out of reach of end users, and when you outgrow it, export to Strands code and keep going on Runtime."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we use our own container with the harness?</dt><dd>Yes: the environment is the managed container or your own image, with shells and filesystem mounts.</dd>
+    <dt>How do we stop one customer's run from costing too much?</dt><dd>Set <code>maxIterations</code>, <code>timeoutSeconds</code> and <code>maxTokens</code> on the harness; pass lower values per call for low-tier users; read <code>metadata</code> events for token counts; tag at creation for Cost Explorer.</dd>
+    <dt>Can a harness call our internal APIs?</dt><dd>Through Gateway or a remote MCP server, or with the harness in VPC mode (it then needs ECR, S3 and bedrock-runtime VPC endpoints to start).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: what does a harness give you, what does it cost, and which fields must your backend control?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>A harness is a config-defined agent: model, system prompt, tools, skills, memory and limits. AgentCore runs the Strands loop in a managed Runtime microVM per session, with versions, endpoints and traces. There is no harness fee, but Runtime, model tokens, Memory, tools and CloudWatch bill. Defaults are 75 iterations and 3,600 seconds per invocation, with typed stop reasons when a cap trips. Callers can override fields per invocation, so the backend should strip or allowlist model, additionalParams, apiBase, modelId and skills, and pin model, prompt and allowed tools so managed defaults do not change behaviour.</div></div>
+  <div class="quiz" data-q="d5s2"></div>
+</section>
+
+<!-- ================= D5S3 RUNTIME SESSION ================= -->
+<section class="sec" id="d5s3" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Runtime: how a session works</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="acruntime">AgentCore Runtime</span> gives each <span class="g" data-g="rtsession">session</span> its own <span class="g" data-g="microvm">microVM</span>, which is Active while it works, Idle while it waits, and stopped after 900 idle seconds or 8 hours, taking its in-memory state with it.</p>
+
+  <div class="anim" id="a-session"></div>
+
+  <h3>The lifecycle settings</h3>
+  <p>Both live in the runtime's <code>lifecycleConfiguration</code> (the CLI flags are <code>--idle-timeout</code> and <code>--max-lifetime</code>).</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Setting</th><th class="nw">Default</th><th class="nw">Range</th><th>How it behaves</th></tr>
+    <tr><td class="nw"><code>idleRuntimeSessionTimeout</code></td><td class="nw">900 s</td><td class="nw">60-28,800 s</td><td>Resets on every invoke; when it runs out the microVM is terminated. Must be at most <code>maxLifetime</code></td></tr>
+    <tr><td class="nw"><code>maxLifetime</code></td><td class="nw">28,800 s (8 h)</td><td class="nw">60-28,800 s; Instances up to 1,209,600 s (14 days)</td><td>Starts when the microVM is created and never resets</td></tr>
+  </table></div>
+  <p class="small">Termination can take up to 15 seconds. A running session keeps the code version it started with, even after you deploy a new one. <code>StopRuntimeSession</code> (with the endpoint <code>qualifier</code>) ends a session early, which also stops its memory billing.</p>
+
+  <h3>Session IDs: yours to manage</h3>
+<pre class="cp"><code>import boto3, json, uuid
+ac = boto3.client("bedrock-agentcore", region_name="us-east-1")
+
+session_id = sessions.get_or_create(user_id)         <span class="c"># YOUR table: user -> session id</span>
+resp = ac.invoke_agent_runtime(
+    agentRuntimeArn=RUNTIME_ARN,
+    qualifier="prod",                                <span class="c"># an endpoint name; DEFAULT if omitted</span>
+    runtimeSessionId=session_id,                     <span class="c"># 33+ chars, e.g. str(uuid.uuid4())</span>
+    payload=json.dumps({"prompt": "Where is my order?"}))</code></pre>
+  <ul>
+    <li><b>Length</b>: at least 33 characters (a UUID is 36). If you leave it empty on the first call, the Runtime creates one.</li>
+    <li><b>The mapping is yours.</b> Your backend decides which user owns which session id and how many sessions a user may have. On platform V1 and on Instances AgentCore enforces nothing here.</li>
+    <li><b><span class="g" data-g="sesspin">Session pinning</span></b> (V2 microVMs only, on by default): a session created with a user identity is bound to it, from the JWT <code>sub</code> and <code>iss</code>, or for SigV4 callers from the <code>X-Amzn-Bedrock-AgentCore-Runtime-User-Id</code> header. Derive that header from the authenticated principal, never from client input.</li>
+    <li><b>409 <code>RetryableConflictException</code></b>: a call arrived while the session was being provisioned or torn down. Retry with backoff.</li>
+  </ul>
+
+  <h3>State does not survive a stop</h3>
+  <p>When a session stops, the microVM is terminated and its memory sanitized. The same id later gets a <b>fresh</b> microVM. Keep what must survive somewhere else:</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Need</th><th>Use</th></tr>
+    <tr><td class="nw">Conversation and user facts</td><td>AgentCore Memory (Day 6) or your own store</td></tr>
+    <tr><td class="nw">Files across stop and resume</td><td>Managed session storage <span class="chip prev">Preview</span>: 1 GB per session, kept 14 days, free during preview</td></tr>
+    <tr><td class="nw">Shared or large files</td><td>EFS or S3 Files access points; on V2 an S3 bucket mount with a <code>{runtimeSessionId}</code> prefix per session</td></tr>
+  </table></div>
+
+  <h3>Long jobs: tell the platform you are busy</h3>
+  <div class="two"><div>
+<pre class="cp"><code>import threading
+from bedrock_agentcore.runtime import BedrockAgentCoreApp
+app = BedrockAgentCoreApp()
+
+@app.entrypoint
+def invoke(payload, context):
+    task_id = app.add_async_task("reindex")   <span class="c"># /ping now says HealthyBusy</span>
+    def work():
+        try:
+            reindex_everything()             <span class="c"># minutes or hours</span>
+        finally:
+            app.complete_async_task(task_id) <span class="c"># back to Healthy</span>
+    threading.Thread(target=work, daemon=True).start()
+    return {"status": "started", "session": context.session_id}
+
+app.run()</code></pre>
+  </div><div>
+  <ul>
+    <li>The platform polls <code>GET /ping</code>. <code>{"status": "Healthy"}</code> means idle (the idle timer runs); <code>{"status": "<span class="g" data-g="healthybusy">HealthyBusy</span>"}</code> keeps the session Active, for up to 8 hours on microVMs.</li>
+    <li>Return to the caller at once and let the user check back. The SDK tracks tasks and answers <code>/ping</code> for you; a custom <code>@app.ping</code> handler can return <code>PingStatus.HEALTHY_BUSY</code>.</li>
+    <li><b>Do not block the entrypoint</b>: a blocked handler can also block <code>/ping</code>. Use a thread or async code.</li>
+  </ul>
+  </div></div>
+  <div class="anim" id="a-busy"></div>
+
+  <h3>Limits that shape a design</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Limit</th><th class="nw">Value</th></tr>
+    <tr><td>Payload</td><td>100 MB</td></tr>
+    <tr><td>Synchronous request / stream</td><td>15 minutes / 60 minutes (10 MB chunks)</td></tr>
+    <tr><td>Async work with HealthyBusy</td><td>8 hours on microVMs, 14 days on Instances</td></tr>
+    <tr><td>New sessions</td><td>25 per second per account</td></tr>
+    <tr><td>Active sessions</td><td>5,000 in us-east-1 and us-west-2, 2,500 elsewhere (adjustable)</td></tr>
+    <tr><td>Data plane calls</td><td>1,000 TPS per account, shared by all runtimes since 2026-08 <span class="chip chg">Changed 2026</span></td></tr>
+    <tr><td>Default session size</td><td>2 vCPU, 8 GB (up to 8 vCPU / 32 GB on V2, <a href="#d5s5">Runtime: V1 vs V2, CPU, Instances</a>)</td></tr>
+  </table></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"State survives idle."</b> After the idle timeout or max lifetime the microVM is gone; the same id gets a new one.</li>
+    <li><b>"AgentCore stops session hijacking."</b> Only V2 microVMs pin sessions, and only sessions created with a user identity. Your backend still owns the user-to-session map.</li>
+    <li><b>"A HealthyBusy ping is harmless."</b> If <code>time_of_last_update</code> advances on every ping, the idle timeout never fires; sessions run to 8 hours, cost memory all that time and use up the active-session quota.</li>
+    <li><b>"Sessions max out at 8 hours."</b> On microVMs, yes. Instances allow 14 days.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why per-session microVMs matter</summary><div class="in"><p>"Every user session runs in its own microVM, with its own CPU, memory and filesystem, and when the session ends the VM is destroyed and its memory wiped. For a multi-tenant product that removes a whole class of data-leak bugs. The trade-off is that a session is disposable: anything the agent must remember goes to Memory or storage, and your backend decides which user owns which session id."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How long does a user's session stay warm?</dt><dd>15 minutes after the last call by default, up to 8 hours in total. Both are settable per runtime from 60 seconds.</dd>
+    <dt>What happens if the agent crashes mid-session?</dt><dd>A failed health check stops the session; the next call with that id gets a new microVM. Design tools to be retry-safe and keep progress in durable storage.</dd>
+    <dt>Can we run a 3-hour report job?</dt><dd>Yes: start it in a background task, return immediately, report HealthyBusy until it finishes. Past 8 hours, use Instances or a workflow service.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="ZxpImQiOzrw" data-title="Amazon Bedrock AgentCore - Runtime" data-ch="Amazon Web Services" data-len="4:46" data-min="5" data-why="Serverless hosting and session isolation in under five minutes. Predates V2 and Instances."></div>
+  <div class="teach"><p class="tq">Teach it back: walk through one session from first call to stop, and say what is billed and what is lost.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The first call with a new 33+ character session id creates a microVM (on V2 from a snapshot). While the agent works the session is Active; while it waits for the model, CPU is not billed but memory is. After it answers, the session is Idle and the 900-second idle timer runs; any new call resets it. On V2, memory idle for 120 seconds is reclaimed. When the idle timer or the 8-hour max lifetime runs out, or StopRuntimeSession is called, the microVM is terminated and memory sanitized, so in-memory state and local files are lost. The same id then gets a fresh microVM. Long jobs report HealthyBusy on /ping to stay Active.</div></div>
+  <div class="quiz" data-q="d5s3"></div>
+</section>

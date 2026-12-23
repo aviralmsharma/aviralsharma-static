@@ -1,0 +1,22 @@
+[
+ ["d13-01-top.png", "day13.html", "", "1440,900"],
+ ["d13-02-tools.png", "day13.html", "el=w-d13tools&click=.d13chip[data-k=bedrock]", "1440,900"],
+ ["d13-03-tools-dark.png", "day13.html", "el=w-d13tools&dark=1", "1440,900"],
+ ["d13-04-ladder.png", "day13.html", "el=a-d13ladder&n=6", "1440,900"],
+ ["d13-05-spec.png", "day13.html", "el=a-d13spec&n=5", "1440,900"],
+ ["d13-06-spec-hooks-dark.png", "day13.html", "el=a-d13spec&n=7&dark=1", "1440,900"],
+ ["d13-07-kirocfg.png", "day13.html", "el=dg-d13kirocfg&n=4", "1440,900"],
+ ["d13-08-kirocfg-dark.png", "day13.html", "el=dg-d13kirocfg&n=5&dark=1&adark=1", "1440,900"],
+ ["d13-09-loop.png", "day13.html", "el=a-d13loop&n=7", "1440,900"],
+ ["d13-10-review-curl.png", "day13.html", "el=a-d13review&n=5&click=[data-d13s=curl]", "1440,900"],
+ ["d13-11-rules.png", "day13.html", "el=w-d13rules", "1440,900"],
+ ["d13-12-rules-all-dark.png", "day13.html", "el=w-d13rules&click=[data-d13t=all]&dark=1", "1440,900"],
+ ["d13-13-bedrock-direct.png", "day13.html", "el=dg-d13bedrock&n=3", "1440,900"],
+ ["d13-14-bedrock-cag.png", "day13.html", "el=dg-d13bedrock&slot=door:cag&n=5", "1440,900"],
+ ["d13-15-bedrock-vendor-dark.png", "day13.html", "el=dg-d13bedrock&slot=door:vendor&n=2&dark=1&adark=1", "1440,900"],
+ ["d13-16-bedrock-kiro.png", "day13.html", "el=dg-d13bedrock&slot=door:kiro&n=4", "1440,900"],
+ ["d13-17-bedrock-vpce.png", "day13.html", "el=dg-d13bedrock&slot=ci:vpce&n=5", "1440,900"],
+ ["d13-18-gov.png", "day13.html", "el=w-d13gov", "1440,900"],
+ ["d13-19-870.png", "day13.html", "el=dg-d13bedrock&slot=door:litellm&n=2&dark=1", "870,900"],
+ ["d13-20-phone.png", "day13.html", "el=a-d13spec&n=7", "390,844"]
+]

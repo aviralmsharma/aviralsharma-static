@@ -1,0 +1,219 @@
+<!-- ================= D13S7 RUNNING CODING AGENTS ON BEDROCK ================= -->
+<section class="sec" id="d13s7" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Running coding agents on Bedrock</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a coding agent reaches Bedrock in one of four ways (direct IAM from the developer's machine, a role the tool vendor assumes, a gateway such as <span class="g" data-g="cag">Claude Apps Gateway</span> or <span class="g" data-g="litellm">LiteLLM</span> in front for sign-in and per-developer budgets, or a tool like Kiro that runs on Bedrock in its own account), and each choice moves where identity, spend caps and logs live.</p>
+
+  <div id="dg-d13bedrock"></div>
+
+  <h3>Four patterns</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Pattern</th><th>Example</th><th>Identity</th><th>Per-developer spend cap</th><th>Where you see usage</th></tr>
+    <tr><td class="nw">Direct IAM</td><td>Claude Code with <code>CLAUDE_CODE_USE_BEDROCK=1</code></td><td>Each developer's IAM Identity Center role (SSO profile)</td><td>None in Bedrock itself; caps per run with <code>--max-budget-usd</code></td><td>CloudTrail by principal, cost by tags or application inference profile</td></tr>
+    <tr><td class="nw">Vendor assumes a role</td><td>Cursor's Bedrock setting</td><td>Cursor's AWS account assumes your role with an External ID</td><td>The vendor's own limits</td><td>Vendor dashboard plus your CloudTrail (one role for everyone)</td></tr>
+    <tr><td class="nw">Gateway in front</td><td>Claude Apps Gateway, LiteLLM, Amazon Bedrock Gateway <span class="chip prev">Gated preview</span></td><td>OIDC sign-in at the gateway; the gateway holds the AWS role</td><td>Yes: the gateway returns 429 when a budget is spent</td><td>Gateway database and logs; CloudTrail shows the gateway role</td></tr>
+    <tr><td class="nw">Tool on Bedrock in its account</td><td>Kiro</td><td>IAM Identity Center or your IdP, through Kiro Enterprise</td><td>Credit pools with user and group limits</td><td>Kiro usage reports and prompt logs in your S3 bucket</td></tr>
+  </table></div>
+  <p class="small">Gateway facts as of Dec 2026, detailed in Deep dive D (<a href="day12.html#d12s3">LiteLLM, OpenRouter, Portkey and others</a>, <a href="day12.html#d12s4">Enterprise gateways: Kong, Envoy, Claude Apps Gateway</a>).</p>
+
+  <h3>Claude Code on Bedrock, for a team</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c"># ~/.claude/settings.json (or managed settings for everyone)</span>
+{
+  "env": {
+    "CLAUDE_CODE_USE_BEDROCK": "1",
+    "AWS_REGION": "us-east-1",
+    "AWS_PROFILE": "dev-bedrock",
+    "ANTHROPIC_MODEL": "arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/team-payments"
+  },
+  "awsAuthRefresh": "aws sso login --profile dev-bedrock"
+}</code></pre>
+  </div><div>
+<pre class="cp"><code><span class="c">// IAM: the minimum Claude Code documents</span>
+{
+  "Effect": "Allow",
+  "Action": [
+    "bedrock:InvokeModel",
+    "bedrock:InvokeModelWithResponseStream",
+    "bedrock:ListInferenceProfiles",
+    "bedrock:GetInferenceProfile"
+  ],
+  "Resource": "*"   <span class="c">// narrow to your profiles and models</span>
+}</code></pre>
+  </div></div>
+  <ul>
+    <li><b>Models</b>: <code>ANTHROPIC_MODEL</code> takes a Bedrock model ID or an <span class="g" data-g="aip_prof">application inference profile</span> ARN; pin each family with <code>ANTHROPIC_DEFAULT_OPUS_MODEL</code>, <code>_SONNET_</code> and <code>_HAIKU_</code>. A profile per team gives cost attribution by tag (Day 7, <a href="day12.html#d12s7">Cost control and attribution</a>). Claude Code also calls a Haiku-class model for background work, so allow that family too.</li>
+    <li><b>Credentials</b>: the standard AWS chain or a Bedrock API key in <code>AWS_BEARER_TOKEN_BEDROCK</code>; <code>awsAuthRefresh</code> runs your SSO login when credentials expire, so developers never paste keys.</li>
+    <li><b>Gateways</b>: <code>ANTHROPIC_BEDROCK_BASE_URL</code> points Claude Code at a Bedrock-shaped gateway; LiteLLM serves the Anthropic <code>/v1/messages</code> shape through <code>ANTHROPIC_BASE_URL</code> plus <code>ANTHROPIC_AUTH_TOKEN</code>.</li>
+    <li><b>API and tier</b>: Claude Code uses InvokeModel (not Converse) on Bedrock; <code>ANTHROPIC_BEDROCK_SERVICE_TIER</code> picks <code>default</code>, <code>flex</code> or <code>priority</code>. <code>CLAUDE_CODE_USE_MANTLE=1</code> targets the Anthropic-shaped Mantle endpoint instead (Day 1).</li>
+    <li><b>Quotas</b>: many developers share one account's tokens-per-minute quota, and each request reserves its <code>max_tokens</code> up front (Day 1). Use cross-Region inference profiles, and separate accounts or profiles for CI and for people.</li>
+  </ul>
+
+  <h3>Choosing a front door</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Need</th><th>Simplest fit</th><th>Watch out for</th></tr>
+    <tr><td class="nw">A few developers, AWS SSO already</td><td>Direct IAM with SSO profiles and <code>awsAuthRefresh</code></td><td>No per-developer dollar cap; set AWS Budgets alerts (they lag hours)</td></tr>
+    <tr><td class="nw">Hundreds of developers, per-person budgets, failover</td><td>Claude Apps Gateway (<code>claude gateway --config gateway.yaml</code>): OIDC sign-in, ordered upstreams with failover across Regions and providers, per-developer caps</td><td>Needs Postgres and an OIDC IdP; no native IAM Identity Center sign-in; fails open on a store outage by default; Claude clients only</td></tr>
+    <tr><td class="nw">Many tools and providers behind one key system</td><td>LiteLLM proxy: virtual keys, <code>max_budget</code> and <code>budget_duration</code> per key, user or team</td><td>Spend writes are batched (about 60 seconds), so a small overshoot is possible; SSO and JWT auth are Enterprise features</td></tr>
+    <tr><td class="nw">AWS-native budgets per user or group</td><td>Amazon Bedrock Gateway <span class="chip prev">Gated preview</span>: model allow-lists and dollar budgets that stop requests before the model</td><td>Preview access; not the same product as AgentCore Gateway</td></tr>
+  </table></div>
+
+  <h3>Logs, network and other tools</h3>
+  <ul>
+    <li><b>CloudTrail</b> records which principal called Bedrock. With direct IAM that is each developer; behind a gateway or a vendor role it is one shared role, so per-person attribution moves to the gateway's or vendor's logs.</li>
+    <li><b>Invocation logging</b> is off until you configure it; once on, it stores full prompts and responses, which for coding agents means source code. Treat that bucket like the repository.</li>
+    <li><b>Private network</b>: CI runners and cloud dev environments in a VPC can reach Bedrock through an interface VPC endpoint (PrivateLink) with an endpoint policy, keeping traffic off the internet. Laptops usually reach Bedrock over the internet with SSO credentials.</li>
+    <li><b>Cursor</b>: the role trusts <code>arn:aws:iam::289469326074:role/roleAssumer</code> with your External ID and needs <code>bedrock:InvokeModel</code> and <code>InvokeModelWithResponseStream</code> on both the inference-profile and foundation-model ARNs. Each user switches the Bedrock toggle on and picks a Bedrock model ID. AWS inference cost appears in your AWS bill, not in the vendor dashboard.</li>
+    <li><b>Codex</b>: AWS's Bedrock Managed Agents for OpenAI <span class="chip prev">Preview</span> runs the Codex harness on Bedrock. <b>Remote coding agents</b>: AWS samples run Claude Code, Codex or Kiro-style agents in AgentCore Runtime sessions (one microVM each) that open draft pull requests and never merge (Day 8, <a href="day8.html#d8s4">Coding and DevOps agents</a>).</li>
+  </ul>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Bedrock gives each developer a dollar cap."</b> Outside the Bedrock Gateway preview it does not. Attribution comes from tags, application inference profiles and principals; hard caps come from a gateway or the tool.</li>
+    <li><b>"Putting a gateway in front keeps per-person audit in CloudTrail."</b> CloudTrail then sees the gateway's role. Keep the gateway's own request log.</li>
+    <li><b>"Kiro needs our Bedrock model access."</b> Kiro calls Bedrock in its own service account; you govern it through Kiro Enterprise and IAM Identity Center, not Bedrock model access.</li>
+    <li><b>"A long-lived access key in each laptop is fine."</b> Use SSO profiles with <code>awsAuthRefresh</code> or a gateway token; Cursor's own docs call access keys "less secure" than the role.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "we want Claude Code, but on our AWS account"</summary><div class="in"><p>"Set one environment variable and use your existing IAM Identity Center profiles: requests go to Bedrock in your account, CloudTrail shows who called, and an application inference profile per team splits the bill. When you need per-developer dollar limits, sign-in through your IdP and failover across Regions, put Claude Apps Gateway or LiteLLM in front; developers then point Claude Code at the gateway instead of Bedrock. CI runners in your VPC use a Bedrock VPC endpoint."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Which model IDs should we allow?</dt><dd>The Opus, Sonnet and Haiku profiles you pin in settings, through cross-Region inference profiles. Remember the background Haiku-class model.</dd>
+    <dt>Can Cursor's Auto model use our Bedrock?</dt><dd>No: Auto and standard model names use the vendor's providers; only explicit Bedrock model IDs go to your account.</dd>
+    <dt>Does Bedrock see our code?</dt><dd>The prompts contain code. Bedrock does not share content with model providers and does not store it unless you turn on invocation logging (Deep dive C, <a href="day11.html#d11s6">Privacy, PII and compliance</a>).</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Lab: a per-team inference profile for Claude Code" data-min="15">
+    <p class="small">Copy-paste only, sandbox account. IAM: <code>bedrock:CreateInferenceProfile</code>, <code>bedrock:TagResource</code> and the four Claude Code actions above. Cleanup: <code>aws bedrock delete-inference-profile --inference-profile-identifier &lt;arn&gt;</code>.</p>
+<pre class="cp"><code><span class="c"># 1. A tagged application inference profile copied from a system profile</span>
+aws bedrock create-inference-profile \
+  --inference-profile-name claude-team-payments \
+  --model-source copyFrom=arn:aws:bedrock:us-east-1:&lt;account-id&gt;:inference-profile/us.anthropic.claude-sonnet-4-6 \
+  --tags key=team,value=payments
+<span class="c"># 2. Point Claude Code at it</span>
+export CLAUDE_CODE_USE_BEDROCK=1 AWS_REGION=us-east-1
+export ANTHROPIC_MODEL=&lt;the returned inferenceProfileArn&gt;
+claude -p "Say hello" --output-format json     <span class="c"># check total_cost_usd and the model in the result</span>
+<span class="c"># 3. After cost allocation tags are activated, filter Cost Explorer by team=payments</span></code></pre>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: compare direct IAM and a gateway in front of Bedrock for 300 developers using Claude Code.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Direct IAM: each developer uses an IAM Identity Center profile with CLAUDE_CODE_USE_BEDROCK=1 and awsAuthRefresh; CloudTrail shows each person, application inference profiles split cost by team, but there is no per-developer dollar cap and all share the account quota. A gateway (Claude Apps Gateway or LiteLLM) signs developers in with OIDC, holds the AWS role, enforces per-developer budgets with a 429, and can fail over across Regions or accounts; CloudTrail then sees only the gateway role, so per-person audit lives in the gateway, and the gateway is one more service to run (Postgres, an IdP, fail-open behaviour to decide).</div></div>
+  <div class="quiz" data-q="d13s7"></div>
+</section>
+
+<!-- ================= D13S8 GOVERNING AI DEVELOPMENT IN A TEAM ================= -->
+<section class="sec" id="d13s8" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Governing AI development in a team</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> govern AI coding like any developer with repo access: shared rules in the repo, enforced permission policies above them, secrets the agent cannot read, a person and branch protection on every merge, privacy settings fixed by admins, spend caps, and outcome metrics rather than lines generated.</p>
+
+  <h3>The layers</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Layer</th><th>What to put there</th><th>Enforced or advice?</th></tr>
+    <tr><td class="nw">Shared rules in the repo</td><td>AGENTS.md plus each tool's file (steering, CLAUDE.md, <code>.mdc</code> rules, copilot-instructions): test commands, conventions, gotchas. Reviewed like code</td><td>Advice the model reads</td></tr>
+    <tr><td class="nw">Permission policies</td><td>Committed settings and org policies: deny reading secrets, ask before push, allow the test commands; disable bypass modes</td><td>Enforced by the tool</td></tr>
+    <tr><td class="nw">Hooks and sandboxes</td><td>Block commands (infra applies, force pushes), run checks on stop, OS sandbox with network off</td><td>Enforced by the tool</td></tr>
+    <tr><td class="nw">Review gates</td><td>Branch protection, required reviews, CI. Agents open pull requests; people merge</td><td>Enforced by the git host</td></tr>
+    <tr><td class="nw">Data and privacy</td><td>Enterprise sign-in, training opt-out or zero data retention, data residency, prompt logging to your bucket</td><td>Enforced by admin settings and contract</td></tr>
+    <tr><td class="nw">Cost</td><td>Seat plans and credit pools, gateway budgets, per-run caps, tags</td><td>Enforced by the vendor or gateway</td></tr>
+    <tr><td class="nw">Measurement</td><td>Adoption, lead time, review time, change failure rate; tool usage APIs</td><td>Evidence for the next decision</td></tr>
+  </table></div>
+
+  <h3>Admin controls by tool (as of Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Control</th><th>Kiro</th><th>Claude Code</th><th>Cursor</th><th>Codex</th><th>Copilot</th></tr>
+    <tr><td class="nw">Org-wide policy</td><td>Enterprise Management policies in KGL (YAML), permission policies</td><td>Managed settings and managed CLAUDE.md</td><td>Enforced Team Rules, <code>.cursor</code> directory protection</td><td>Managed configuration (<code>requirements.toml</code>)</td><td>Org and enterprise policies, per-repo disable</td></tr>
+    <tr><td class="nw">Models</td><td>Model governance</td><td>Pinned model env vars</td><td>Model access control</td><td>Not checked for this guide</td><td>Admin enables each model</td></tr>
+    <tr><td class="nw">MCP servers</td><td>MCP governance, MCP registry</td><td>Project <code>.mcp.json</code> servers need approval; managed settings</td><td>MCP allowlist, team marketplace</td><td>Approved <code>mcp_servers</code></td><td>Repo and personal MCP settings</td></tr>
+    <tr><td class="nw">Data</td><td>Enterprise content not used for service improvement; prompt logs to your S3</td><td>Bedrock in your account</td><td>Privacy Mode (enforceable), data residency</td><td>OTel export, history settings</td><td>Content exclusions; model retention notes</td></tr>
+    <tr><td class="nw">Usage evidence</td><td>User activity reports, credit pool monitoring</td><td><code>total_cost_usd</code> per run, CloudTrail</td><td>Usage analytics, AI Code Tracking API, audit logs</td><td>OpenTelemetry events (tool decisions)</td><td>Session logs, synced history</td></tr>
+  </table></div>
+
+  <div id="w-d13gov"></div>
+
+  <h3>Secrets and untrusted input</h3>
+  <ul>
+    <li><b>Make secrets unreadable, not just unmentioned</b>: Claude Code <code>"deny": ["Read(./.env)", "Read(./secrets/**)"]</code>; Codex keeps <code>.aws</code>, <code>.git</code> and <code>.codex</code> read-only inside the workspace; Kiro's IDE expands only approved environment variables in MCP config and its CLI does not read <code>.env</code>.</li>
+    <li><b>Never write secrets into rules</b>: Kiro's docs: "Never include API keys, passwords, or sensitive data. Steering files are part of your codebase." Use <code>${env:NAME}</code> style interpolation in MCP files.</li>
+    <li><b>Repos are input</b>: Kiro Web warns "The agent follows instructions in the repository code." A pull request from a fork can add hooks or MCP servers; Claude Code's <code>-p</code> without <code>--bare</code> runs them with no trust dialog (Day 2). Run agents on untrusted code with explicit, minimal configuration.</li>
+    <li><b>MCP is a supply chain</b>: allowlist servers, pin versions, prefer servers your team runs (Day 4 covers tool poisoning).</li>
+  </ul>
+
+  <h3>Adoption: rolling it out</h3>
+  <ol>
+    <li><b>Pilot</b> with one team and one primary tool plus a review bot; agree the questions you want answered (review time, defects, developer satisfaction).</li>
+    <li><b>Baseline the repo</b>: AGENTS.md with build, test and lint commands; committed permission settings; branch protection on.</li>
+    <li><b>Turn on enterprise sign-in and data settings</b> before broad access: Privacy Mode or equivalent, training opt-out, approved models and MCP servers.</li>
+    <li><b>Teach the loop</b>: plan before editing, a check before "done", a fresh reviewer, a person merges. Pair new users with experienced ones.</li>
+    <li><b>Measure and adjust</b>: track outcomes over a few sprints; turn repeated review comments into rules or hooks.</li>
+  </ol>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01): productivity claims</b>Vendor pages quote large gains (for example a customer quote on kiro.dev cites "a 35% uplift in productivity"). Treat these as hypotheses for your own pilot, not forecasts. Measure delivery outcomes (lead time, change failure rate, review load) and developer experience, and count the new costs: credits or tokens, review time and governance work. Licence, IP indemnity and data-use terms differ by vendor and plan: read them for your plan; this guide did not verify them.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A rule in AGENTS.md is a control."</b> It is advice the model usually follows. Anything that must never happen needs a deny rule, a hook, a sandbox or branch protection.</li>
+    <li><b>"Measure lines of AI code."</b> More generated lines can mean more review load and more defects. Measure delivery outcomes and review time.</li>
+    <li><b>"Individual plans are fine for company code."</b> Free and individual tiers may use content for service improvement unless opted out; enterprise sign-in and admin-fixed privacy settings remove that dependency on each developer.</li>
+    <li><b>"Approve-for-me modes are a policy."</b> Kiro's Approve for me, Claude Code's auto mode and Cursor's Auto-review use a model to judge actions; Cursor says plainly this is not a security boundary. Write deny rules first.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: a governance plan in one minute</summary><div class="in"><p>"Treat the agent like a new engineer with repo access. It gets the team's conventions in AGENTS.md, it cannot read secrets or push to main, it opens pull requests that a person approves, and its sign-in, data handling and models are set by admins rather than by each developer. We cap spend per person or per run, and we judge the rollout on lead time, review load and defect rates, not on how much code it wrote."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Who owns the rules files?</dt><dd>The team that owns the repo, through normal code review. Org-wide guidance goes in managed settings or team rules, not copied into every repo.</dd>
+    <dt>How do we stop developers using personal accounts?</dt><dd>Enterprise sign-in plus device policy: Cursor's Allowed Team IDs MDM policy, Kiro sign-in controls, and blocking personal plans at the network or IdP where your security team allows.</dd>
+    <dt>Can we see which commits used AI?</dt><dd>Cursor Enterprise offers per-commit AI usage metrics and AI attribution in git blame; other tools give session or usage logs.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name five governance layers for AI coding tools and say which are enforced.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Shared rules in the repo (AGENTS.md, steering, CLAUDE.md, .mdc rules): advice the model reads. Permission policies and managed settings (deny secrets, ask before push, disable bypass modes): enforced by the tool. Hooks and sandboxes (block commands, run checks before stop, network off): enforced. Review gates (branch protection, required reviews, CI; agents open PRs, people merge): enforced by the git host. Data and privacy settings (enterprise sign-in, training opt-out or zero data retention, prompt logs to your bucket) and cost caps (credit pools, gateway budgets, per-run caps): enforced by admins, the vendor or a gateway. Measurement of outcomes guides the next decision.</div></div>
+  <div class="quiz" data-q="d13s8"></div>
+</section>
+
+<!-- ================= D13CP CHECKPOINT ================= -->
+<section class="sec" id="d13cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Deep dive E checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across this deep dive, some "choose two"; 80% marks it done, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d13cp"></div>
+</section>
+
+<!-- ================= RECAP ================= -->
+<section class="sec" id="d13recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Deep dive E recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>Five shapes: autocomplete, IDE agent, CLI agent, cloud agent, review bot (plus persistent agents like Kiro Crew). Ask where the agent runs and where the model runs.</li>
+    <li>Three routes to a model: vendor-hosted, your own key (in Cursor it still passes the vendor backend), your Bedrock account.</li>
+    <li>Kiro spec = <code>requirements.md</code> (or <code>bugfix.md</code>), <code>design.md</code>, <code>tasks.md</code>; tasks run in waves; Quick Spec skips the gates.</li>
+    <li>Kiro steering inclusion: always, fileMatch, manual, auto. Custom agents load steering only through <code>resources</code>.</li>
+    <li>Kiro modes: Supervised, Accept file changes (was Autopilot), Approve for me. Headless: <code>kiro-cli chat --no-interactive</code> with trusted tools.</li>
+    <li>Claude Code loop: explore, plan (plan mode), code against a check (failing test, Stop hook, <code>/goal</code>), fresh-eyes review, a person merges.</li>
+    <li>Parallel Claude Code sessions = git worktrees (<code>claude -w</code>, <code>.worktreeinclude</code>, <code>/batch</code>).</li>
+    <li>Cursor: <code>.cursor/rules/*.mdc</code> with always, globs, description or manual; run modes; Cloud Agents; Privacy Mode; Bedrock only for explicit Bedrock model IDs. Docs now say Grok Build.</li>
+    <li>Codex: sandbox mode plus approval policy, AGENTS.md chain. Copilot: <code>copilot-instructions.md</code>, <code>*.instructions.md</code>, AGENTS.md, cloud sessions that open PRs.</li>
+    <li>Governance: rules are advice; permissions, hooks, sandboxes, branch protection and admin settings are controls. Measure outcomes.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what this deep dive covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where it maps</th></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Claude Code configuration and workflows (about 20%): plan mode, subagents for exploration and review, test-driven loops with hooks, worktrees for parallel sessions, headless runs with tool allowlists and caps, CLAUDE.md vs AGENTS.md, Claude Code on Bedrock</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 4 (business readiness and AI transformation: adoption plan, pilots, change management, measuring productivity); Domain 3 (governance: human review gates, data privacy settings, policy enforcement); Domain 2 (value: cost of seats, credits and tokens against measured outcomes)</td></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Kiro appears in the exam's in-scope Developer Tools list; Bedrock access patterns (IAM, inference profiles, quotas, VPC endpoints) and cost attribution</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Three decisions for a leadership team: <b>which surface</b> (IDE, terminal, cloud agents, review bot) fits how developers already work; <b>where inference and data live</b> (vendor, own key, own Bedrock account) given privacy and procurement; and <b>how adoption is governed and measured</b> (shared rules, enforced controls, a pilot with outcome metrics before broad rollout).</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Deep dive E flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on the vendors' docs on 2026-12-22; these tools change monthly. The hub has all cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Deep dive E hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Deep dive E sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>Kiro (kiro.dev, read 2026-12-22): <a href="https://kiro.dev/llms.txt">docs index</a>, <a href="https://kiro.dev/docs/specs">Specs</a>, <a href="https://kiro.dev/docs/steering">Steering</a>, <a href="https://kiro.dev/docs/hooks/types">Hook types</a>, <a href="https://kiro.dev/docs/ide/chat/autopilot">Permission modes</a>, <a href="https://kiro.dev/docs/models">Models</a>, <a href="https://kiro.dev/docs/models/available-models">Available models</a>, <a href="https://kiro.dev/pricing">Pricing</a>, <a href="https://kiro.dev/docs/privacy-and-security/data-protection">Data protection</a>, <a href="https://kiro.dev/docs/powers">Powers</a>, <a href="https://kiro.dev/docs/custom-agents/configuration-reference">Agent configuration reference</a>, <a href="https://kiro.dev/docs/mcp/configuration">MCP configuration</a>, <a href="https://kiro.dev/docs/cli/headless">Headless mode</a>, <a href="https://kiro.dev/docs/web">Kiro Web</a>, <a href="https://kiro.dev/docs/crew">Kiro Crew</a></li>
+    <li>Claude Code (code.claude.com): <a href="https://code.claude.com/docs/en/best-practices">Best practices</a>, <a href="https://code.claude.com/docs/en/common-workflows">Common workflows</a>, <a href="https://code.claude.com/docs/en/amazon-bedrock">Amazon Bedrock</a>, plus the configuration pages listed in Day 2's sources</li>
+    <li>Cursor (cursor.com redirects its docs to docs.grok.com/build): <a href="https://docs.grok.com/build/agents-window/rules">Rules</a>, <a href="https://docs.grok.com/build/agents-window/mcp">MCP</a>, <a href="https://docs.grok.com/build/agents-window/agent/security/run-modes">Run modes</a>, <a href="https://docs.grok.com/build/agents-window/guides/cloud-agents">Cloud Agents guide</a>, <a href="https://docs.grok.com/build/agents-window/customizing/aws-bedrock">AWS Bedrock</a>, <a href="https://docs.grok.com/build/agents-window/help/models-and-usage/api-keys">Bring your own API key</a>, <a href="https://docs.grok.com/build/agents-window/enterprise/privacy-and-data-governance">Privacy and data governance</a>, <a href="https://docs.grok.com/build/agents-window/enterprise">Enterprise</a></li>
+    <li>OpenAI Codex (learn.chatgpt.com): <a href="https://learn.chatgpt.com/docs/agent-approvals-security">Agent approvals and security</a>, <a href="https://learn.chatgpt.com/docs/agent-configuration/agents-md">Custom instructions with AGENTS.md</a></li>
+    <li>GitHub Copilot (docs.github.com): <a href="https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-coding-agent">Copilot on GitHub.com (cloud sessions)</a>, <a href="https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions">Repository custom instructions</a>, <a href="https://docs.github.com/en/copilot/reference/ai-models/supported-models">Supported models</a></li>
+    <li>Gateways and AWS: research notes <code>research/12d-gateway-seed.md</code> and <code>research/12d-gateways-cost.md</code> (Claude Apps Gateway, LiteLLM, Amazon Bedrock Gateway preview), <code>research/10b-claude-code-agent-sdk.md</code> (Claude Code on Bedrock), <code>research/08</code> (AWS coding-agent samples); every fact with its URL in <code>research/12e-ai-dev-tools.md</code></li>
+  </ul></div>
+</section>

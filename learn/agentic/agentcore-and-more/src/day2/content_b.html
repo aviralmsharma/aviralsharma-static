@@ -1,0 +1,265 @@
+<!-- ================= D2S5 CONTEXT, CONVERSATION, SESSIONS ================= -->
+<section class="sec" id="d2s5" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Context, conversation, sessions</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an agent keeps three kinds of state: the message history (trimmed by a <span class="g" data-g="convmgr">conversation manager</span>), <code>agent.state</code> (a JSON key-value store the model never sees) and per-call <span class="g" data-g="invstate">invocation state</span>; a <span class="g" data-g="sessionmgr">session manager</span> saves them so the next process can carry on.</p>
+
+  <h3>Three kinds of state</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">State</th><th>What it holds</th><th class="nw">Sent to the model?</th><th>Use it for</th></tr>
+    <tr><td class="nw">Messages</td><td>The conversation: user turns, assistant turns, tool uses and results</td><td class="nw">Yes, every call</td><td>What the model needs to continue</td></tr>
+    <tr><td class="nw"><code>agent.state</code></td><td>JSON-serializable key-values: <code>get</code>, <code>set</code>, <code>delete</code> (TS: <code>appState</code>)</td><td class="nw">No</td><td>Cart contents, a ticket id, flags your tools and hooks read</td></tr>
+    <tr><td class="nw"><code>invocation_state</code></td><td>Whatever you pass to one call: <code>agent(p, invocation_state={...})</code>; shared by reference with tools and hooks for that call</td><td class="nw">No</td><td>The signed-in user, tenant id, a DB handle for this request</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-window"></div>
+
+  <h3>Conversation managers</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Manager</th><th>Behaviour</th><th>Key options</th></tr>
+    <tr><td class="nw"><code>SlidingWindowConversationManager</code> (default) <span class="chip chg">Changed 2026</span></td><td>Keeps the most recent messages; truncates big tool results to their first and last 200 characters</td><td><code>window_size=40</code> (messages, not pairs), <code>should_truncate_results=True</code>, <code>per_turn</code>, <code>pin_first</code>, <code>proactive_compression</code> (True = act at 70% of the context window)</td></tr>
+    <tr><td class="nw"><code>SummarizingConversationManager</code></td><td>Replaces the oldest part with a summary written by a model</td><td><code>summary_ratio=0.3</code> (0.1-0.8), <code>preserve_recent_messages=10</code>, <code>summarization_agent</code> or <code>summarization_system_prompt</code> (not both)</td></tr>
+    <tr><td class="nw"><code>NullConversationManager</code></td><td>Keeps everything, never trims</td><td>Short tasks only; long runs overflow</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Deprecation</b>: the sliding window class will be removed in v2.0.0. The replacement is <code>context_manager={"strategies": ["overflow_protection"]}</code> on the Agent, or a <code>ContextManager</code> built from offload strategies. It is still what you get by default, and <code>conversation_manager=None</code> also selects it.</li>
+    <li><b>When trimming happens</b>: without proactive compression, only after the model reports a context overflow. Turn on <code>proactive_compression</code> or <code>per_turn</code> if you want to act earlier.</li>
+    <li><b>Docs inconsistency</b>: one docs page comments <code>window_size</code> as "message pairs"; the API reference says messages. Teach messages.</li>
+  </ul>
+  <div id="w-window"></div>
+
+  <h3>Sessions: carry state across processes</h3>
+<pre class="cp"><code>from strands import Agent
+from strands.session import SnapshotSessionManager
+from strands.storage import LocalFileStorage
+
+session = SnapshotSessionManager(session_id=f"{tenant}-{conversation_id}",
+                                 storage=LocalFileStorage())       <span class="c"># default storage</span>
+agent = Agent(model=model, tools=[get_order], session_manager=session,
+              state={"plan": "pro"})
+agent("Where is order 123?", invocation_state={"user_id": user_id})
+agent.state.set("last_order", "123")       <span class="c"># JSON only; never reaches the model</span></code></pre>
+  <ul>
+    <li><code>SnapshotSessionManager</code> saves the latest snapshot after each invocation by default (each message for a BidiAgent, each node for multi-agent runs). Snapshots also give checkpoint, undo and branching.</li>
+    <li>The file and S3 session managers (<code>FileSessionManager</code>, <code>S3SessionManager</code>, repository-based) are deprecated and have a migration page. Swarm and Graph sessions still use the repository managers today.</li>
+    <li><b>Session id = isolation boundary.</b> Build it from tenant and conversation so one user can never load another's history. On AgentCore Runtime each session also gets its own microVM (Day 5); long-term memory across sessions is AgentCore Memory (Day 6).</li>
+  </ul>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"agent.state is part of the prompt."</b> It is not sent to the model. If the model must know something, put it in the system prompt or a message.</li>
+    <li><b>"The default window keeps 40 turns."</b> 40 <i>messages</i>; a tool round trip is two messages.</li>
+    <li><b>"Summarizing is free."</b> It is an extra model call and loses detail. Use it for long chats; prefer short tool results and offload for agent work.</li>
+    <li><b>"Put the user id in the prompt so tools know who is asking."</b> The model could repeat or change it. Pass it in <code>invocation_state</code>.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: how the agent remembers</summary><div class="in"><p>"Within a conversation, the agent resends the message history, so we cap it: a sliding window by default, or summaries for long chats. Things the code needs but the model does not, like the user's tenant, live outside the prompt in agent or invocation state. Between requests, a session manager saves the conversation under a session id built from tenant and conversation, so a new container can pick it up. Facts that should outlive a conversation go to long-term memory."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Where should sessions live in production?</dt><dd>Durable storage outside the container: a storage backend for <code>SnapshotSessionManager</code>, AgentCore Runtime managed session storage <span class="chip prev">Preview</span>, or AgentCore Memory for short- and long-term memory (Day 6).</dd>
+    <dt>Does trimming break tool use?</dt><dd>The managers keep tool use and tool result messages paired; truncation shortens big results instead of dropping them.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: where do you put (a) the user's tenant id, (b) a shopping cart, (c) the chat history, and why?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>(a) invocation_state for the call: tools and hooks read it, the model never sees it, and it cannot be prompt-injected. (b) agent.state: JSON key-values that persist with the session but are not sent to the model. (c) The messages, trimmed by the conversation manager and saved by a session manager under a tenant-plus-conversation session id.</div></div>
+  <div class="quiz" data-q="d2s5"></div>
+</section>
+
+<!-- ================= D2S6 HOOKS, INTERRUPTS, APPROVAL ================= -->
+<section class="sec" id="d2s6" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Hooks, interrupts, approval</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="hook">hooks</span> are typed callbacks on loop events that can inspect and change what happens (cancel a tool, swap it, retry); an <span class="g" data-g="interrupt">interrupt</span> pauses the run with <code>stop_reason == "interrupt"</code> so a human can decide, and you resume by sending an <code>interruptResponse</code>.</p>
+
+  <h3>Where hooks fire</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Event</th><th>When</th><th>What you can change</th></tr>
+    <tr><td class="nw"><code>AgentInitializedEvent</code></td><td>Agent built</td><td>Set up resources</td></tr>
+    <tr><td class="nw"><code>BeforeInvocationEvent</code> / <code>AfterInvocationEvent</code></td><td>Start and end of <code>agent(...)</code></td><td><code>messages</code> (before); <code>resume</code> (after)</td></tr>
+    <tr><td class="nw"><code>MessageAddedEvent</code></td><td>Any message appended</td><td>Log, persist, redact a copy</td></tr>
+    <tr><td class="nw"><code>BeforeModelCallEvent</code> / <code>AfterModelCallEvent</code></td><td>Around each model call</td><td><code>retry</code> (after); can raise an interrupt (before)</td></tr>
+    <tr><td class="nw"><code>BeforeToolsEvent</code> / <code>AfterToolsEvent</code></td><td>Around the batch of tool calls in one turn</td><td><code>cancel</code> (before); <code>end_turn</code> (after)</td></tr>
+    <tr><td class="nw"><code>BeforeToolCallEvent</code></td><td>Before one tool runs</td><td><code>cancel_tool</code> (reason string), <code>selected_tool</code>, <code>tool_use</code>; can raise an interrupt</td></tr>
+    <tr><td class="nw"><code>AfterToolCallEvent</code></td><td>After one tool runs</td><td><code>result</code>, <code>retry</code>; read <code>exception</code></td></tr>
+  </table></div>
+  <p class="small">Multi-agent runs add <code>BeforeNodeCallEvent</code>, <code>AfterNodeCallEvent</code> and multi-agent invocation events (Day 3). "After" callbacks run in reverse registration order. TypeScript uses <code>event.cancel</code> instead of <code>cancel_tool</code>.</p>
+
+  <div class="anim" id="a-interrupt"></div>
+
+  <h3>Approval for big refunds, in code</h3>
+<pre class="cp"><code>from strands.hooks import HookProvider, HookRegistry, BeforeToolCallEvent
+
+class RefundApproval(HookProvider):
+    def register_hooks(self, registry: HookRegistry, **kwargs) -&gt; None:
+        registry.add_callback(BeforeToolCallEvent, self.check)
+
+    def check(self, event: BeforeToolCallEvent) -&gt; None:
+        use = event.tool_use
+        if use["name"] == "refund_order" and use["input"]["amount"] &gt; 500:
+            answer = event.interrupt("refund-approval",
+                                     reason={"order": use["input"]["order_id"], "amount": use["input"]["amount"]})
+            if answer != "approve":
+                event.cancel_tool = "A manager declined this refund."
+
+agent = Agent(model=model, tools=[get_order, refund_order], hooks=[RefundApproval()])
+result = agent("Refund all $640 of order 987")
+while result.stop_reason == "interrupt":                     <span class="c"># show result.interrupts to a human</span>
+    replies = [{"interruptResponse": {"interruptId": i.id, "response": ask_manager(i.reason)}}
+               for i in result.interrupts]
+    result = agent(replies)                                  <span class="c"># interrupt() returns the response on re-run</span></code></pre>
+  <ul>
+    <li>Interrupts can be raised from <code>BeforeToolCallEvent</code>, <code>BeforeToolsEvent</code> and <code>BeforeModelCallEvent</code> hooks, or inside a tool with <code>tool_context.interrupt(name, reason=...)</code>. Names must be unique per event; the reason must be JSON-serializable.</li>
+    <li>Tool interrupts do not work when you call a tool directly (<code>agent.tool.refund_order()</code>). The vended <code>handoff_to_user</code> tool raises an interrupt for you.</li>
+    <li>Between the pause and the resume the human may take minutes or days: save the session (<a href="#d2s5">Context, conversation, sessions</a>) and resume in a new process.</li>
+    <li>For a single callback without a class: <code>agent.add_hook(fn, BeforeToolCallEvent)</code>.</li>
+  </ul>
+  <div class="callout tip"><b class="h">First look: interventions and policy</b>Strands also runs ordered <b>interventions</b>: human-in-the-loop, Cedar, Dogwood and steering checks. Day 3 shows why rules belong in code rather than the prompt; Day 6 covers AgentCore Policy, which enforces Cedar at the Gateway, and AWS Greenlight for Agents, which drafts those policies.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A system prompt rule 'never refund over $500' is enough."</b> A confused or injected model can ignore it. A <code>BeforeToolCallEvent</code> hook cannot be talked out of it.</li>
+    <li><b>"Cancelling a tool ends the run."</b> <code>cancel_tool</code> sends the reason back to the model as the tool result; the model then explains or tries something else.</li>
+    <li><b>"Interrupts need a live connection."</b> The run returns with <code>stop_reason == "interrupt"</code>; resuming is a new call with the response, which can come much later.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: human approval without a rewrite</summary><div class="in"><p>"We keep the agent autonomous for routine work and put the risky actions behind a hook. When the model asks for a refund over the limit, the hook pauses the run and hands the request to a person with the order and amount. The run state is saved, so approval can come from a Slack button an hour later; we resume with the answer and the agent continues from exactly that point. The rule is code, so it is testable and auditable."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can a hook change the tool's input?</dt><dd>Yes: <code>BeforeToolCallEvent.tool_use</code> is writable, and <code>selected_tool</code> can swap the tool. Use it for redaction or for forcing a safer variant.</dd>
+    <dt>Can a hook retry a failed tool?</dt><dd>Set <code>retry</code> on <code>AfterToolCallEvent</code>; <code>exception</code> tells you what the tool raised. <code>AfterModelCallEvent.retry</code> does the same for model calls.</dd>
+    <dt>What about voice agents?</dt><dd>Interrupts for BidiAgent are "in development" per the docs (<a href="#d2s9">Voice agents with BidiAgent</a>).</dd>
+  </dl></div></details>
+
+  <div class="opt-blk" data-t="Lab 2: a Strands agent with a tool, a hook and an interrupt" data-min="30">
+    <h3>Lab 2: approval-gated refunds <span class="chip aws">AWS</span></h3>
+    <p>Run in a sandbox account only. Needs Python 3.10+, <code>pip install strands-agents</code>, credentials for a role allowed <code>bedrock:InvokeModel</code> and <code>bedrock:InvokeModelWithResponseStream</code> on the profile and model you use, and Anthropic model access in that account. Creates no AWS resources; the local session folder is the only thing to delete.</p>
+<pre class="cp"><code>from strands import Agent, tool
+from strands.models import BedrockModel
+from strands.hooks import HookProvider, HookRegistry, BeforeToolCallEvent
+from strands.session import SnapshotSessionManager
+from strands.storage import LocalFileStorage
+
+ORDERS = {"123": 49.0, "987": 640.0}
+
+@tool
+def get_order(order_id: str) -&gt; dict:
+    """Look up an order. Returns its amount in USD.
+
+    Args:
+        order_id: The order number.
+    """
+    if order_id not in ORDERS:
+        return {"status": "error", "content": [{"text": "No such order."}]}
+    return {"status": "success", "content": [{"json": {"order_id": order_id, "amount": ORDERS[order_id]}}]}
+
+@tool
+def refund_order(order_id: str, amount: float) -&gt; str:
+    """Refund an order.
+
+    Args:
+        order_id: The order number.
+        amount: Amount to refund in USD.
+    """
+    return f"Refunded {amount} on order {order_id}"
+
+class RefundApproval(HookProvider):
+    def register_hooks(self, registry: HookRegistry, **kwargs) -&gt; None:
+        registry.add_callback(BeforeToolCallEvent, self.check)
+    def check(self, event: BeforeToolCallEvent) -&gt; None:
+        u = event.tool_use
+        if u["name"] == "refund_order" and u["input"]["amount"] &gt; 500:
+            if event.interrupt("approve", reason=u["input"]) != "y":
+                event.cancel_tool = "Declined by a manager."
+
+agent = Agent(model=BedrockModel(model_id="us.anthropic.claude-sonnet-5-6", region_name="us-east-1", max_tokens=2048),
+              tools=[get_order, refund_order], hooks=[RefundApproval()], callback_handler=None,
+              session_manager=SnapshotSessionManager("lab2-demo", storage=LocalFileStorage()),
+              system_prompt="You are a refunds agent. Look up the order before refunding.")
+
+result = agent("Please refund order 987 in full.", limits={"turns": 8})
+while result.stop_reason == "interrupt":
+    replies = []
+    for i in result.interrupts:
+        ans = input(f"Approve {i.reason}? (y/n) ")
+        replies.append({"interruptResponse": {"interruptId": i.id, "response": ans}})
+    result = agent(replies)
+print(result.stop_reason, "-", result.message)</code></pre>
+    <p class="small">Try: answer <b>n</b> and read how the model explains the decline; refund order 123 (no prompt appears); change <code>limits</code> to <code>{"turns": 1}</code> and look for <code>limit_turns</code>. Model IDs change: check <code>aws bedrock list-inference-profiles</code> first.</p>
+  </div>
+
+  <div class="teach"><p class="tq">Teach it back: walk through an approval interrupt from the model's tool request to the resumed run.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The model asks for refund_order with 640 dollars. Before the tool runs, a BeforeToolCallEvent hook sees the amount is over the limit and calls event.interrupt with a name and a reason. The run stops with stop_reason interrupt and result.interrupts holds the id, name and reason. The app shows that to a manager, then calls the agent again with an interruptResponse carrying the interrupt id and the answer. On the re-run, interrupt() returns that answer: approve lets the tool run, anything else sets cancel_tool so the model gets the decline as the tool result.</div></div>
+  <div class="quiz" data-q="d2s6"></div>
+</section>
+
+<!-- ================= D2S7 STREAMING, STRUCTURED OUTPUT, TELEMETRY ================= -->
+<section class="sec" id="d2s7" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Streaming, structured output, telemetry</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <code>stream_async</code> yields events (text chunks, tool starts, the final result) that you forward to a browser; <code>structured_output_model=</code> returns a validated Pydantic object; <code>StrandsTelemetry</code> emits OpenTelemetry traces of every agent cycle, model call and tool call.</p>
+
+  <div class="anim" id="a-stream"></div>
+
+  <h3>Streaming</h3>
+<pre class="cp"><code>agent = Agent(model=model, tools=[get_order], callback_handler=None)   <span class="c"># None = no console printing</span>
+
+async def answer(prompt: str):
+    async for event in agent.stream_async(prompt):
+        if "data" in event:                  yield {"type": "text", "text": event["data"]}
+        elif "current_tool_use" in event:    yield {"type": "tool", "name": event["current_tool_use"].get("name")}
+        elif "result" in event:              yield {"type": "done", "stop": event["result"].stop_reason}</code></pre>
+  <p class="small">Event keys include <code>data</code> (text chunk), <code>current_tool_use</code>, <code>message</code>, <code>result</code> (the final <code>AgentResult</code>), <code>tool_stream_event</code>, and loop markers such as <code>start_event_loop</code> and <code>force_stop</code>. The default <code>PrintingCallbackHandler</code> prints to the console; servers pass <code>callback_handler=None</code>. TypeScript: <code>agent.stream(...)</code> with typed events; <code>printer: false</code>. The wire format to the browser (SSE, WebSocket, AG-UI) is Day 4.</p>
+
+  <h3>Structured output</h3>
+<pre class="cp"><code>from pydantic import BaseModel
+from strands.types.exceptions import StructuredOutputException
+
+class Triage(BaseModel):
+    category: str
+    urgent: bool
+    order_id: str | None
+
+try:
+    result = agent("I was charged twice for order 123!", structured_output_model=Triage)
+    ticket = result.structured_output          <span class="c"># a Triage instance</span>
+except StructuredOutputException:
+    ticket = None                              <span class="c"># the model never produced a valid object</span></code></pre>
+  <ul>
+    <li>Invalid field values do not raise at once: the validation error goes back to the model to fix. Only giving up raises (stop reason <code>limit_structured_output_attempts</code> is the related limit).</li>
+    <li>Works on <code>agent(...)</code>, <code>invoke_async</code> and <code>stream_async</code> (the object arrives once, on the final <code>result</code> event). TypeScript: <code>structuredOutputSchema</code> (Zod) and <code>result.structuredOutput</code>.</li>
+    <li>Compared with Day 1: Bedrock structured outputs constrain decoding on the server; Strands validates and re-asks in the loop, with any provider. Use both when the model supports it.</li>
+  </ul>
+
+  <h3>Telemetry</h3>
+<pre class="cp"><code><span class="c"># pip install 'strands-agents[otel]'   and set OTEL_EXPORTER_OTLP_ENDPOINT</span>
+<span class="c"># export OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_latest_experimental   (GenAI semantic conventions)</span>
+from strands.telemetry import StrandsTelemetry
+StrandsTelemetry().setup_otlp_exporter().setup_meter(enable_otlp_exporter=True)</code></pre>
+  <p>The span tree is agent &gt; cycle &gt; model call and tool call, with token counts and latency, and <code>gen_ai.system = "strands-agents"</code>. Any OpenTelemetry backend can read it; on AgentCore Runtime the traces land in CloudWatch through ADOT (Day 7).</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Streaming makes the agent faster."</b> Total time is the same; the user sees progress sooner. Show tool activity too, not only text.</li>
+    <li><b>"Structured output means a regex over the reply."</b> It is schema validation with a retry loop, and a typed object in your code.</li>
+    <li><b>"We'll add tracing after launch."</b> Multi-step agents are hard to debug without the span tree. Turn it on from the first deployment.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: making an agent feel and behave like a product</summary><div class="in"><p>"Agents take seconds, so we stream: text as it arrives and a line for each tool the agent is using. Where the output feeds other code, like a ticket triage, we ask for a typed object and the SDK keeps the model on schema. And every run emits OpenTelemetry traces, so when a customer says 'it did something weird', we can see each model call and tool call with its tokens and timing."</p></div></details>
+  <div class="quiz" data-q="d2s7"></div>
+</section>
+
+<!-- ================= D2S8 THREE THINGS CALLED HARNESS ================= -->
+<section class="sec" id="d2s8" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Three things called harness</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <span class="g" data-g="harness">harness</span> is the agent loop plus everything around the model (tools, context handling, limits); the word now names three different products you will meet: the Strands harness (a library), AgentCore Harness (a managed AWS service) and Claude Code with the Agent SDK (Anthropic's).</p>
+
+  <div class="tw"><table class="t">
+    <tr><th class="nw"></th><th>Strands harness</th><th>AgentCore Harness</th><th>Claude Code / Claude Agent SDK</th></tr>
+    <tr><td class="nw">What it is</td><td>Open-source library: <code>create_harness()</code> (Python <code>strands-harness</code>), <code>createHarness()</code> (TS <code>@strands-agents/harness</code>)</td><td>Managed, configuration-defined agent loop on AgentCore, powered by Strands</td><td>Anthropic's coding agent (CLI, IDE) and the same loop as a library</td></tr>
+    <tr><td class="nw">You write</td><td>A few lines of code; it returns a plain Strands <code>Agent</code> you can extend</td><td>Configuration: model, prompt, tools, skills, memory, limits (<code>CreateHarness</code>, <code>harness.yaml</code>)</td><td>CLAUDE.md, settings, hooks, subagents, skills; or <code>query()</code> calls</td></tr>
+    <tr><td class="nw">Batteries</td><td>Bedrock model with reasoning, tuned prompt, shell and file tools, web fetch and search, context offload and caching, memory on, sessions, a subagent, skills, programmatic tool calling</td><td>Per-session microVM with shell and filesystem, Gateway tools, Memory, limits (defaults 75 iterations, 3,600 s)</td><td>File, shell, web and search tools, subagents, context compaction, permissions</td></tr>
+    <tr><td class="nw">Runs where</td><td>Anywhere Python, Node or Rust runs</td><td>AgentCore (managed Runtime underneath, so Runtime quotas apply)</td><td>Your machine, CI, or a container such as an AgentCore Runtime session</td></tr>
+    <tr><td class="nw">Status</td><td>0.8.0; 0.x, minor versions may break</td><td>GA 2026-06-17; no harness charge (you pay Runtime, model, tools)</td><td>GA; the Agent SDK was renamed from the Claude Code SDK</td></tr>
+    <tr><td class="nw">Exit path</td><td>It is already your code</td><td>Exports to Strands code when you outgrow configuration</td><td>Agent SDK code you own</td></tr>
+  </table></div>
+  <p class="small">A fourth is on the way: <b>Claude Managed Agents</b> <span class="chip prev">Beta</span> is Anthropic's hosted harness, also offered through Amazon Bedrock, where tools can run on your own AgentCore Runtime (<a href="#d2s11">Claude Code and the Agent SDK</a>).</p>
+
+  <div id="w-harness"></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"AgentCore Harness is the Strands harness, hosted."</b> Both are Strands-based, but AgentCore Harness is a configuration-defined AWS service; the Strands harness is a library that returns an Agent.</li>
+    <li><b>"Harness means test harness."</b> In agent talk it means the loop and scaffolding around the model, not a test rig.</li>
+    <li><b>"A harness hides the model calls, so cost is fixed."</b> You still pay per token; harnesses add tools and context, and their offload and caching features are there to cut those tokens.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: which harness?</summary><div class="in"><p>"If you want an agent running this week without owning code, AgentCore Harness: you describe it in configuration, AWS runs the loop in an isolated session, and you can export to Strands code later. If your team wants code from day one with good defaults, the Strands harness gives you a ready agent you extend. If the job is coding or repo automation, Claude Code and the Agent SDK are built for it, and they run on Bedrock."</p></div></details>
+  <div class="yt" data-id="AVU2bHX7tcQ" data-title="Meet Strands harness: Build State-of-the-Art Agents at 28% Lower Token Cost" data-ch="AWS Developers" data-len="7:52" data-min="8" data-why="What the Strands harness adds on top of the SDK; the 28% figure is the video's own claim."></div>
+  <div class="quiz" data-q="d2s8"></div>
+</section>

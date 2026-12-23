@@ -1,0 +1,18 @@
+  var pm=document.getElementById('w-pmap'); chk('platform map 13 tiles', pm && pm.querySelectorAll('a.d5tile').length===13, String(pm && pm.querySelectorAll('a.d5tile').length));
+  chk('platform map links resolve', [].every.call(pm.querySelectorAll('a.d5tile'), function(a){ var h=a.getAttribute('href'); return /^(day\d\.html)?#d\d(s\d+g?|cp)$/.test(h); }));
+  var wc=document.getElementById('w-cost'); chk('cost calc', wc && wc.querySelector('.kpis'));
+  chk('cost calc reproduces AWS example', /0\.0067/.test(wc.querySelector('.kpis b').textContent) && /reproduce/.test(wc.textContent), wc.querySelector('.kpis b').textContent);
+  var b0=wc.querySelector('.kpis b').textContent; var rl=wc.querySelector('input[data-k=tail]'); rl.value=15; rl.dispatchEvent(new Event('input',{bubbles:true}));
+  chk('cost calc reacts to idle tail', wc.querySelector('.kpis b').textContent!==b0 && /idle tail/.test(wc.textContent), b0+' -> '+wc.querySelector('.kpis b').textContent);
+  var ps=wc.querySelector('select[data-k=plat]'); var b1=wc.querySelector('.kpis b').textContent; ps.value='v1'; ps.dispatchEvent(new Event('change',{bubbles:true}));
+  chk('cost calc V1 costs more idle memory', wc.querySelector('.kpis b').textContent!==b1, b1+' -> '+wc.querySelector('.kpis b').textContent);
+  chk('platform matrix rows '+document.querySelectorAll('#w-v12i table.mx tr').length, document.querySelectorAll('#w-v12i table.mx tr').length===13);
+  var mf=document.querySelector('#w-v12i [data-f=cost]'); mf.click(); chk('matrix filter cost', document.querySelectorAll('#w-v12i table.mx tr').length===3, String(document.querySelectorAll('#w-v12i table.mx tr').length));
+  var ch=document.getElementById('w-hvr'); ch.querySelectorAll('[data-i]')[1].click(); chk('chooser leaf runtime', !!ch.querySelector('.fix') && /AgentCore Runtime/.test(ch.textContent));
+  ch.querySelector('[data-restart]').click(); ch.querySelectorAll('[data-i]')[0].click(); ch.querySelectorAll('[data-i]')[0].click(); ch.querySelectorAll('[data-i]')[0].click(); ch.querySelectorAll('[data-i]')[0].click(); chk('chooser leaf harness', /AgentCore Harness/.test((ch.querySelector('.fix')||{}).textContent||''));
+  ch.querySelector('[data-restart]').click(); ch.querySelectorAll('[data-i]')[0].click(); ch.querySelectorAll('[data-i]')[0].click(); ch.querySelectorAll('[data-i]')[1].click(); chk('chooser leaf instances', /Instances/.test((ch.querySelector('.fix')||{}).textContent||''));
+  chk('8 animations', document.querySelectorAll('.anim').length===8, String(document.querySelectorAll('.anim').length));
+  chk('4 diagrams', document.querySelectorAll('.arch').length===4, String(document.querySelectorAll('.arch').length));
+  chk('lab block', !!document.querySelector('.opt-blk[data-t^="Lab 5"]'));
+  chk('lab has cleanup', /agentcore remove all --yes/.test(document.querySelector('.opt-blk[data-t^="Lab 5"]').textContent));
+  chk('day 5 selected in dropdown', !!document.querySelector('#daysel option[value="day5.html"][selected]'));

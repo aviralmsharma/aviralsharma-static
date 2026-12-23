@@ -1,0 +1,22 @@
+[
+ ["d8-01-top.png", "day8.html", "", "1440,900"],
+ ["d8-02-explore.png", "day8.html", "el=dg-d8explore&n=5", "1440,900"],
+ ["d8-03-explore-voice-dark.png", "day8.html", "el=dg-d8explore&slot=uc:voice&n=2&dark=1&adark=1", "1440,900"],
+ ["d8-04-gallery.png", "day8.html", "el=dg-d8gallery&n=3", "1440,900"],
+ ["d8-05-support.png", "day8.html", "el=dg-d8support&n=4", "1440,900"],
+ ["d8-06-support-squad.png", "day8.html", "el=dg-d8support&slot=v:squad&n=6", "1440,900"],
+ ["d8-07-refund.png", "day8.html", "el=a-d8refund&n=5", "1440,900"],
+ ["d8-08-research.png", "day8.html", "el=dg-d8research&n=3", "1440,900"],
+ ["d8-09-research-anim.png", "day8.html", "el=a-d8research&n=5", "1440,900"],
+ ["d8-10-coding.png", "day8.html", "el=dg-d8coding&n=5", "1440,900"],
+ ["d8-11-pr-dark.png", "day8.html", "el=a-d8pr&n=6&dark=1", "1440,900"],
+ ["d8-12-data-ci.png", "day8.html", "el=dg-d8data&slot=code:ci&n=7", "1440,900"],
+ ["d8-13-voice-car.png", "day8.html", "el=dg-d8voice&slot=cl:car&n=4", "1440,900"],
+ ["d8-14-saas-premium.png", "day8.html", "el=dg-d8saas&slot=tier:premium&n=6", "1440,900"],
+ ["d8-15-comp-dark.png", "day8.html", "el=w-d8comp&dark=1", "1440,900"],
+ ["d8-16-extract.png", "day8.html", "el=dg-d8extract&n=5", "1440,900"],
+ ["d8-17-roi.png", "day8.html", "el=w-d8roi", "1440,900"],
+ ["d8-18-canvas.png", "day8.html", "el=w-d8canvas&click=[data-d8=toggle]", "1440,900"],
+ ["d8-19-model-870.png", "day8.html", "el=dg-d8model&n=7&dark=1&adark=1", "870,900"],
+ ["d8-20-phone.png", "day8.html", "el=a-d8refund&n=4", "390,844"]
+]

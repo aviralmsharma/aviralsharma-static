@@ -1,0 +1,72 @@
+<section class="sec" id="hub0">
+  <div class="sec-h"><span class="lv lt">GO</span><h2>AgentCore and more: the 8-day guide</h2></div>
+  <p class="tldr"><b>In one sentence:</b> eight days of about two hours that take you from the agent loop to designing, securing and costing multi-agent systems on Amazon Bedrock and AgentCore, with Strands, MCP and A2A, and with practice for three certifications.</p>
+  <h3>The days</h3>
+  <p class="small">Each day is its own page with its own study timer (planned minutes + a 30-minute break). Progress is saved in this browser and shared by all pages.</p>
+  <div class="dcards" id="dcards"></div>
+  <h3>Deep dives</h3>
+  <p class="small">Optional pages that go wider than the 8 days: the models, the competing platforms, data and privacy, gateways and cost, and AI-assisted development. Each one names the day it builds on; read it any time after that day.</p>
+  <div class="dcards" id="xcards"></div>
+  <h3>Plan</h3>
+  <div class="tw"><table class="t" id="allplan"></table></div>
+  <h3>How the days build on each other</h3>
+  <p class="small">Click a box to open that day. Arrows read "is needed to understand".</p>
+  <div id="cmap" class="cmap"></div>
+  <div class="callout tip"><b class="h">How to study</b>Do one day per sitting. Start the timer in the sidebar of the day page, step through every animation (answer the yellow Predict boxes before revealing), take each mini quiz, and finish with the day checkpoint. Use "Hide optional" when short on time. Come back here for the timed exams once a few days are done.</div>
+  <div class="callout aws"><b class="h">Facts are dated</b>Every fact was checked against a primary source on <b>2026-12-21</b>. This space moves weekly: items marked <span class="chip prev">Preview</span> or <span class="chip chg">Changed 2026</span> are the first to re-check before quoting a customer. The evidence for each day is in <code>research/01</code> to <code>research/09</code> next to this page.</div>
+</section>
+
+<section class="sec" id="hubcert">
+  <div class="sec-h"><span class="lv lt">CERT</span><h2>Certification hub</h2></div>
+  <p class="tldr"><b>In one sentence:</b> the guide prepares you for three exams at once; this section gives each exam's verified format and weights, where the guide covers it, and how to use the practice exams.</p>
+  <div id="certs"></div>
+  <h3>Which days to reread before each exam</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Exam</th><th>Most relevant days</th><th>Then</th></tr>
+    <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Day 1 (models, endpoints, quotas, caching), Day 2 (Strands), Day 4 (MCP), Days 5-6 (AgentCore), Day 7 (Guardrails, security, evaluation, observability, cost)</td><td>Run the AIP-C01 exam mode; read the official exam guide's task statements and in-scope services list</td></tr>
+    <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Day 1 (literacy, pricing models), Day 3 (when to use agents), Day 7 (governance, responsible AI, risk), Day 8 (business value, adoption)</td><td>Run the AIB-C01 mode; practise picking the answer a business owner would own, not the engineer's</td></tr>
+    <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Day 1 (Messages API, stop reasons, structured output), Day 2 (Claude Code, Agent SDK), Day 3 (orchestration, enforcing in code), Day 4 (MCP, tool design), Day 8 (extraction, CI/CD scenarios)</td><td>Run the CCAR-F mode; work through Anthropic's official exam guide and its sample questions</td></tr>
+  </table></div>
+</section>
+
+<section class="sec" id="exam">
+  <div class="sec-h"><span class="lv lt">EXAM</span><h2>Practice exams</h2></div>
+  <p class="small">Pick a mode. Questions come from every built day, tagged by exam. "Choose 2" questions need both picks. Results list the sections to revisit, with links into the day pages.</p>
+  <div id="examwrap"></div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Flashcards (all days)</h2></div>
+  <p class="small">Numbers, names and defaults worth memorising. Filter by day; mark cards "Again" and review only those.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Hard Q&amp;A bank (all days)</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="20"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="gloss">
+  <div class="sec-h"><span class="lv lt">A-Z</span><h2>Glossary</h2></div>
+  <p class="small">Every term links to the section that teaches it.</p>
+  <div id="glist"></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Sources and research notes</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <p>The research behind the guide, with every fact tagged [V] (primary source read on 2026-12-21), [S] (secondary only) or [U] (not verified), lives in the <code>research</code> folder next to this page:</p>
+  <ul class="small">
+    <li><code>01</code> AgentCore platform, Runtime, Harness, Code Interpreter, Browser, tooling, pricing, Regions, quotas</li>
+    <li><code>02</code> AgentCore Gateway, Identity, Policy, Memory, Observability, Evaluations, Registry, Payments, rate limiting</li>
+    <li><code>03</code> Strands Agents and the other agent frameworks</li>
+    <li><code>04</code> Protocols: MCP, A2A, AG-UI, agent payments, Agent Skills</li>
+    <li><code>05</code> Models and providers on and off Bedrock</li>
+    <li><code>06</code> Patterns, failure modes, security frameworks, multi-tenancy</li>
+    <li><code>07</code> Learning resources, verified videos, AIP-C01 details</li>
+    <li><code>08</code> Production operations, reference architectures, customers, competitors</li>
+    <li><code>09</code> The three certifications</li>
+  </ul>
+  <p class="small">Main primary sources: the <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html">Amazon Bedrock User Guide</a>, the <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html">AgentCore Developer Guide</a> and its <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/doc-history.html">document history</a>, <a href="https://strandsagents.com">strandsagents.com</a>, <a href="https://modelcontextprotocol.io/specification">the MCP specification</a>, <a href="https://a2a-protocol.org">a2a-protocol.org</a>, <a href="https://platform.claude.com/docs">Claude documentation</a>, the AWS certification exam guides.</p>
+  </div>
+</section>

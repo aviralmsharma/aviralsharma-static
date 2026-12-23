@@ -1,0 +1,119 @@
+<!-- ================= D1S09 WORKFORCE IDENTITY ================= -->
+<section class="sec" id="d1s09" data-title="Workforce identity: Identity Center, SAML, OIDC, SCIM" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Workforce identity: IAM Identity Center with SAML 2.0, OIDC and SCIM</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> employees sign in once at their corporate identity provider, IAM Identity Center receives the proof over <b>SAML 2.0</b>, knows the users and groups because the IdP pushes them over <b>SCIM</b>, and turns each <b>permission set</b> into an IAM role in every assigned account, so nobody needs an IAM user; machines outside AWS such as CI pipelines use <b>OIDC</b> federation straight into an IAM role.</p>
+
+  <h3>Why it matters</h3>
+  <p>Skill 2.1.1 is federation with standard protocols. Exam stems give you a corporate directory (Microsoft Entra ID, Okta, Active Directory), dozens or hundreds of accounts, and requirements such as "single sign-on", "no long-term credentials", "access removed automatically when someone leaves". The answer is almost always an Identity Center organization instance; the questions test which identity source, which protocol and which detail breaks.</p>
+
+  <h3>Three protocols, one line each</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Protocol</th><th>What it does</th><th>Where you see it</th></tr>
+    <tr><td class="nw"><b>SAML 2.0</b></td><td><b>Authentication</b>: the IdP sends a signed XML assertion saying "this user signed in", with attributes.</td><td>Workforce browser sign-in to Identity Center or to IAM.</td></tr>
+    <tr><td class="nw"><b>OIDC</b></td><td><b>Authentication</b> on top of OAuth 2.0: the IdP issues a signed JSON Web Token (JWT) with claims.</td><td>CI systems (GitHub Actions), web and mobile apps (Cognito, next section), trusted token issuers.</td></tr>
+    <tr><td class="nw"><b>SCIM 2.0</b></td><td><b>Provisioning</b>: a REST API through which the IdP creates, updates and deletes users and groups in the target.</td><td>Okta or Entra ID keeping Identity Center's users and groups in sync.</td></tr>
+  </table></div>
+  <p>SAML and OIDC answer "who is this, right now?". SCIM answers "who exists, and in which groups?" ahead of time. You usually need both: authentication alone does not tell Identity Center which groups to assign before the first sign-in.</p>
+
+  <h3>How IAM Identity Center fits together</h3>
+  <div class="arch"><svg viewBox="0 0 900 270" role="img" aria-label="IAM Identity Center architecture">
+    <rect x="10" y="60" width="190" height="150" rx="10" class="bx"/><text x="105" y="84" text-anchor="middle" font-weight="600">Identity source</text>
+    <text class="m" x="105" y="106" text-anchor="middle">external IdP (Okta, Entra ID)</text><text class="m" x="105" y="124" text-anchor="middle">or Active Directory</text><text class="m" x="105" y="142" text-anchor="middle">or Identity Center directory</text>
+    <text x="105" y="176" text-anchor="middle">users, groups,</text><text x="105" y="194" text-anchor="middle">attributes</text>
+    <rect x="300" y="20" width="300" height="236" rx="10" fill="none" stroke="#CD2264" stroke-width="2"/><text x="312" y="40" font-weight="600">Management or delegated admin account</text>
+    <rect x="330" y="60" width="240" height="56" rx="8" fill="#DD344C"/><text class="w" x="450" y="84" text-anchor="middle">IAM Identity Center</text><text class="w" x="450" y="102" text-anchor="middle">organization instance</text>
+    <rect x="330" y="130" width="115" height="46" rx="8" class="bx"/><text x="387" y="150" text-anchor="middle">Permission</text><text x="387" y="166" text-anchor="middle">sets</text>
+    <rect x="455" y="130" width="115" height="46" rx="8" class="bx"/><text x="512" y="150" text-anchor="middle">Assignments</text><text class="m" x="512" y="166" text-anchor="middle">group + set + account</text>
+    <rect x="330" y="192" width="240" height="46" rx="8" class="bx"/><text x="450" y="212" text-anchor="middle">AWS access portal</text><text class="m" x="450" y="228" text-anchor="middle">console and CLI credentials</text>
+    <rect x="680" y="30" width="210" height="64" rx="8" fill="none" stroke="#CD2264" stroke-width="2"/><text x="692" y="52" font-weight="600">Member account Dev</text><text class="m" x="692" y="72">role for set PowerUser</text>
+    <rect x="680" y="104" width="210" height="64" rx="8" fill="none" stroke="#CD2264" stroke-width="2"/><text x="692" y="126" font-weight="600">Member account Prod</text><text class="m" x="692" y="146">role for set ReadOnly</text>
+    <rect x="680" y="178" width="210" height="64" rx="8" fill="none" stroke="#CD2264" stroke-width="2"/><text x="692" y="200" font-weight="600">Member account Data</text><text class="m" x="692" y="220">role for set Analyst</text>
+    <path class="ln" d="M200,100 L328,84" marker-end="url(#va)"/><text class="m" x="212" y="80">SAML 2.0 sign-in</text>
+    <path class="ln" d="M200,150 L328,106" stroke-dasharray="6 4" marker-end="url(#va)"/><text class="m" x="212" y="166">SCIM users</text><text class="m" x="212" y="180">and groups</text>
+    <path class="ln" d="M570,153 L678,62" marker-end="url(#va)"/><path class="ln" d="M570,153 L678,136" marker-end="url(#va)"/><path class="ln" d="M570,153 L678,210" marker-end="url(#va)"/>
+    <text class="m" x="586" y="118">provisions roles</text>
+  </svg><div class="cap2">The identity source authenticates users (SAML) and supplies users and groups (SCIM, or directory sync for AD). Identity Center turns each permission set into an IAM role in every account where it is assigned.</div></div>
+  <div class="kv">
+    <b>Identity source</b><span>One per organization: the <b>Identity Center directory</b> (default; you create users there), <b>Active Directory</b> (self-managed AD through <b>AD Connector</b>, or <b>AWS Managed Microsoft AD</b>; the directory lives in the management account or the delegated admin account; authentication is passed through to AD), or an <b>external IdP</b> over SAML 2.0 with SCIM provisioning. Simple AD is not supported.</span>
+    <b>SCIM</b><span>The IdP pushes users, groups and memberships automatically, so joiners appear and leavers disappear without tickets. The SAML <code>NameID</code> must exactly match a provisioned user name, or sign-in fails even after the IdP has authenticated the user.</span>
+    <b>Permission set</b><span>A template of policies (AWS managed, customer managed, inline, job-function policies, plus an optional permissions boundary). Assigning it to a group in an account makes Identity Center <b>create an IAM role in that account</b> and keep it updated when the set changes. Account session duration 1 hour by default, up to 12 hours; the access portal session itself lasts 8 hours by default (up to 90 days).</span>
+    <b>ABAC</b><span>"Attributes for access control" map user attributes (department, cost center) to <b>session tags</b>; permission set policies read them with <code>aws:PrincipalTag</code>. Single-valued attributes only. This is the ABAC pattern of the previous section, fed from the directory.</span>
+    <b>Delegated administrator</b><span>Register a member account to run Identity Center day to day, so admins do not work in the management account. It cannot change permission sets provisioned in the management account.</span>
+  </div>
+
+  <h3>Organization instance vs account instance</h3>
+  <div class="cmp"><div><h4>Organization instance (recommended)</h4><ul>
+    <li>Enabled in the management account; one per organization.</li>
+    <li>All features: permission sets, access to every member account, applications, delegated admin.</li>
+    <li>Required for multi-Region and for IAM account access manager.</li>
+  </ul></div><div><h4>Account instance</h4><ul>
+    <li>One per account, bound to that account and Region.</li>
+    <li>Only for supported AWS applications (for example a team using a managed app in one account).</li>
+    <li><b>No permission sets</b>, so it cannot grant AWS account access. Cannot be merged into an org instance later. An SCP can block its creation.</li>
+  </ul></div></div>
+
+  <h3>Newer capabilities you should recognise</h3>
+  <ul>
+    <li><span class="chip v">Feb 2026</span> <b>Multi-Region</b>: an organization instance can replicate identities and permission sets to additional Regions, each with an active access portal, while administration stays in the primary Region. It needs a multi-Region customer managed KMS key. Use it when sign-in must survive a Regional outage.</li>
+    <li><b>Trusted identity propagation</b>: passes the user's identity and groups from one AWS service to the next (for example a BI tool to a query engine to the data lake), so the last service authorizes and audits <b>per user</b> instead of per role. Apps that sign users in outside AWS use a trusted token issuer (an OAuth 2.0 server). <span class="chip v">Nov 2026</span> It now also works with direct IAM SAML or OIDC federation and IAM Roles Anywhere.</li>
+    <li><span class="chip v">Aug 2026</span> <b>IAM account access manager</b>: assigns <i>existing</i> IAM roles in member accounts to Identity Center users and groups, alongside or instead of permission sets. Know the name; it is recent.</li>
+  </ul>
+
+  <h3>The sign-in, step by step</h3>
+  <div class="anim" id="a-d1s09-signin"></div>
+
+  <h3>The older pattern: IAM SAML federation per account</h3>
+  <p>Before Identity Center, each account had its own <b>SAML provider</b> in IAM and roles that trust it. The IdP lists the role ARNs a user may choose, and the browser posts the assertion to the AWS sign-in endpoint, which calls <code>AssumeRoleWithSAML</code>.</p>
+<pre><code>{
+  "Effect": "Allow",
+  "Principal": {"Federated": "arn:aws:iam::111122223333:saml-provider/CorpIdP"},
+  "Action": "sts:AssumeRoleWithSAML",
+  "Condition": {"StringEquals": {"SAML:aud": "https://signin.aws.amazon.com/saml"}}
+}</code></pre>
+  <p>You still meet it in single standalone accounts, small or short-term setups, older estates that predate Identity Center, and where encrypted SAML assertions are required (IAM SAML supports them; the IAM docs say Identity Center does not). AWS recommends Identity Center for human users across multiple accounts. In exam options, "create a SAML provider and roles in each of 200 accounts" is the high-overhead distractor.</p>
+
+  <h3>OIDC federation for CI: no long-term keys</h3>
+  <p>A GitHub Actions workflow gets a short-lived OIDC token from GitHub. You register <code>token.actions.githubusercontent.com</code> as an OIDC provider in IAM, and a role trusts it with <code>sts:AssumeRoleWithWebIdentity</code>. The job exchanges the token for role credentials: no access keys stored in GitHub.</p>
+<pre><code>{
+  "Effect": "Allow",
+  "Principal": {"Federated": "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com"},
+  "Action": "sts:AssumeRoleWithWebIdentity",
+  "Condition": {"StringEquals": {
+    "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+    "token.actions.githubusercontent.com:sub": "repo:example-org/payments-api:ref:refs/heads/main"}}
+}</code></pre>
+  <p>The <code>sub</code> condition is what restricts the role to <b>your</b> repository and branch. Without it, any GitHub repository could assume the role; IAM now rejects a trust policy for this provider unless <code>sub</code> is present and not just a wildcard.</p>
+
+  <div data-opt="Deep dive: Active Directory as the identity source">
+    <ul>
+      <li><b>AD Connector</b> is a proxy to your self-managed AD: no directory data in AWS, authentication passes through to your domain controllers. <b>AWS Managed Microsoft AD</b> is a real AD in AWS that can trust your on-premises forest; use it when you need several domains or forests.</li>
+      <li>Only one AD Connector or Managed AD directory can be connected at a time. With Managed AD, Identity Center must be enabled in the same Region as the directory.</li>
+      <li>Identity Center synchronizes users, groups and memberships from AD (configurable AD sync) but never passwords.</li>
+      <li>Many companies with on-premises AD and Entra ID choose Entra ID as the external IdP instead: SAML plus SCIM, with MFA policies in Entra. Exam stems usually tell you which directory is the source of truth.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Use an organization instance with a <b>delegated administrator</b> account, your corporate IdP as identity source with <b>SCIM</b>, permission sets per job function assigned to <b>groups</b> (never to individual users), and ABAC attributes for the fine-grained part. Keep a break-glass path that does not depend on the IdP.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"SAML provisions the users." No. SAML only authenticates; SCIM (or AD sync) provisions users and groups. Without them the NameID matches nobody and sign-in fails.</li>
+    <li>"A permission set is a policy attached to the user." It becomes an IAM role in each assigned account; the user assumes that role.</li>
+    <li>"An account instance can give a team access to its account." Account instances have no permission sets, so they cannot grant AWS account access.</li>
+    <li>"OIDC for GitHub needs only the aud condition." The sub condition is required; it limits the role to your repositories and branches.</li>
+    <li>"I can use several identity sources at once." One identity source per organization.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "single sign-on to many accounts", "existing Entra ID or Okta", "access removed automatically when employees leave" &rarr; Identity Center org instance with SAML and SCIM. "On-premises Active Directory, no new IdP" &rarr; AD Connector (or Managed AD with a trust). "CI/CD without stored keys" &rarr; OIDC provider plus role with sub condition.</li>
+    <li><b>Usual distractors:</b> IAM users per employee; a SAML provider in every account; an account instance for multi-account access; Cognito user pools for employees (that is customer identity, next section).</li>
+    <li><b>Deciding detail:</b> authentication protocol (SAML) vs provisioning protocol (SCIM). If the stem says users and group changes must flow automatically, SCIM must be in the answer.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Where should Identity Center be administered?</dt><dd>From a delegated administrator member account. The organization instance still lives in the management account, but day-to-day work moves out of it.</dd>
+    <dt>How long does a console session last?</dt><dd>The permission set's session duration: 1 hour by default, up to 12 hours.</dd>
+    <dt>Can I use the AD groups directly in assignments?</dt><dd>Yes, with AD as identity source the synchronized groups are assignable. With an external IdP, the groups SCIM provisions are assignable.</dd>
+    <dt>How does the CLI get credentials?</dt><dd>Through the same access portal session: the AWS CLI's SSO configuration fetches short-term credentials for a chosen account and permission set, so no access keys are stored.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="OMbob_ef7J4" data-title="Using Active Directory as an identity source for AWS IAM Identity Center | Amazon Web Services" data-why="A short demo of connecting AD to Identity Center, syncing groups and assigning permission sets. Recorded in 2023, so the multi-Region and account access manager features are not shown." data-min="12" data-src="Amazon Web Services"></div>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds what SAML, SCIM and permission sets each do when an Okta user opens the console in a member account.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Before the user ever signs in, Okta has created the user and their group memberships in Identity Center through SCIM, so Identity Center knows Alice is in the Developers group. When she opens the access portal, Identity Center redirects her to Okta, which authenticates her and sends back a signed SAML assertion whose NameID matches her provisioned user name. The portal then shows the accounts and permission sets assigned to her groups. Each permission set exists as an IAM role in every account where it is assigned. When she picks Dev and PowerUser, she gets temporary credentials for that role, for the session duration set on the permission set. No IAM user and no long-term key are involved.</div></div>
+  <div class="quiz" data-q="d1s09"></div>
+</section>

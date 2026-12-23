@@ -1,0 +1,128 @@
+<!-- ================= D4S08 AI AUDIT TRAILS AND RESIDENCY ================= -->
+<section class="sec" id="d4s08" data-title="AI audit trails and residency" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>AI audit trails and residency: CloudTrail, model invocation logs and where prompts are processed</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>CloudTrail</b> records <b>who called which model</b> (by default, without the prompt), <b>model invocation logging</b> records the <b>full prompt and response</b> but is <b>off by default</b> and writes only to the <b>same account and Region</b>, so you centralize it afterwards; with cross-Region inference both records stay in the <b>source Region</b> while the prompt may be <b>processed elsewhere</b>, which is why residency depends on the inference profile you choose.</p>
+
+  <h3>Why it matters</h3>
+  <p>Auditors of a regulated workload ask three questions: <b>who</b> used which model, <b>what</b> was asked and answered, and <b>where</b> the data was processed. Each question has a different AWS answer. Exam stems that say <b>"record prompts and responses"</b>, <b>"audit every knowledge base query"</b>, <b>"central security account"</b> or <b>"data must not leave the EU"</b> point here.</p>
+
+  <h3>Three records of one model call</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>CloudTrail</th><th>Model invocation logging</th><th>AgentCore Observability</th></tr>
+    <tr><td>Answers</td><td>Who called which API and model, when, from which IP</td><td>What exactly was sent and returned, with token counts</td><td>What the agent did step by step: LLM calls, tool calls, errors</td></tr>
+    <tr><td>Default</td><td><b>On</b> for InvokeModel and Converse (management events)</td><td><b>Off</b>; enable per account <b>and</b> per Region</td><td>Service metrics on; traces need instrumentation and CloudWatch Transaction Search</td></tr>
+    <tr><td>Holds the prompt?</td><td>No: the event shows <code>modelId</code>, not the body</td><td>Yes: input and output bodies</td><td>Traces can include LLM calls, responses and tool results</td></tr>
+    <tr><td>Lands in</td><td>Trail bucket (Log Archive, Day 2)</td><td>CloudWatch Logs and/or S3 in the <b>same account and Region</b></td><td>CloudWatch Logs log groups in the agent's account</td></tr>
+  </table></div>
+
+  <h3>Model invocation logging: the prompt record</h3>
+  <ul>
+    <li><b>Scope:</b> one configuration per account per Region (<code>PutModelInvocationLoggingConfiguration</code>). An account with apps in three Regions needs three configurations.</li>
+    <li><b>Operations:</b> Converse, ConverseStream, InvokeModel, InvokeModelWithResponseStream, and the OpenAI-compatible APIs, but only on the <b>bedrock-runtime</b> endpoint. Calls to <b>bedrock-mantle</b> are <b>not captured</b>.</li>
+    <li><b>Destinations:</b> CloudWatch Logs, S3, or both; <b>only in the same account and Region</b>. Bodies up to <b>100 KB</b> are inline; larger bodies and binary data (images) go to <b>S3 only</b>, as separate objects referenced from the record.</li>
+    <li><b>Data types:</b> text, image and embedding delivery are on by default; video and audio are opt-in.</li>
+    <li><b>Record fields:</b> operation, <code>modelId</code> (or inference profile ID), <code>identity.arn</code> of the caller, input and output bodies and token counts, and optional caller-supplied <code>requestMetadata</code> tags.</li>
+    <li><b>Permissions:</b> the S3 bucket policy lets <code>bedrock.amazonaws.com</code> write, scoped with <code>aws:SourceAccount</code> and <code>aws:SourceArn</code> (confused deputy, Day 2); for CloudWatch Logs you give Bedrock an IAM role it assumes to write the log stream.</li>
+  </ul>
+<pre><code>{ "schemaType": "ModelInvocationLog", "operation": "Converse",
+  "region": "eu-central-1", "modelId": "eu.anthropic.claude-...",
+  "identity": { "arn": "arn:aws:sts::111122223333:assumed-role/claims-app/s1" },
+  "requestMetadata": { "team": "claims" },
+  "input":  { "inputBodyJson": { ... }, "inputTokenCount": 25 },
+  "output": { "outputBodyJson": { ... }, "outputTokenCount": 150 } }</code></pre>
+
+  <h3>CloudTrail: which Bedrock calls are management events</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Calls</th><th>CloudTrail category</th><th>To log them</th></tr>
+    <tr><td>InvokeModel, InvokeModelWithResponseStream, Converse, ConverseStream</td><td><b>Management events</b></td><td>Nothing: on by default in every trail</td></tr>
+    <tr><td>Retrieve, RetrieveAndGenerate (knowledge bases)</td><td>Data events</td><td>Advanced selector on <code>AWS::Bedrock::KnowledgeBase</code></td></tr>
+    <tr><td>ApplyGuardrail, including guardrail checks made during a model call</td><td>Data events</td><td>Selector on <code>AWS::Bedrock::Guardrail</code></td></tr>
+    <tr><td>InvokeAgent, InvokeInlineAgent, InvokeFlow, RenderPrompt, bidirectional streaming, async invoke</td><td>Data events</td><td>Selectors on AgentAlias, InlineAgent, FlowAlias, Prompt, Model and AsyncInvoke types</td></tr>
+  </table></div>
+  <p>Data events cost extra, like S3 data events (Day 2). Streaming calls also emit an <code>AwsServiceEvent</code> carrying token counts: do not count it as a second call. GuardDuty already reads these management events for suspicious Bedrock activity (Day 2, central logging).</p>
+
+  <h3>Centralizing invocation logs across accounts</h3>
+  <p>Because the destination must be in the <b>calling account and Region</b>, you cannot point 60 accounts at one central bucket. Land locally, then copy:</p>
+  <ul>
+    <li><b>CloudWatch Logs centralization rules</b> (Sep 2025): through Organizations, copy log groups from the whole organization, OUs or chosen accounts and Regions into one destination account. Events gain <code>@aws.account</code> and <code>@aws.region</code> fields, same-named log groups merge, and an optional backup Region adds a second copy. One centralized copy is free; extra copies cost per GB.</li>
+    <li><b>S3 destination:</b> replicate each local bucket to a bucket in the Log Archive account (Day 2, S3 at scale), with Object Lock if the regulator says "cannot be deleted".</li>
+    <li><b>Keep it on:</b> automate the logging configuration in every account and Region from the account vending process, and deny <code>bedrock:DeleteModelInvocationLoggingConfiguration</code> and <code>bedrock:PutModelInvocationLoggingConfiguration</code> with an SCP except for the platform role (Day 1, Service control policies end to end).</li>
+  </ul>
+  <p><b>AgentCore Observability</b> (earlier today) writes to CloudWatch Logs in the agent's account: <code>/aws/bedrock-agentcore/runtimes/&lt;agent_id&gt;-&lt;endpoint&gt;</code> for runtime and OpenTelemetry logs, and spans to the agent's log group or the shared <code>aws/spans</code> group. Runtime application logs contain the <b>request payload but not the agent response</b>; spans can carry LLM responses and tool results. The same centralization rules copy them.</p>
+
+  <div class="arch"><svg viewBox="0 0 900 340" role="img" aria-label="A prompt from an app in eu-central-1 is processed in eu-west-3, logged in eu-central-1 and copied to a central account">
+    <rect x="8" y="8" width="884" height="324" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/><text x="22" y="28">AWS Organizations (EU geography)</text>
+    <rect class="bx" x="24" y="40" width="430" height="280" rx="8"/><text x="36" y="60">Workload account 1111-2222-3333, source Region eu-central-1</text>
+    <rect x="40" y="74" width="120" height="50" rx="6" style="fill:#ED7100"/><text class="w" x="100" y="97" text-anchor="middle">claims app</text><text class="w" x="100" y="114" text-anchor="middle">Converse</text>
+    <rect x="200" y="74" width="140" height="50" rx="6" style="fill:#01A88D"/><text class="w" x="270" y="97" text-anchor="middle">bedrock-runtime</text><text class="w" x="270" y="114" text-anchor="middle">eu. profile</text>
+    <rect x="40" y="160" width="190" height="50" rx="6" style="fill:#E7157B"/><text class="w" x="135" y="183" text-anchor="middle">CloudTrail event</text><text class="w" x="135" y="200" text-anchor="middle">inferenceRegion=eu-west-3</text>
+    <rect x="250" y="160" width="190" height="50" rx="6" style="fill:#E7157B"/><text class="w" x="345" y="183" text-anchor="middle">Invocation log group</text><text class="w" x="345" y="200" text-anchor="middle">KMS key, masking</text>
+    <rect x="250" y="240" width="190" height="50" rx="6" style="fill:#7AA116"/><text class="w" x="345" y="263" text-anchor="middle">S3 bucket</text><text class="w" x="345" y="280" text-anchor="middle">bodies over 100 KB</text>
+    <rect class="bx" x="560" y="40" width="310" height="110" rx="8"/><text x="572" y="60">Destination Region eu-west-3</text>
+    <rect x="600" y="74" width="230" height="56" rx="6" style="fill:#01A88D"/><text class="w" x="715" y="97" text-anchor="middle">Model runs here</text><text class="w" x="715" y="116" text-anchor="middle">your logs stay in the source Region</text>
+    <rect class="bx" x="560" y="170" width="310" height="150" rx="8"/><text x="572" y="190">Central observability account, eu-central-1</text>
+    <rect x="600" y="206" width="230" height="56" rx="6" style="fill:#E7157B"/><text class="w" x="715" y="229" text-anchor="middle">Centralized log group</text><text class="w" x="715" y="248" text-anchor="middle">@aws.account, @aws.region</text>
+    <text class="m" x="715" y="292" text-anchor="middle">CloudTrail goes to Log Archive (Day 2)</text>
+    <line class="ln" x1="160" y1="99" x2="196" y2="99" marker-end="url(#va)"/><text class="m" x="178" y="90" text-anchor="middle">1</text>
+    <line class="ln" x1="340" y1="99" x2="596" y2="99" marker-end="url(#va)"/><text class="m" x="468" y="90" text-anchor="middle">2 routed in EU</text>
+    <line class="ln" x1="250" y1="124" x2="150" y2="156" marker-end="url(#va)"/><text class="m" x="188" y="150" text-anchor="middle">3</text>
+    <line class="ln" x1="290" y1="124" x2="330" y2="156" marker-end="url(#va)"/><text class="m" x="322" y="146" text-anchor="middle">4</text>
+    <line class="ln" x1="345" y1="210" x2="345" y2="236" marker-end="url(#va)"/>
+    <line class="ln" x1="440" y1="185" x2="596" y2="230" marker-end="url(#va)"/><text class="m" x="520" y="196" text-anchor="middle">5 centralization rule</text>
+  </svg><div class="cap2">1 the app calls Converse with the EU geographic inference profile. 2 Bedrock routes the request to eu-west-3 inside the EU. 3 CloudTrail records the call in the source Region, with the Region that ran it. 4 the invocation log, with the prompt and response, lands in the source account and Region (large bodies in S3). 5 a CloudWatch Logs centralization rule copies it to the central account.</div></div>
+
+  <h3>Residency with cross-Region inference</h3>
+  <div class="tw"><table class="t">
+    <tr><th>How you call</th><th>Where the prompt is processed</th><th>Where it is logged</th></tr>
+    <tr><td>Model ID in one Region (where the model offers it)</td><td>That Region</td><td>That Region</td></tr>
+    <tr><td><b>Geographic</b> profile (<code>us.</code>, <code>eu.</code>, <code>apac.</code>)</td><td>Any Region of that <b>geography</b></td><td><b>Source Region</b>; CloudTrail <code>additionalEventData.inferenceRegion</code> names the Region that ran it</td></tr>
+    <tr><td><b>Global</b> profile (<code>global.</code>)</td><td>Any supported <b>commercial Region</b> in the world</td><td>Source Region, same field</td></tr>
+  </table></div>
+  <ul>
+    <li>Cross-Region traffic stays on the AWS network and is encrypted in transit, but <b>prompts and outputs can leave the source Region</b>. Any abuse-detection storage happens in the <b>destination</b> Region, and routing can reach Regions you have not opted into.</li>
+    <li>For "data must stay in the EU": use the <b>eu.</b> geographic profile and block global routing with an SCP that denies Bedrock calls when <code>aws:RequestedRegion</code> is <code>unspecified</code> for <code>global.*</code> profile ARNs (Bedrock primer, earlier today). Data residency in general is Day 2.</li>
+    <li>Bedrock does not share prompts or outputs with model providers and does not use them to train foundation models. Your <b>own logs</b> are the copy you must protect.</li>
+  </ul>
+
+  <h3>Encryption and retention of prompt logs</h3>
+  <ul>
+    <li><b>CloudWatch Logs:</b> associate a customer managed KMS key with the log group. Add a <b>data protection policy</b> to <b>mask</b> PII, PHI, credentials and financial data at every egress point (Logs Insights, subscriptions, metric filters); only principals with <code>logs:Unmask</code> see the original. Masking applies to events ingested <b>after</b> the policy is set.</li>
+    <li><b>S3:</b> SSE-KMS with a key policy that allows <code>bedrock.amazonaws.com</code> <code>kms:GenerateDataKey</code>, scoped by <code>aws:SourceAccount</code> and <code>aws:SourceArn</code> (KMS, Day 2).</li>
+    <li><b>Retention:</b> CloudWatch log groups keep data <b>indefinitely</b> by default. Set retention per log group, or with account-level retention policies. In S3, use lifecycle rules, and Object Lock in compliance mode for mandated retention.</li>
+  </ul>
+
+  <div class="anim" id="a-d4s08-journey"></div>
+
+  <div data-opt="Deep dive: queries, metadata tags and guarding the logging configuration">
+    <ul>
+      <li><b>Per-caller usage from logs:</b> a Logs Insights query grouping by <code>identity.arn</code> with <code>sum(input.inputTokenCount)</code> gives token use per role or user, without any request metadata. Add <code>requestMetadata</code> (team, environment) when one role serves many tenants.</li>
+      <li><b>Shared proxy roles hide users:</b> if one gateway role calls Bedrock for everyone, CloudTrail and logs show that role. Assume the role per user with a per-user <code>RoleSessionName</code> or session tags so <code>identity.arn</code> stays meaningful.</li>
+      <li><b>S3 for analytics:</b> the S3 destination writes gzipped JSON batches that Athena and Glue can query; CloudWatch Logs suits live search and alarms. Many regulated designs use both: CloudWatch for 30-90 days of operations, S3 with Object Lock for the long retention.</li>
+      <li><b>Guardrail evidence:</b> when an organization-enforced guardrail applies and the request names none, the ApplyGuardrail data event shows <code>ENFORCED</code> in place of the guardrail ID (Guardrails, earlier today).</li>
+      <li><b>bedrock-mantle:</b> it has its own CloudTrail page and is outside invocation logging today; if a team uses it, plan another capture path (for example, logging in your gateway).</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>For a regulated GenAI platform, decide per Region: logging configuration on (text at least), CloudWatch log group with a KMS key, a masking policy and set retention, an S3 bucket for large bodies, a centralization rule to the observability account, an SCP that protects the configuration, CloudTrail data events for knowledge bases and guardrails, and the geographic profile that matches the residency rule.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"The organization trail already has the prompts." CloudTrail shows the call and the model, not the request or response bodies.</li>
+    <li>"Point every account's invocation logging at the central bucket." Destinations must be in the <b>same account and Region</b>; centralize afterwards.</li>
+    <li>"Enable it once per account." It is <b>per Region</b> too.</li>
+    <li>"With cross-Region inference the logs appear in the Region that ran the model." They are recorded in the <b>source Region</b>; <code>inferenceRegion</code> tells you where it ran.</li>
+    <li>"Knowledge base retrievals are in CloudTrail by default." Retrieve and RetrieveAndGenerate are <b>data events</b>; add selectors.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "capture prompts and responses" = model invocation logging. "Who invoked which model" = CloudTrail management events. "Every knowledge base query / guardrail evaluation / agent call" = CloudTrail data events. "One account sees all invocation logs" = CloudWatch Logs centralization (or S3 replication). "Processing must stay in the EU" = geographic profile plus SCP against global.</li>
+    <li><b>Usual distractors:</b> CloudTrail Insights or Lake for prompt bodies (no bodies; Lake is Legacy); a cross-account log destination; the global profile "because it is cheaper" when residency is stated; Security Hub as the log store.</li>
+    <li><b>Deciding detail:</b> same account and same Region for invocation log destinations, and source-Region logging with <code>additionalEventData.inferenceRegion</code> for cross-Region inference.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Is logging every prompt a privacy risk in itself?</dt><dd>Yes. The logs are a second copy of sensitive data. Encrypt with KMS, mask with a data protection policy, keep only as long as required, and put the central copy in a locked-down account.</dd>
+    <dt>Do I need invocation logging if I have AgentCore Observability?</dt><dd>Usually yes for audit. Observability is for operations; invocation logging is the uniform record of every model call on bedrock-runtime, including calls not made by agents.</dd>
+    <dt>How do I prove a request stayed in the EU?</dt><dd>Use the eu. profile, block global routing with an SCP, and show the <code>inferenceRegion</code> values in the CloudTrail events of the source Region.</dd>
+    <dt>Can a member account turn invocation logging off?</dt><dd>Only if IAM allows the delete or put call. An SCP that denies both actions to everyone except the platform role prevents it.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, follow one prompt from an app in Frankfurt through an EU inference profile and name every record it leaves, where each record lives and how it is protected.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The app in eu-central-1 calls Converse on bedrock-runtime with the eu. geographic profile. Bedrock may run it in another EU Region, for example eu-west-3, over the AWS network. CloudTrail records the Converse call as a management event in eu-central-1, with the caller, the profile ID and additionalEventData.inferenceRegion; the organization trail delivers it to the Log Archive bucket. Because model invocation logging is enabled in this account and Region, the full prompt and response with token counts go to a CloudWatch log group in the same account and Region, encrypted with a KMS key and masked by a data protection policy; any body over 100 KB goes to the local S3 bucket. A CloudWatch Logs centralization rule copies the log events, tagged with source account and Region, to the central observability account. Retention is set on both log groups, and an SCP stops anyone except the platform role from changing the logging configuration or using global profiles.</div></div>
+  <div class="quiz" data-q="d4s08"></div>
+</section>

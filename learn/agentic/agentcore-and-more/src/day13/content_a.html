@@ -1,0 +1,290 @@
+<!-- ================= D13S1 THE AI CODING TOOL LANDSCAPE ================= -->
+<section class="sec" id="d13s1" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>The AI coding tool landscape</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> AI coding tools come in five shapes (autocomplete, IDE agent, CLI agent, cloud agent, review bot), and the questions that separate them are where the agent runs, where the model runs, how it reaches the model (vendor-hosted, your own key, or your own Bedrock account) and which file holds your team's rules.</p>
+
+  <div class="callout tip"><b class="h">Builds on</b>Day 2 configured Claude Code itself: CLAUDE.md, settings, permissions, hooks, subagents, skills, headless CI and the Agent SDK (<a href="day2.html#d2s11">Claude Code and the Agent SDK</a>). Day 4 covered AGENTS.md and Agent Skills as open standards (<a href="day4.html#d4s8">Agent Skills and AGENTS.md</a>) and MCP (<a href="day4.html#d4s2">MCP fundamentals</a>). Day 1 covered Bedrock model IDs and inference profiles (<a href="day1.html#d1s5">Model IDs, profiles, quotas</a>). This deep dive compares the tools developers use every day, the workflows that make them reliable, and how a team runs them on Bedrock under its own controls.</div>
+
+  <h3 id="planh">Plan for this deep dive</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>Five shapes of AI coding tool</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="20" width="130" height="56" rx="5"/><text x="18" y="40" font-size="9">const total = items</text><text x="18" y="54" font-size="9" class="m">.reduce((a, b) =&gt; a + b)</text><rect x="16" y="60" width="44" height="10" rx="2" style="fill:#ff9900"/><text x="38" y="68" text-anchor="middle" font-size="7" font-weight="700">Tab</text></svg></div><div><h4>Autocomplete</h4><p><span class="g" data-g="tabcomplete">Tab completion</span>: the editor predicts the next lines as you type. Fast, small models, no tools, no plan. You stay the author of every change.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="12" width="84" height="72" rx="5"/><text x="50" y="30" text-anchor="middle" font-size="8.5">editor</text><rect x="98" y="12" width="44" height="72" rx="5" style="fill:#2d6be0"/><text x="120" y="30" text-anchor="middle" class="w" font-size="8">agent</text><text x="120" y="44" text-anchor="middle" class="w" font-size="7">plan</text><text x="120" y="56" text-anchor="middle" class="w" font-size="7">edit</text><text x="120" y="68" text-anchor="middle" class="w" font-size="7">run</text></svg></div><div><h4>IDE agent</h4><p>A chat pane that reads the repo, plans, edits many files and runs commands, with diffs for you to accept. Kiro IDE, Cursor's Agents Window, Copilot in VS Code or JetBrains, the Claude Code and Codex IDE extensions.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="14" width="130" height="68" rx="5" style="fill:#232f3e"/><text x="18" y="32" font-size="9" class="w">$ claude</text><text x="18" y="46" font-size="9" class="w">$ kiro-cli chat</text><text x="18" y="60" font-size="9" class="w">$ codex</text><text x="18" y="74" font-size="9" style="fill:#ff9900">$ ... -p "fix CI"</text></svg></div><div><h4>CLI agent</h4><p>The same loop in a terminal: Claude Code, Kiro CLI, Codex CLI, Copilot CLI, Grok Build's Terminal UI. It scripts well, so the same tool runs headless in CI.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><path d="M40,60 a18,18 0 0 1 4,-34 a24,24 0 0 1 46,-2 a16,16 0 0 1 20,36 z" class="bx"/><rect x="52" y="40" width="22" height="14" rx="2" style="fill:#2d6be0"/><rect x="80" y="40" width="22" height="14" rx="2" style="fill:#2d6be0"/><text x="75" y="84" text-anchor="middle" class="m" font-size="8">own VM, own branch, opens a PR</text></svg></div><div><h4>Cloud agent</h4><p><span class="g" data-g="cloudagent">Background or cloud agents</span> run on a sandbox VM, work on a branch and open a pull request while your laptop is closed: Kiro Web autonomous mode, Cursor Cloud Agents, Codex Cloud, Copilot in the cloud.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="10" width="130" height="76" rx="5"/><text x="18" y="28" font-size="8.5">PR #42  +120 -8</text><rect x="18" y="36" width="114" height="18" rx="3" style="fill:#fdecea"/><text x="24" y="48" font-size="8">bot: token not checked</text><rect x="18" y="58" width="114" height="18" rx="3" style="fill:#e8f5ec"/><text x="24" y="70" font-size="8">bot: suggested fix</text></svg></div><div><h4>Review bot</h4><p>Reviews pull requests and suggests fixes: Copilot code review, Codex code review in GitHub, Claude Code in GitHub Actions, Cursor's PR review. Cheap to adopt because a person still approves the merge.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><circle cx="75" cy="44" r="22" style="fill:#ff9900"/><text x="75" y="48" text-anchor="middle" font-size="8" font-weight="700">always on</text><g font-size="7.5" class="m"><text x="10" y="88">schedules</text><text x="62" y="88">memory</text><text x="108" y="88">chat apps</text></g></svg></div><div><h4>Persistent agents</h4><p>A newer shape: an agent that keeps running, picks up work, runs schedules and remembers lessons. <span class="g" data-g="kcrew">Kiro Crew</span> is the documented example (<a href="#d13s3">Kiro CLI, agents and MCP</a>).</p></div></div>
+  </div>
+
+  <h3>The tools in one table (as of Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Tool</th><th>Surfaces</th><th class="nw">Team rules file</th><th>Path to your Bedrock account</th></tr>
+    <tr><td class="nw">Kiro</td><td>IDE, CLI, Web, Mobile, Kiro Crew, editors over the Agent Client Protocol</td><td class="nw"><code>.kiro/steering/*.md</code>, AGENTS.md</td><td>None needed: Kiro itself is powered by Bedrock in Kiro's account; enterprises govern it through IAM Identity Center</td></tr>
+    <tr><td class="nw">Claude Code</td><td>Terminal, VS Code, desktop app, cloud scheduled tasks, GitHub Actions</td><td class="nw"><code>CLAUDE.md</code>, <code>.claude/rules/</code></td><td>Direct: <code>CLAUDE_CODE_USE_BEDROCK=1</code> with IAM credentials</td></tr>
+    <tr><td class="nw">Cursor <span class="chip chg">Changed 2026</span></td><td>Desktop Agents Window, Terminal UI, Cloud Agents, PR review</td><td class="nw"><code>.cursor/rules/*.mdc</code>, AGENTS.md</td><td>Cross-account IAM role from the vendor's AWS account, per-user toggle, explicit Bedrock model IDs only</td></tr>
+    <tr><td class="nw">OpenAI Codex</td><td>ChatGPT desktop app, CLI, IDE extension, Codex Cloud, GitHub review</td><td class="nw">AGENTS.md</td><td>Bedrock Managed Agents for OpenAI <span class="chip prev">Preview</span> runs the Codex harness; CLI-to-Bedrock not verified</td></tr>
+    <tr><td class="nw">GitHub Copilot</td><td>IDEs, Copilot CLI, Copilot app, GitHub.com and Mobile, code review</td><td class="nw"><code>.github/copilot-instructions.md</code>, AGENTS.md</td><td>Not documented on the pages checked</td></tr>
+  </table></div>
+
+  <div id="w-d13tools"></div>
+
+  <h3>Where the model runs, and who sees the prompt</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Route</th><th>How it works</th><th>What it means for data and cost</th></tr>
+    <tr><td class="nw">Vendor-hosted</td><td>The tool's backend calls the model providers it contracts with. Kiro calls Bedrock (cross-Region inference in US or EU geographies); Cursor and Copilot call several providers</td><td>One bill from the vendor (credits or seats). Data terms are the vendor's: check its zero-data-retention and training settings</td></tr>
+    <tr><td class="nw">Your own API key (<span class="g" data-g="byok">BYOK</span>)</td><td>You paste a provider key into the tool. In Cursor the key still travels to the vendor backend with each request, because prompts are built there</td><td>The provider bills you for tokens. Cursor states its zero data retention policy does not apply with your own keys</td></tr>
+    <tr><td class="nw">Your Bedrock account</td><td>The agent signs requests to Bedrock in your account: Claude Code directly, Cursor through a role it assumes</td><td>AWS bills the tokens; IAM, CloudTrail, quotas and inference profiles are yours (<a href="#d13s7">Running coding agents on Bedrock</a>)</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d13ladder"></div>
+
+  <div class="callout mis"><b class="h">What changed in 2026 (older posts will mislead you) <span class="chip chg">Changed 2026</span></b><ul>
+    <li><b>Cursor's docs</b>: <code>cursor.com/docs</code> now redirects to <code>docs.grok.com/build</code>, where the product is documented as "Grok Build" (desktop Agents Window plus a Terminal UI run as <code>grok</code>). The cursor.com home page still says Cursor. Config paths stay <code>.cursor/rules</code> and <code>.cursor/mcp.json</code>. "Background agents" are now called Cloud Agents.</li>
+    <li><b>Codex docs</b> moved from developers.openai.com/codex to learn.chatgpt.com/docs.</li>
+    <li><b>Copilot</b>: the agent you assign work to was the "coding agent", then "Copilot cloud agent"; the newest docs describe "Copilot in the cloud", whose sessions move between web, mobile, IDE and CLI.</li>
+    <li><b>Kiro</b>: "Autopilot" was renamed "Accept file changes" in IDE 1.4.154, and a third mode, "Approve for me", arrived (<a href="#d13s2">Kiro: specs, steering, hooks</a>).</li>
+    <li><b>Claude Code</b>: interactive sessions now start in auto mode; Anthropic's 2025 best-practices blog URL redirects to a rewritten docs page (<a href="#d13s4">Claude Code workflows</a>).</li>
+  </ul></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A BYO key keeps our code away from the vendor."</b> Not in Cursor: requests still route through its servers to build the prompt. Only a tool that calls your endpoint directly, such as Claude Code on Bedrock, keeps the tool vendor off the path.</li>
+    <li><b>"Agent mode is just better autocomplete."</b> Autocomplete predicts text. An agent runs a loop with tools: it reads files, edits, runs tests and can push. That needs permissions, review gates and secrets protection.</li>
+    <li><b>"We must pick one tool for everyone."</b> AGENTS.md is read by Kiro, Cursor, Codex and Copilot, and Claude Code reads it when there is no CLAUDE.md. Shared rules in the repo let a team mix tools.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "which AI coding tool should we standardise on?"</summary><div class="in"><p>"Split the decision into three. First, the surface your developers live in: an IDE agent, a terminal agent, or cloud agents that open pull requests. Second, where the model runs: the vendor's providers, your own key, or Bedrock in your account under your IAM and CloudTrail. Third, how you govern it: shared rules in the repo, permission policies, review gates and spend caps. Most teams end up with one primary agent plus a review bot, and keep the rules in AGENTS.md so switching later is cheap."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Which of these run on Bedrock with our account?</dt><dd>Claude Code (one environment variable plus IAM), Cursor (a cross-account role, Bedrock model IDs only). Kiro runs on Bedrock inside Kiro's own account, governed through your IAM Identity Center. Codex's harness is in the Bedrock Managed Agents for OpenAI preview.</dd>
+    <dt>Is a review bot a safe first step?</dt><dd>Usually yes: it reads the diff and comments, and a person still merges. Start there, then move to agents that write code once you have rules, tests and permission policies in place.</dd>
+    <dt>Do these tools all speak MCP?</dt><dd>Yes: Kiro, Claude Code, Cursor, Codex and Copilot all connect MCP servers, so one internal MCP server can serve every tool.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name the five shapes of AI coding tool and the three ways a tool can reach a model.</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Shapes: autocomplete (tab completion), IDE agent (chat pane that plans, edits and runs commands), CLI agent (the same loop in a terminal, scriptable for CI), cloud agent (runs on a sandbox VM, works on a branch, opens a PR) and review bot (comments on pull requests). Persistent agents such as Kiro Crew are a newer sixth shape. Routes to a model: vendor-hosted (the tool's backend calls its providers; Kiro uses Bedrock in Kiro's account), your own API key (the provider bills you, but in Cursor the request still passes the vendor backend), or your own Bedrock account (Claude Code directly or Cursor via an assumed role), where IAM, CloudTrail and quotas are yours.</div></div>
+  <div class="quiz" data-q="d13s1"></div>
+</section>
+
+<!-- ================= D13S2 KIRO: SPECS, STEERING, HOOKS ================= -->
+<section class="sec" id="d13s2" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Kiro: specs, steering, hooks</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Kiro turns a prompt into a <span class="g" data-g="kspec">spec</span> (<code>requirements.md</code>, <code>design.md</code>, <code>tasks.md</code> under <code>.kiro/specs/</code>), keeps team conventions in <span class="g" data-g="ksteer">steering</span> files with four inclusion modes, and runs <span class="g" data-g="khook">agent hooks</span> on events such as prompt submit, tool use, file save and spec task completion.</p>
+
+  <h3>Spec-driven development</h3>
+  <p>A spec formalises a feature or a bug fix before code is written. Every spec produces three files, and you review each phase before the next one starts <span class="chip v">docs 2026-12-15</span>:</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Phase</th><th class="nw">File</th><th>What it holds</th></tr>
+    <tr><td class="nw">1 Requirements</td><td class="nw"><code>requirements.md</code></td><td>User stories with acceptance criteria. For a Bugfix Spec, <code>bugfix.md</code> holds the bug analysis: current, expected and unchanged behaviour</td></tr>
+    <tr><td class="nw">2 Design</td><td class="nw"><code>design.md</code></td><td>Architecture, components, sequence diagrams, data flow, error handling and testing strategy</td></tr>
+    <tr><td class="nw">3 Tasks</td><td class="nw"><code>tasks.md</code></td><td>Discrete, trackable tasks with live status. Optional sub-tasks are marked <code>*</code> and do not block the parent</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Variants</b>: Feature Specs run Requirements-First or Design-First; Bugfix Specs start from the bug; <b>Quick Spec</b> writes all three files in one pass with no approval gates, for well-understood work. Plan mode, Analyze Requirements (finds contradictions and gaps) and property-based correctness tests (IDE only) sit alongside.</li>
+    <li><b>Parallel tasks</b>: "run all tasks" builds a dependency graph from <code>tasks.md</code> and runs it in <b>waves</b>: tasks with no open dependencies run concurrently, waves run one after another.</li>
+    <li><b>Everywhere</b>: specs work in the IDE, the CLI (<code>/spec new &lt;name&gt;</code>, <code>/spec run &lt;name&gt;</code>), Kiro Web (implements the tasks and opens a pull request) and Mobile.</li>
+  </ul>
+
+  <div class="anim" id="a-d13spec"></div>
+
+<pre class="cp"><code><span class="c"># What a Kiro workspace holds (all committed, so the team shares it)</span>
+.kiro/
+  specs/rate-limiter/
+    requirements.md        <span class="c"># user stories + acceptance criteria</span>
+    design.md              <span class="c"># architecture, sequence diagrams, test strategy</span>
+    tasks.md               <span class="c"># 1. Add token bucket ...  1.1* optional sub-task</span>
+  steering/
+    product.md  tech.md  structure.md     <span class="c"># foundation files, always included</span>
+    api-standards.md                      <span class="c"># your own, with an inclusion mode</span>
+  hooks/
+    run-tests-after-task.json             <span class="c"># standalone hook definitions</span>
+  agents/
+    backend-dev.md                        <span class="c"># custom agents (next section)</span>
+  settings/
+    mcp.json                              <span class="c"># workspace MCP servers</span></code></pre>
+
+  <h3>Steering: persistent project knowledge</h3>
+  <p>Steering files are Markdown in <code>.kiro/steering/</code> (workspace) or <code>~/.kiro/steering/</code> (global). Workspace steering wins when the two conflict. Three foundation files describe the product, the tech stack and the project structure, and Kiro can generate them for you. Front matter chooses when a file loads:</p>
+  <div class="two"><div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Inclusion</th><th>Loads when</th></tr>
+    <tr><td class="nw"><code>always</code> (default)</td><td>Every interaction. Keep it short: Kiro warns above 40,000 characters for one file or 100,000 in total</td></tr>
+    <tr><td class="nw"><code>fileMatch</code></td><td>The agent works on files matching <code>fileMatchPattern</code> (a glob or a list)</td></tr>
+    <tr><td class="nw"><code>manual</code></td><td>You type <code>#file-name</code> or pick it as a slash command</td></tr>
+    <tr><td class="nw"><code>auto</code></td><td>Your request matches its <code>description</code>, like a skill</td></tr>
+  </table></div>
+  </div><div>
+<pre class="cp"><code>---
+inclusion: fileMatch
+fileMatchPattern: ["app/api/**/*", "**/*.openapi.yaml"]
+---
+# API standards
+- Errors return {"code", "message"}; never raw strings.
+- Every new route needs an integration test.
+- Contract: #[[file:api/openapi.yaml]]</code></pre>
+  <p class="small"><code>#[[file:...]]</code> pulls a live file into the steering text, so the rule cannot drift from the source. AGENTS.md files are read too (root, global folder and subfolders), always included.</p>
+  </div></div>
+
+  <h3>Agent hooks: automation on events</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Group</th><th>Triggers</th><th>Typical use</th></tr>
+    <tr><td class="nw">Prompt and session</td><td>Prompt Submit, Session Start, Agent Stop</td><td>Add context, block prompts, make the agent keep going until tests pass</td></tr>
+    <tr><td class="nw">Tools</td><td>Pre Tool Use, Permission Request, Post Tool Use</td><td>Block or rewrite a call, answer a prompt from a script, log every call</td></tr>
+    <tr><td class="nw">Files</td><td>File Create, File Save, File Delete (changes the agent makes, not your manual edits)</td><td>Lint, add licence headers, update docs and tests</td></tr>
+    <tr><td class="nw">Spec tasks</td><td>Pre Task Execution, Post Task Execution</td><td>Run the test suite after each spec task</td></tr>
+    <tr><td class="nw">Context</td><td>Pre Compaction, Post Compaction</td><td>Save a snapshot before history is summarised</td></tr>
+  </table></div>
+<pre class="cp"><code><span class="c"># A command hook for Pre Tool Use gets the call as JSON on stdin (CLI shape shown)</span>
+<span class="c"># {"hook_event_name":"PreToolUse","tool_name":"execute_bash","tool_input":{"command":"..."}}</span>
+cmd=$(jq -r '.tool_input.command // empty')
+if echo "$cmd" | grep -Eq 'terraform (apply|destroy)'; then
+  echo "Infra changes go through the pipeline, not the agent." &gt;&amp;2
+  exit 2          <span class="c"># 2 = block the call; stderr goes back to the model</span>
+fi
+exit 0            <span class="c"># 0 = allow (stdout can also return a JSON permissionDecision)</span></code></pre>
+  <p class="small">Matchers accept categories (<code>read</code>, <code>write</code>, <code>shell</code>, <code>web</code>, <code>spec</code>) and sources (<code>@mcp</code>, <code>@powers</code>, <code>@builtin</code>, <code>@server/tool</code>). A hook's <code>allow</code> cannot override a policy deny. For Agent Stop, a "block" decision means "keep working", not "reject".</p>
+
+  <h3>How much Kiro does without asking</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Mode (IDE chat)</th><th>Behaviour</th><th class="nw">Use for</th></tr>
+    <tr><td class="nw">Supervised</td><td>Pauses after each turn with file edits; accept or reject per file or per hunk</td><td class="nw">New users, sensitive code</td></tr>
+    <tr><td class="nw">Accept file changes <span class="chip chg">was Autopilot</span></td><td>Edits files without asking; asks before commands unless a permission rule allows them; "View all changes" and "Revert" stay available</td><td class="nw">Well-defined tasks</td></tr>
+    <tr><td class="nw">Approve for me</td><td>Your permission rules apply first; for anything they do not cover, a model approves, blocks or asks you. Tool cards show "Approved for you"</td><td class="nw">Long tasks with good deny rules</td></tr>
+  </table></div>
+  <p class="small">Under the mode sit capability-based permission rules in <code>permissions.yaml</code>: the mode is the coarse control, the rules are the fine one. Checkpoints revert both files and context.</p>
+
+  <h3>Powers, models and plans <span class="chip v">as of Dec 2026</span></h3>
+  <ul>
+    <li><b><span class="g" data-g="kpower">Powers</span></b> package MCP servers, skills and steering into one installable unit that activates on keywords, so a session loads only the tools a task needs. They follow the open Agent Plugins format (a <code>plugin.json</code> manifest plus <code>skills/</code> and more). Kiro's own example: five MCP servers can use 50,000+ tokens of tool definitions before the first prompt.</li>
+    <li><b>Models</b>: Claude (Fable, Opus, Sonnet, Haiku families), OpenAI GPT-5.6 Sol, Terra and Luna and GPT 6.x, xAI Grok 4.7, and open-weight models (Amazon Ergo, Kimi K3, MiniMax, GLM-5, DeepSeek 3.2, Qwen3 Coder Next), plus <b>Auto</b>, which routes each task. Each model has a credit multiplier, and some are Experimental.</li>
+    <li><b>Plans</b> (kiro.dev/pricing, 2026-12-22): Free $0 with 50 credits; Pro $20 per user per month with 1,000; Pro+ $40 with 2,000; Pro Max $100 with 5,000; Power $200 with 10,000; extra credits $0.04. Teams: $20 per seat with 500 pooled credits per seat. Kiro Web needs Pro or above.</li>
+  </ul>
+  <div class="callout aws"><b class="h">AWS lens: Kiro runs on Bedrock</b>Kiro's data-protection page says it "is powered by Amazon Bedrock and uses cross-region inference" in US or EU geographies. Enterprise users sign in through IAM Identity Center or an external IdP; their content is not used for service improvement, telemetry and content collection are off, prompt logs go to an S3 bucket in the customer's account, and customer managed KMS keys are an option. Free and individual users should check the opt-out settings.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Specs are documentation overhead."</b> The spec is the agent's working plan: tasks drive execution, waves run independent tasks in parallel, and hooks can test after each task. Quick Spec skips the approval gates when the work is well understood.</li>
+    <li><b>"Steering is always loaded."</b> Only <code>always</code> files are. Use <code>fileMatch</code>, <code>manual</code> or <code>auto</code> for everything else, and note that custom agents load no steering unless you list it in <code>resources</code>.</li>
+    <li><b>"A File Save hook fires when I save."</b> File hooks react to the agent's own changes, not manual edits.</li>
+    <li><b>"Autopilot means no prompts."</b> Accept file changes still asks before commands that no rule allows. Approve for me is the mode that lets a model approve routine actions.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why spec-driven development</summary><div class="in"><p>"Agents are fast at writing code and bad at guessing intent. Kiro makes the intent explicit first: requirements with acceptance criteria, then a design, then a task list, each one reviewed by you. The spec lives in the repo, so the next developer or the next agent session reads the same plan. Steering files carry the conventions, and hooks make the checks happen every time, for example running the tests after each task."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we bring our existing CLAUDE.md or AGENTS.md?</dt><dd>AGENTS.md is read as steering (always included). For CLAUDE.md content, move it into <code>.kiro/steering/</code> files or reference it with <code>#[[file:CLAUDE.md]]</code>.</dd>
+    <dt>How do we push team-wide steering?</dt><dd>Commit workspace steering to the repo. For rules across all repos, place files in <code>~/.kiro/steering</code> with MDM or Group Policy, or use Kiro Enterprise Management policies.</dd>
+    <dt>Do we pay per token?</dt><dd>No: plans include credits, and each model consumes credits at its own multiplier. Enterprises can pool credits and set user and group limits.</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Video: build with Kiro" data-min="17">
+    <div class="yt" data-id="nqOrydK9ie8" data-title="Build a Voice AI Agent with Nova Sonic and Kiro" data-ch="AWS Developers" data-len="17:05" data-min="17" data-why="A hands-on build in Kiro; watch how the agent plans before it edits."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: what are the three spec files, the four steering inclusion modes, and one hook you would add on day one?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>A spec has requirements.md (user stories and acceptance criteria, or bugfix.md for a bug), design.md (architecture, sequence diagrams, testing strategy) and tasks.md (trackable tasks; optional sub-tasks marked with a star). Steering inclusion modes: always (default, every interaction), fileMatch (when matching files are in play), manual (#name in chat) and auto (when the request matches the description). A day-one hook: Post Task Execution runs the test suite after every spec task, or a Pre Tool Use hook exits 2 to block commands such as terraform apply.</div></div>
+  <div class="quiz" data-q="d13s2"></div>
+</section>
+
+<!-- ================= D13S3 KIRO CLI, AGENTS AND MCP ================= -->
+<section class="sec" id="d13s3" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Kiro CLI, agents and MCP</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Kiro CLI runs the same agent in a terminal; <span class="g" data-g="kcustom">custom agents</span> in <code>.kiro/agents/</code> fix the model, prompt, tools, permissions, MCP servers and resources for one job; MCP servers come from the agent, then <code>.kiro/settings/mcp.json</code>, then the user file; and <code>kiro-cli chat --no-interactive</code> runs it headless in CI.</p>
+
+  <h3>A custom agent, in one file</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c">&lt;!-- .kiro/agents/backend-dev.md --&gt;</span>
+---
+name: backend-dev
+description: Backend development agent
+model: claude-sonnet-4.6
+tools: ["read", "write", "shell", "web"]
+includeMcpJson: true
+mcpServers:
+  postgres:
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-postgres"]
+    env:
+      DATABASE_URL: "${DATABASE_URL}"
+resources:
+  - file://.kiro/steering/**/*.md
+  - skill://backend-patterns
+permissions:
+  rules:
+    - capability: shell
+      match: ["npm *", "node *"]
+      effect: allow
+---
+You are a backend developer for Node.js and TypeScript.
+All database queries must be parameterized.</code></pre>
+  </div><div>
+  <ul>
+    <li><b>Markdown or JSON</b>: front matter holds the config and the body is the system prompt (or a <code>prompt</code> field in JSON).</li>
+    <li><b><code>tools</code> vs <code>permissions</code></b>: <code>tools</code> decides which tools the agent can see; <code>permissions.rules</code> decides what those tools may do (capability, match pattern, effect). <code>excludedTools</code> removes tools even when <code>tools</code> allows them.</li>
+    <li><b>Steering is not automatic</b> in a custom agent: list it under <code>resources</code>, as above.</li>
+    <li><b>Migration</b> <span class="chip chg">Changed 2026</span>: IDE 1.0 and CLI V3 replaced <code>toolsSettings</code> and <code>allowedTools</code> with capability-based <code>permissions</code>; <code>/upgrade-agent</code> converts old files.</li>
+    <li><b>Subagents</b>: agents can be invoked as subagents that run in parallel with isolated context; Kiro ships built-in agents for planning, specs and debugging.</li>
+  </ul>
+  </div></div>
+
+  <h3>Where MCP servers come from</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Priority</th><th class="nw">Source</th><th>Notes</th></tr>
+    <tr><td class="nw">1 (highest)</td><td class="nw">Agent <code>mcpServers</code></td><td>Same server name replaces lower entries completely; <code>"disabled": true</code> switches one off</td></tr>
+    <tr><td class="nw">2</td><td class="nw"><code>.kiro/settings/mcp.json</code></td><td>Workspace, committed with the repo; also read by Kiro Web sandboxes</td></tr>
+    <tr><td class="nw">3</td><td class="nw"><code>~/.kiro/settings/mcp.json</code></td><td>User level, all workspaces</td></tr>
+  </table></div>
+  <p class="small">Per-server keys include <code>autoApprove</code>, <code>disabledTools</code>, <code>requestTimeout</code>, and for remote servers <code>url</code>, <code>headers</code> and <code>oauth</code>. The IDE expands only environment variables you have approved; the CLI does not read <code>.env</code> files. Enterprises can serve an MCP registry through IAM Identity Center, and Tool Search loads MCP tools on demand to save context. Add one from the shell: <code>kiro-cli mcp add --name git-server --agent rust-dev</code>.</p>
+
+  <div id="dg-d13kirocfg"></div>
+
+  <h3>Headless Kiro CLI</h3>
+<pre class="cp"><code><span class="c"># Auth: a stored login, or KIRO_API_KEY (Pro and above; admins must allow API keys)</span>
+kiro-cli chat --no-interactive --agent reviewer \
+  --trust-tools=read_file,grep_search \
+  --output-format stream-json \
+  "Review the diff on this branch for missing tests. Reply as a list."
+<span class="c"># exit 4: the --agent was not found   exit 3: --require-mcp-startup and a server failed</span></code></pre>
+  <ul>
+    <li><b>Approvals</b>: nobody can answer a prompt, so trust exact tools with <code>--trust-tools</code>, or everything with <code>--trust-all-tools</code>. Prefer scoped rules in <code>permissions.yaml</code>. Pre Tool Use hooks still run and can deny.</li>
+    <li><b>Governance carries over</b>: an API key belongs to a user, and the organisation's MCP, model and web-fetch rules apply to headless sessions too.</li>
+    <li><b>Long jobs</b>: a shell command still running after 60 seconds moves to a background job; the wait is capped at 6 hours (lower it with <code>KIRO_HEADLESS_JOB_TIMEOUT_SECS</code>).</li>
+    <li><b>Other CLI tools</b>: <code>/model</code> (or <code>kiro-cli settings chat.defaultModel ...</code>), Goal (an autonomous loop toward an objective with verification), background jobs, and the Agent Client Protocol to drive Kiro from another editor.</li>
+  </ul>
+
+  <h3>Kiro Web and Kiro Crew</h3>
+  <div class="two"><div>
+    <p><b>Kiro Web</b> (app.kiro.dev, Pro and above): a browser agent on a cloud sandbox with GitHub or GitLab. Default chat, Spec mode, <b>autonomous mode</b> (plans, implements and opens a pull request) and scheduled tasks. "Kiro never merges changes automatically." Profiles in us-east-1 and eu-central-1.</p>
+  </div><div>
+    <p><b><span class="g" data-g="kcrew">Kiro Crew</span></b>, documented on kiro.dev: "an open-source personal AI agent that runs locally or remotely on your hardware". It has a dashboard, CLI and chat-app channels (Slack, Teams and others), a Task Runner that executes a spec with checkpoints and retries, cron schedules, subagents and memory. Its agent backends include Kiro CLI, Claude Code and Codex.</p>
+  </div></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"--trust-all-tools is fine in CI."</b> It approves every tool and hook request for the run. In a pipeline that reads untrusted pull requests, trust named tools and keep deny rules.</li>
+    <li><b>"Workspace MCP config merges field by field with the user file."</b> Same name: the higher-priority entry wins whole. Different names: all are loaded.</li>
+    <li><b>"A custom agent inherits the workspace steering."</b> Only what you list in <code>resources</code>.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: one agent definition, many surfaces</summary><div class="in"><p>"Kiro uses one agent harness across the IDE, the CLI, the web and Crew, so a custom agent you commit to <code>.kiro/agents</code> works the same in a developer's terminal and in a CI job. You fix its model, tools and permission rules in the file, give it only the MCP servers it needs, and run it headless with an API key and a short list of trusted tools."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How do we stop a headless run waiting forever on a tool approval?</dt><dd>It does not wait: an untrusted call is denied with an error. Add the allow rule to the agent or <code>permissions.yaml</code>, or trust the tool by ID.</dd>
+    <dt>Can a subagent do more than its parent?</dt><dd>In V3 headless runs a subagent's tool call runs without approval only if the parent's policy also allows it.</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Lab: a headless Kiro review job in GitHub Actions" data-min="15">
+    <p class="small">Copy-paste only, in a sandbox repository. Needs a Kiro Pro (or above) API key stored as the repository secret <code>KIRO_API_KEY</code>; no AWS permissions. Cleanup: delete the workflow file and revoke the API key.</p>
+<pre class="cp"><code><span class="c"># .github/workflows/kiro-review.yml</span>
+name: kiro-review
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Install Kiro CLI            <span class="c"># install line from kiro.dev</span>
+        run: curl -fsSL https://cli.kiro.dev/install | bash
+      - name: Review
+        env:
+          KIRO_API_KEY: ${{ secrets.KIRO_API_KEY }}
+        run: |
+          kiro-cli chat --no-interactive \
+            --trust-tools=read_file,grep_search \
+            "Summarise the risks in git diff origin/main...HEAD. Do not edit files."</code></pre>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: what goes in a Kiro custom agent file, and in what order are MCP servers chosen?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>A custom agent in .kiro/agents is Markdown with front matter (or JSON): name, description, model, tools (what it can see, with tags like read, write, shell), excludedTools, permissions.rules (what those tools may do: capability, match, effect), mcpServers, includeMcpJson, resources (steering files, skills, knowledge bases) and the system prompt in the body. MCP servers come first from the agent's mcpServers, then the workspace .kiro/settings/mcp.json, then the user ~/.kiro/settings/mcp.json; a same-name entry from a higher level replaces the lower one completely.</div></div>
+  <div class="quiz" data-q="d13s3"></div>
+</section>

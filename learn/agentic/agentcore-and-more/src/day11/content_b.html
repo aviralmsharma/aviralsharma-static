@@ -1,0 +1,238 @@
+
+<!-- ================= D11S4 WHERE INFERENCE RUNS ================= -->
+<section class="sec" id="d11s4" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Where inference runs: Region, geo, global</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the model ID picks the processing boundary (one Region, a geography such as <code>eu.</code>, or <code>global.</code> for any commercial Region), "stays in the geography" covers the prompt, the output and any abuse-detection copy but not your own logs or other services, and an SCP on <code>aws:RequestedRegion = "unspecified"</code> is how an organization blocks global profiles.</p>
+
+  <h3>Three boundaries</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Model ID</th><th>Processed in</th><th class="nw">Price</th><th>SCP must allow</th><th class="nw">Use when</th></tr>
+    <tr><td class="nw">In-Region <code>anthropic.claude-haiku-5-5</code></td><td>The Region you call</td><td class="nw">Regional price</td><td>That Region</td><td class="nw">Strict single-Region rules, where the model offers it</td></tr>
+    <tr><td class="nw">Geographic <code>us.</code> <code>eu.</code> <code>apac.</code> <code>jp.</code> <code>au.</code> <code>ca.</code> <code>in.</code></td><td>Regions inside that geography listed in the profile</td><td class="nw">Standard</td><td>Every destination Region in the profile (or an inference-profile exception)</td><td class="nw">Data residency rules</td></tr>
+    <tr><td class="nw">Global <code>global.</code></td><td>Any supported commercial Region</td><td class="nw">About 10% lower</td><td><code>aws:RequestedRegion</code> = <code>"unspecified"</code></td><td class="nw">No residency rule; most capacity</td></tr>
+  </table></div>
+  <p class="small">Prefixes vary by model: the geographic page names <code>us</code>, <code>eu</code>, <code>apac</code> and <code>in</code>; model cards add <code>ca.</code>, <code>au.</code> and <code>jp.</code> (Claude Haiku 5.5 has all of them). Claude Opus 5.6 has only <code>us.</code> and <code>global.</code>; Sonnet 5.6 adds <code>in.</code> (Day 1). <span class="chip v">Dec 2026</span></p>
+
+  <h3>What "stays in the geography" means, item by item</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Item</th><th>Geographic profile (for example <code>eu.</code>)</th><th>Global profile</th></tr>
+    <tr><td class="nw">Prompt and output in flight</td><td>Processed in a Region of the geography; may leave the source Region; encrypted on the AWS network</td><td>Processed in any supported commercial Region</td></tr>
+    <tr><td class="nw">Abuse-detection copy (models that require it)</td><td>Stored in the destination Region, inside the geography</td><td>Stored in the destination Region, wherever that is</td></tr>
+    <tr><td class="nw">CloudTrail and CloudWatch</td><td colspan="2">Recorded in the source Region; CloudTrail <code>additionalEventData.inferenceRegion</code> names the Region that served the call</td></tr>
+    <tr><td class="nw">Invocation logs</td><td colspan="2">Your CloudWatch Logs group or S3 bucket, same account and Region as the logging configuration</td></tr>
+    <tr><td class="nw">Guardrail evaluation</td><td colspan="2">Standard tier uses a guardrail profile that routes within the geography; the guardrail configuration stays in its primary Region</td></tr>
+    <tr><td class="nw">AgentCore Memory, Policy, Evaluations</td><td colspan="2">Their own model calls use cross-Region inference within the geography, with some source Regions on global routing (below); data stays stored in the primary Region; CloudTrail and CloudWatch do not name the inference Region</td></tr>
+    <tr><td class="nw">Prompt cache</td><td colspan="2">Not stated on the pages read for this deep dive; treat it as part of model processing and ask AWS if your rule needs it in writing</td></tr>
+  </table></div>
+
+  <div id="w-d11residency"></div>
+
+  <h3>AgentCore features that route their own inference <span class="chip chg">Changed 2026</span></h3>
+  <ul>
+    <li><b>Memory</b> extraction uses cross-Region inference within the geography. Example: from eu-central-1 it can run in eu-central-1, eu-north-1, eu-west-1, eu-west-3, eu-south-1 or eu-south-2; from ca-central-1 it can run in Canada or three US Regions. To pin it, use a built-in strategy with overrides and choose the model yourself.</li>
+    <li><b>Policy</b> (natural-language authoring and guardrail checks) uses geography CRIS, but from ap-south-2, ap-southeast-5, ap-southeast-7, ca-central-1 and sa-east-1 it uses <b>global</b> routing.</li>
+    <li><b>Evaluations</b> uses geography CRIS, but from ap-south-2, ap-southeast-5, ap-south-1, ap-northeast-2, ap-southeast-1, ap-southeast-7, and from 2026-12-14 sa-east-1, it uses <b>global</b> routing. Custom evaluators avoid it.</li>
+    <li>GovCloud data never leaves the GovCloud partition. No extra cost for any of this.</li>
+  </ul>
+
+  <h3>Block global profiles across an organization</h3>
+<pre class="cp"><code>{ <span class="c">// SCP from the Bedrock global cross-Region inference page</span>
+  "Effect": "Deny",
+  "Action": "bedrock:*",
+  "Resource": "*",
+  "Condition": {
+    "StringEquals": { "aws:RequestedRegion": "unspecified" },
+    "ArnLike": { "bedrock:InferenceProfileArn": "arn:aws:bedrock:*:*:inference-profile/global.*" }
+  }
+}</code></pre>
+  <ul>
+    <li>A deny on Region names such as <code>"us-west-2"</code> does not catch global calls: the global foundation-model check carries <code>"unspecified"</code>, not a Region.</li>
+    <li>A Region allowlist SCP breaks geographic profiles unless it allows every destination Region or adds an exception keyed on <code>bedrock:InferenceProfileArn</code>; the exception cannot lift the restriction on the originating call.</li>
+    <li>IAM for least privilege needs the profile ARN plus the foundation-model ARN in each destination Region (geographic) or the Region-less <code>arn:aws:bedrock:::foundation-model/&lt;id&gt;</code> (global). In Control Tower, do not hand-edit its managed SCPs.</li>
+  </ul>
+
+  <div class="opt-blk" data-t="Deep dive: an EU-only guard set" data-min="6">
+    <p>A starting set for an EU workload, from the Bedrock pages read for this deep dive. Test in a sandbox organization first.</p>
+    <ol>
+      <li>Deny global profiles with the SCP above.</li>
+      <li>Region allowlist SCP for EU Regions, with an exception for <code>bedrock:InferenceProfileArn</code> matching <code>arn:aws:bedrock:*:*:inference-profile/eu.*</code> so <code>eu.</code> profiles can reach their EU destinations.</li>
+      <li>Pick models that have an <code>eu.</code> profile or in-Region support in your Region (for example Claude Haiku 5.5, Nova 2 Lite). Opus 5.6 has no EU option.</li>
+      <li>Create the AgentCore Memory, log groups, invocation-log bucket and vector store in an EU Region. Check the Memory, Policy and Evaluations Region tables: from EU source Regions they stay in the EU.</li>
+      <li>Prove it: query CloudTrail for <code>InvokeModel</code> and <code>Converse</code> events and read <code>additionalEventData.inferenceRegion</code>.</li>
+    </ol>
+<pre class="cp"><code><span class="c"># Which Regions served last week's calls (CloudTrail Lake or an Athena table over the trail)</span>
+SELECT additionalEventData['inferenceRegion'] AS served_in, count(*) AS calls
+FROM cloudtrail_events
+WHERE eventSource = 'bedrock.amazonaws.com' AND eventName IN ('InvokeModel','Converse','ConverseStream')
+GROUP BY 1;</code></pre>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Global means our data leaves AWS."</b> It stays on the AWS network, encrypted, but can be processed in any supported commercial Region.</li>
+    <li><b>"A Region-deny SCP already blocks global."</b> Only a condition on <code>"unspecified"</code> does.</li>
+    <li><b>"Pick eu. and the whole agent is EU-only."</b> Memory, Policy and Evaluations make their own model calls, with some source Regions on global routing, and your logs and stores sit wherever you created them.</li>
+    <li><b>"CloudTrail shows where every AgentCore inference ran."</b> For Bedrock CRIS, yes (<code>inferenceRegion</code>). For AgentCore Memory, Policy and Evaluations, the docs say the logs do not specify it.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: residency without myths</summary><div class="in"><p>"The prefix on the model ID is the residency decision for inference. eu. keeps processing, and any abuse-detection copy, inside EU Regions; global is cheaper and has more capacity but can run anywhere AWS has a commercial Region. Your CloudTrail entry tells you which Region served each call. Then we make the same decision for everything else the agent touches: where Memory and the logs live, and which AgentCore features route their own model calls. And we enforce it with an SCP, not a wiki page."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we use Opus 5.6 and stay in the EU?</dt><dd>Not on Bedrock as of Dec 2026: it has only <code>us.</code> and <code>global.</code> profiles. Use a model with an <code>eu.</code> profile for EU-bound traffic.</dd>
+    <dt>Do geographic profiles cost more than in-Region?</dt><dd>No routing fee; geographic profiles use standard pricing and the price follows the source Region. Global is about 10% lower.</dd>
+    <dt>Does CRIS reach Regions we never enabled?</dt><dd>Yes. Cross-Region inference can route to Regions that are not enabled in your account.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: a German insurer asks whether "eu.anthropic.claude-haiku-5-5" keeps all agent data in the EU. What do you answer?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The eu. profile keeps model processing inside EU Regions, and if the model needed an abuse-detection copy it would be stored in the EU destination Region; CloudTrail inferenceRegion proves each call. The rest of the agent is our choice: create Memory, log groups, invocation-log buckets and vector stores in an EU Region, check that Memory, Policy and Evaluations route within the EU from that source Region, and add an SCP that denies global profiles.</div></div>
+  <div class="quiz" data-q="d11s4"></div>
+</section>
+
+<!-- ================= D11S5 DATA PROTECTION ON BEDROCK AND AGENTCORE ================= -->
+<section class="sec" id="d11s5" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Data protection on Bedrock and AgentCore</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> model providers cannot reach Bedrock's deployment accounts, Bedrock shares content with no provider under any <span class="g" data-g="retmode">retention mode</span>, a few frontier models require <span class="g" data-g="aws_review">aws_review</span> (up to 30 days, possible human review by AWS) unless you have <span class="g" data-g="zdr">ZDR</span>, and the rest is yours to configure: KMS keys per feature, PrivateLink, and invocation logs that hold full prompts.</p>
+
+  <h3>What AWS states (read 2026-12-22)</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="40" y="16" width="70" height="44" rx="6" style="fill:#ff9900"/><text x="75" y="36" text-anchor="middle" font-size="8" font-weight="700">deployment</text><text x="75" y="48" text-anchor="middle" font-size="8" font-weight="700">account</text><rect class="bx" x="4" y="70" width="52" height="20" rx="4"/><text x="30" y="84" text-anchor="middle" font-size="8">provider</text><path d="M44,70 L58,60" style="stroke:#e5484d" stroke-width="2"/><path d="M40,58 L60,72 M60,58 L40,72" style="stroke:#e5484d" stroke-width="2"/></svg></div><div><h4>Providers have no access</h4><p>One <span class="g" data-g="mdacct">model deployment account</span> per provider per Region, run by the Bedrock team. Providers have no access, so they see no logs, prompts or completions.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><g font-size="8"><rect class="bx" x="6" y="36" width="30" height="22" rx="3"/><text x="21" y="50" text-anchor="middle">none</text><rect class="bx" x="40" y="36" width="34" height="22" rx="3"/><text x="57" y="50" text-anchor="middle">default</text><rect x="78" y="36" width="40" height="22" rx="3" style="fill:#ff9900"/><text x="98" y="50" text-anchor="middle">aws_review</text><rect class="bx" x="122" y="36" width="24" height="22" rx="3"/><text x="134" y="50" text-anchor="middle">pds</text></g><text x="75" y="78" text-anchor="middle" class="m" font-size="8">least to most permissive</text></svg></div><div><h4>Retention is a mode</h4><p>Set per Region on the account or a project; the first non-<code>inherit</code> value of project, account, model default wins.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="20" y="20" width="110" height="40" rx="6"/><text x="75" y="38" text-anchor="middle" font-size="8.5">TLS 1.2 required</text><text x="75" y="52" text-anchor="middle" font-size="8.5">TLS 1.3 recommended</text><text x="75" y="80" text-anchor="middle" class="m" font-size="8">PrivateLink for private paths</text></svg></div><div><h4>In transit</h4><p>Bedrock and AgentCore require TLS 1.2 and recommend 1.3; cross-Region traffic is encrypted on the AWS network. Use interface VPC endpoints to keep calls off the internet.</p></div></div>
+  </div>
+
+  <h3>Retention modes</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Mode</th><th>Behaviour</th></tr>
+    <tr><td class="nw"><code>none</code></td><td>Zero data retention: nothing written to durable storage (except automated CSAM handling under the AWS Service Terms). Models that require retention are unavailable unless a trusted access program makes <code>none</code> available for them.</td></tr>
+    <tr><td class="nw"><code>default</code></td><td>Each model's own policy applies; AWS may retain for abuse detection; the provider does not receive it.</td></tr>
+    <tr><td class="nw"><code>aws_review</code></td><td>AWS may retain for automated or human review inside the AWS boundary; the provider neither reviews nor receives it. Required for Claude Fable 5, 5.1, 5.2 and Opus 5.6.</td></tr>
+    <tr><td class="nw"><code>provider_data_share</code></td><td>Legacy; still satisfies every model, and Bedrock does not share content anyway. New setups use <code>aws_review</code>.</td></tr>
+    <tr><td class="nw"><code>inherit</code></td><td>No opinion at this scope; the default for new accounts and projects.</td></tr>
+  </table></div>
+  <ul>
+    <li><b>What gets kept:</b> for Fable 5.x, Opus 5.6 and Cyber Verification Program models, Bedrock retains all traffic up to 30 days for automated offline abuse detection, and flagged traffic may get human review by AWS. For most OpenAI models only classifier-flagged traffic is kept up to 30 days. Most other models permit <code>none</code>, so a permissive mode does not make them retain anything.</li>
+    <li><b>ZDR:</b> for Claude, ask your AWS account manager (evaluated per account and model with Anthropic; EFS-eligible accounts can get it for certain models). For OpenAI models, opt in to the OpenAI ZDR trusted access program <span class="chip prev">Preview</span>.</li>
+    <li><b>Separate endpoints, separate settings:</b> bedrock-runtime and bedrock-mantle each keep their own mode. There was no console UI at launch: use <code>aws bedrock put-account-data-retention</code> or the API.</li>
+  </ul>
+<pre class="cp"><code>aws bedrock get-account-data-retention --region eu-central-1
+aws bedrock put-account-data-retention --mode none --region eu-central-1      <span class="c"># strictest</span>
+aws bedrock update-project --project-identifier proj_abcdefghijklmnopqrst \
+    --data-retention mode=aws_review                                          <span class="c"># only this project may use Opus 5.6</span>
+
+<span class="c"># SCP: nobody may set anything but "none" (condition key bedrock:DataRetentionMode)</span>
+{"Effect": "Deny",
+ "Action": ["bedrock:PutAccountDataRetention", "bedrock:CreateProject", "bedrock:UpdateProject"],
+ "Resource": "*",
+ "Condition": {"StringNotEquals": {"bedrock:DataRetentionMode": "none"},
+               "Null": {"bedrock:DataRetentionMode": "false"}}}</code></pre>
+
+  <h3>Keys: what you can encrypt with your own KMS key</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Resource</th><th class="nw">Customer-managed key?</th><th>Where you set it</th></tr>
+    <tr><td class="nw">AgentCore Memory</td><td class="nw">Yes</td><td>At creation; without one the service key still encrypts. Event metadata is not encrypted with your key: keep it free of PII (Day 6).</td></tr>
+    <tr><td class="nw">AgentCore Gateway</td><td class="nw">Yes</td><td>Gateway encryption setting. Not encrypted by default: gateway, target and tool names, and gateway CloudWatch logs.</td></tr>
+    <tr><td class="nw">Other AgentCore data</td><td class="nw">AWS owned keys</td><td>Stored in DynamoDB and S3, encrypted by default</td></tr>
+    <tr><td class="nw">Bedrock Agents</td><td class="nw">Yes</td><td><code>customerEncryptionKeyArn</code> on CreateAgent</td></tr>
+    <tr><td class="nw">KB ingestion jobs</td><td class="nw">Yes</td><td><code>kmsKeyArn</code> on CreateDataSource / UpdateDataSource; S3 SSE-KMS for the source bucket</td></tr>
+    <tr><td class="nw">Vector store</td><td class="nw">Per store</td><td>OpenSearch collection encryption, Aurora storage, S3 Vectors bucket settings; third-party store credentials in Secrets Manager</td></tr>
+    <tr><td class="nw">Custom models, evaluation jobs</td><td class="nw">Yes</td><td><code>customModelKmsKeyId</code>, <code>customerEncryptionKeyId</code></td></tr>
+    <tr><td class="nw">Logs and spans</td><td class="nw">Yes</td><td>KMS key on each CloudWatch log group and the invocation-log bucket</td></tr>
+  </table></div>
+
+  <h3>Model invocation logging: useful and risky</h3>
+  <ul>
+    <li><span class="g" data-g="invlog">Invocation logging</span> is off by default. When on, it stores the full request, response and metadata for Converse, ConverseStream, InvokeModel and InvokeModelWithResponseStream on bedrock-runtime (not bedrock-mantle), in CloudWatch Logs or S3 in the same account and Region, until you delete the configuration.</li>
+    <li>That makes it the largest store of raw prompts in most accounts: names, emails, card numbers, health details. Treat it as sensitive data: KMS key, retention policy, tight read access, CloudWatch Logs data protection policies to mask PII, or S3 lifecycle rules.</li>
+    <li>For cost attribution you often need only metadata (Day 7 request metadata), not payloads. Log less.</li>
+  </ul>
+
+  <h3>AgentCore data handling</h3>
+  <ul>
+    <li><b>Runtime:</b> one microVM per session, terminated with memory sanitized when the session ends; V2 microVMs pin a session to the caller (Day 5).</li>
+    <li><b>Gateway:</b> tool definitions may contain PII; customer content is not used to provide and maintain the service; metadata has no customer information; metrics and logs go to CloudWatch.</li>
+    <li><b>Observability:</b> spans and logs land in your CloudWatch log groups with your retention and keys (Day 7).</li>
+    <li><b>Private network:</b> VPC mode and PrivateLink endpoints for the AgentCore data and control planes (Day 5).</li>
+  </ul>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Bedrock never stores prompts."</b> True for most models under <code>none</code>; not for models that require retention (Opus 5.6, Fable 5.x keep all traffic up to 30 days) and not for your own invocation logs.</li>
+    <li><b>"aws_review means the model provider reads our data."</b> AWS does the review inside the AWS boundary; the provider receives nothing.</li>
+    <li><b>"Setting aws_review on the account makes every model retain."</b> Each model declares <code>allowed_modes</code>; models that permit <code>none</code> keep nothing whatever you set.</li>
+    <li><b>"Bedrock trains on our data."</b> The pages read here state that providers have no access and Bedrock shares content with no provider. The training wording is in the AWS service terms and FAQ, which this deep dive did not re-read: quote that page to legal, not this one.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the security review</summary><div class="in"><p>"Three facts first. Model providers have no access to the accounts where Bedrock runs their models, so they never see your prompts. Bedrock shares content with no provider under any setting. And you choose a retention mode: none means nothing is kept, except that a few frontier models such as Opus 5.6 require a 30-day review window unless you are approved for zero data retention. The rest is configuration we own together: your keys on Memory and logs, private endpoints, and keeping invocation logs from becoming a pile of raw PII."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How do we enforce "no retention" org-wide?</dt><dd>An SCP that denies setting any mode except <code>none</code> using <code>bedrock:DataRetentionMode</code> (and <code>bedrock-mantle:DataRetentionMode</code>). It also blocks models that require retention.</dd>
+    <dt>Where is the abuse-detection copy stored with a geographic profile?</dt><dd>In the destination Region, inside the geography.</dd>
+    <dt>Can we see whether a model needs retention before calling it?</dt><dd>On bedrock-mantle, the model's <code>data_retention.allowed_modes</code>; on bedrock-runtime, a model below your mode fails with <code>ValidationException</code>.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain retention modes and what "aws_review" changes, in 45 seconds.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Retention is a mode per Region on the account or a project: none, default, aws_review, legacy provider_data_share, or inherit. The effective mode is the first non-inherit value of project, account, model default. Each model declares the modes it allows. aws_review lets AWS retain inputs and outputs for automated or human review inside the AWS boundary; it is required for Claude Fable 5.x and Opus 5.6, which keep all traffic up to 30 days, unless the account is approved for ZDR. Providers never receive the content.</div></div>
+  <div class="quiz" data-q="d11s5"></div>
+</section>
+
+<!-- ================= D11S6 PRIVACY, PII AND COMPLIANCE ================= -->
+<section class="sec" id="d11s6" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Privacy, PII and compliance</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> privacy for agents is <span class="g" data-g="datamin">data minimisation</span> (keep PII out of prompts, logs and memory), a working <span class="g" data-g="erasure">right to erasure</span> across every store, and services in scope for your program (Bedrock and AgentCore are both HIPAA eligible as of Dec 2026), with the configuration still on you.</p>
+
+  <h3>The rules that shape agent design</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Rule</th><th>What it asks</th><th>Agent design answer</th></tr>
+    <tr><td class="nw">GDPR data minimisation</td><td>Process only the personal data you need</td><td>Pass ids, not profiles, to tools; mask PII before logging; do not extract memory from every turn</td></tr>
+    <tr><td class="nw">GDPR storage limitation</td><td>Keep it no longer than needed</td><td>Memory event expiry, record TTL, log group retention, DynamoDB TTL, S3 lifecycle</td></tr>
+    <tr><td class="nw">GDPR right to erasure</td><td>Delete a person's data on request</td><td>Key every store by a user id you can search; a runbook that covers all stores (below)</td></tr>
+    <tr><td class="nw">HIPAA</td><td>ePHI only in eligible services, under a BAA, configured accordingly</td><td>Bedrock, AgentCore, Aurora, CloudWatch Logs, CloudTrail, Comprehend Medical are on the eligible list (updated 2026-12-14)</td></tr>
+    <tr><td class="nw">SOC, ISO, FedRAMP</td><td>Audited controls</td><td>AgentCore: SOC 2, ISO 27001/27017/27018/27701 and others, FedRAMP Class C and D, CSA STAR; reports in AWS Artifact</td></tr>
+  </table></div>
+  <p class="small">GDPR wording here is a summary, not legal advice; the Bedrock data-protection page links the AWS GDPR Center. Bedrock's compliance page also warns that the new AWS sign-up experience "is not designed for regulated workloads": use the advanced sign-up or activate advanced features.</p>
+
+  <h3>Minimise before it spreads</h3>
+  <div class="two"><div>
+    <ul>
+      <li><b>At the edge:</b> a Bedrock Guardrails sensitive-information filter in Mask mode turns <code>jane@example.com</code> into <code>{EMAIL}</code> in inputs and outputs (<a href="#d11s7">Bedrock Guardrails in depth</a>). It does not touch tool arguments or tool results.</li>
+      <li><b>In tools:</b> mask or tokenize in the tool itself before returning results; pass a customer id, not the record.</li>
+      <li><b>In logs:</b> CloudWatch Logs data protection policies mask PII patterns in log groups; keep invocation logging off or metadata-only where you can.</li>
+      <li><b>In files:</b> Amazon Macie finds sensitive data in S3 buckets (both the Bedrock and AgentCore data-protection pages recommend it).</li>
+      <li><b>In text you store:</b> Amazon Comprehend detects PII entities (Comprehend Medical for health text) before writing to memory or a KB.</li>
+    </ul>
+  </div><div>
+<pre class="cp"><code><span class="c"># Mask PII in a tool result before the model sees it</span>
+import boto3
+br = boto3.client("bedrock-runtime")
+r = br.apply_guardrail(
+    guardrailIdentifier=GR_ID, guardrailVersion="3",
+    source="OUTPUT",                     <span class="c"># treat as model-side text</span>
+    content=[{"text": {"text": crm_result}}])
+safe = (r["outputs"][0]["text"]
+        if r["action"] == "GUARDRAIL_INTERVENED" and r["outputs"]
+        else crm_result)                 <span class="c"># masked copy, or original</span></code></pre>
+    <p class="small">ApplyGuardrail evaluates any text without calling a model, so it can cover the tool-result gap. The response carries <code>action</code> (<code>NONE</code> or <code>GUARDRAIL_INTERVENED</code>), <code>outputs</code> (the masked or blocked text), <code>assessments</code>, <code>guardrailCoverage</code> and per-policy <code>usage</code> units.</p>
+  </div></div>
+
+  <h3>Right to erasure across an agent's stores</h3>
+  <div class="anim" id="a-d11erase"></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Store</th><th>How to erase one person</th><th>Catch</th></tr>
+    <tr><td class="nw">AgentCore Memory events</td><td><code>DeleteEvent</code> per event (actor, session, event id); "permanently removed"</td><td>You must list sessions and events for the <code>actorId</code> first</td></tr>
+    <tr><td class="nw">AgentCore Memory records</td><td><code>DeleteMemoryRecord</code> per record id in the actor's namespaces</td><td>Records without a TTL never expire; summaries can mention other people</td></tr>
+    <tr><td class="nw">Knowledge base</td><td>Delete or redact the source document, then sync; or delete vectors (S3 Vectors <code>DeleteVectors</code>, 500 per call)</td><td>Until the sync runs, old chunks still answer</td></tr>
+    <tr><td class="nw">DynamoDB / Aurora</td><td>Delete by user key or <code>WHERE user_id = ...</code></td><td>TTL takes days; backups and snapshots keep copies until they expire</td></tr>
+    <tr><td class="nw">S3 files</td><td>Delete objects and all versions under the user's prefix</td><td>With versioning on, a plain delete only adds a delete marker</td></tr>
+    <tr><td class="nw">CloudWatch logs and spans</td><td>Short retention; mask at write time</td><td>No API deletes a single log event: you delete by retention, log stream or log group</td></tr>
+    <tr><td class="nw">Bedrock abuse-detection copy</td><td>Not customer-deletable; it ages out within 30 days</td><td>Only for models that require retention; avoid with <code>none</code> or ZDR</td></tr>
+  </table></div>
+
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Long-term memory is the feature customers love and the one privacy teams fear. Decide up front which facts the agent may remember, for how long, and how a user sees and deletes them. That decision is cheaper in the design review than after the first erasure request.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"HIPAA eligible means compliant."</b> Eligible services may process ePHI under a BAA; you still configure them to the HIPAA requirements (shared responsibility).</li>
+    <li><b>"The PII filter covers the whole agent."</b> It checks text inputs and outputs, not tool arguments, tool results or tool definitions, and not reasoning content.</li>
+    <li><b>"Deleting the user row is erasure."</b> Memory records, KB chunks, logs, files and backups hold copies too.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: privacy by design for agents</summary><div class="in"><p>"We design for the erasure request on day one. Every store is keyed by a user id we can search: memory by actor, files by prefix, tables by user key. PII is masked before it reaches logs, tool results are scrubbed in the tool, and long-term memory has a TTL. Bedrock and AgentCore are HIPAA eligible and in the SOC and ISO reports, which covers the platform; the configuration and the runbook are ours."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is AgentCore HIPAA eligible?</dt><dd>Yes: the AgentCore compliance page and the AWS HIPAA eligible services list (updated 2026-12-14) both include it, and Amazon Bedrock.</dd>
+    <dt>Can a user see what the agent remembers?</dt><dd>Your app can list memory records in the actor's namespaces and show them, with a delete button that calls <code>DeleteMemoryRecord</code>.</dd>
+    <dt>Should we turn on invocation logging for audit?</dt><dd>CloudTrail already records who called which model and where it ran. Add payload logging only where you need it, with masking, a KMS key and short retention.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: a user asks to be forgotten by a support agent with memory, a KB of tickets, logs and S3 uploads. Walk through the erasure.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Find the user's actorId and ids. Memory: list sessions and events and call DeleteEvent for each, then list records in the actor's namespaces and call DeleteMemoryRecord. KB: delete or redact their tickets at the source and sync, or delete their vectors. Tables: delete by user key; snapshots age out per backup policy. S3: delete all object versions under their prefix. Logs: rely on short retention and masking at write time, since single log events cannot be deleted. Any Bedrock abuse-detection copy ages out within 30 days and only exists for models that require it.</div></div>
+  <div class="quiz" data-q="d11s6"></div>
+</section>

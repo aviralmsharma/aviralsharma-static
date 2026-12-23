@@ -1,0 +1,150 @@
+<!-- ================= D3S08 DURABLE WORKFLOWS ================= -->
+<section class="sec" id="d3s08" data-title="Durable workflows: Step Functions and durable Lambda" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Durable workflows: Step Functions and durable Lambda</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a durable workflow keeps its progress outside the code that runs it, so a crash or a three-day wait does not lose work; <b>Step Functions Standard</b> (up to 1 year, exactly-once, billed per state transition) and <b>Express</b> (up to 5 minutes, at-least-once, billed per execution and duration) do this as a state machine, <b>Lambda durable functions</b> do it in ordinary code with <b>checkpoint and replay</b>, and both undo partial work with a <b>saga</b> of compensating steps.</p>
+
+  <h3>Why it matters</h3>
+  <p>Any business process that spans several services and lasts longer than one function call needs somewhere to keep its state, its retries and its rollback logic. Skill 1.1.4 asks you to pick that place. Stems point here with "wait for approval", "payment must not be charged twice", "millions of S3 objects", "5,000 events per second, each a few seconds long" or "developers want to write it as code".</p>
+
+  <h3>Step Functions: a state machine the service runs for you</h3>
+  <p>You define the workflow in the <b>Amazon States Language (ASL)</b>, a JSON document of states: <code>Task</code> (call something), <code>Choice</code>, <code>Parallel</code>, <code>Map</code>, <code>Wait</code>, <code>Pass</code>, <code>Succeed</code>, <code>Fail</code>. Step Functions moves the data from state to state, so your Lambda functions stay small and stateless. You choose the <b>workflow type at creation and cannot change it later</b>.</p>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Standard</th><th>Express</th></tr>
+    <tr><td>Maximum duration</td><td><b>1 year</b></td><td><b>5 minutes</b></td></tr>
+    <tr><td>Execution semantics</td><td><b>Exactly-once</b>: state is persisted between transitions; a state runs again only if you configured Retry</td><td>Asynchronous: <b>at-least-once</b> (an execution may run twice). Synchronous: <b>at-most-once</b> (no restart on failure)</td></tr>
+    <tr><td>Same execution name started twice</td><td>Same name and input while running: returns that execution. After it closes: <code>ExecutionAlreadyExists</code> for 90 days</td><td>Not managed: both run</td></tr>
+    <tr><td>Pricing (us-east-1)</td><td><b>Per state transition</b>: 0.025 USD per 1,000, 4,000 free per month. Every retry is a transition.</td><td><b>Per execution plus duration and memory</b>: 1.00 USD per million requests plus GB-seconds, in 100 ms and 64 MB units</td></tr>
+    <tr><td>Execution history</td><td>In the service, 90 days, visual debugging; max 25,000 events per execution</td><td>Not kept by the service: <b>enable CloudWatch Logs</b></td></tr>
+    <tr><td>Integration patterns</td><td>Request-response, <code>.sync</code>, <code>.waitForTaskToken</code></td><td><b>Request-response only</b></td></tr>
+    <tr><td>Distributed Map, activities</td><td>Yes</td><td>No</td></tr>
+  </table></div>
+  <p class="small">Both types limit a state's input and output to 256 KiB. AWS's rule of thumb: under 5 minutes with no <code>.sync</code> or callback is usually cheaper as Express; non-idempotent work (payments) belongs in Standard.</p>
+
+  <h3>Three ways a Task waits</h3>
+  <p>The suffix on the Task's <code>Resource</code> decides how long Step Functions waits for the called service:</p>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="10" y="30" width="50" height="34" rx="6" fill="#E7157B"/><text class="w" x="35" y="51" text-anchor="middle" font-size="10">SFN</text><rect x="92" y="30" width="50" height="34" rx="6" fill="#ED7100"/><text class="w" x="117" y="51" text-anchor="middle" font-size="10">API</text><path class="ln" d="M62,40 L90,40" marker-end="url(#va)"/><path class="ln" d="M90,56 L62,56" marker-end="url(#va)"/><text class="m" x="75" y="86" text-anchor="middle" font-size="10">HTTP reply, move on</text></svg></div><div><h4>Request-response</h4><p><code>arn:aws:states:::sns:publish</code>. Call the API and continue as soon as it answers. Standard and Express.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="10" y="30" width="50" height="34" rx="6" fill="#E7157B"/><text class="w" x="35" y="51" text-anchor="middle" font-size="10">SFN</text><rect x="92" y="30" width="50" height="34" rx="6" fill="#ED7100"/><text class="w" x="117" y="51" text-anchor="middle" font-size="10">job</text><path class="ln" d="M62,47 L90,47" marker-end="url(#va)"/><text class="m" x="75" y="86" text-anchor="middle" font-size="10">waits until job ends</text></svg></div><div><h4>Run a job (.sync)</h4><p><code>arn:aws:states:::ecs:runTask.sync</code>. Start a job (ECS, Batch, Glue, EMR, CodeBuild, a child workflow) and wait for it to <b>finish</b>. Standard only.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="10" y="30" width="44" height="34" rx="6" fill="#E7157B"/><text class="w" x="32" y="51" text-anchor="middle" font-size="10">SFN</text><rect x="96" y="30" width="44" height="34" rx="6" fill="#7AA116"/><text class="w" x="118" y="51" text-anchor="middle" font-size="10">human</text><path class="ln" d="M56,40 L94,40" marker-end="url(#va)"/><path class="ln" d="M94,56 L56,56" marker-end="url(#va)"/><text class="m" x="75" y="34" text-anchor="middle" font-size="9">token</text><text class="m" x="75" y="86" text-anchor="middle" font-size="10">SendTaskSuccess</text></svg></div><div><h4>Callback (.waitForTaskToken)</h4><p>Pass <code>$$.Task.Token</code> in the message; the execution pauses until someone returns the token. Standard only.</p></div></div>
+  </div>
+  <p><b>Callbacks:</b> the worker (a person, an on-premises system) returns the token with <code>SendTaskSuccess</code> or <code>SendTaskFailure</code>. Without a timeout the task can wait up to the 1-year limit, so set <code>HeartbeatSeconds</code>; the worker renews it with <code>SendTaskHeartbeat</code>, and silence fails the task into your Catch. Day 4, Securing agents and human approval applies this to AI actions.</p>
+  <p><b>AWS SDK integrations</b> (<code>arn:aws:states:::aws-sdk:dynamodb:updateItem</code>) call APIs of over 400 services with no Lambda glue: request-response, or callback in Standard, never <code>.sync</code>. About twenty <b>optimized integrations</b> (Lambda, ECS, Glue, Bedrock, SQS and others) add job and callback handling.</p>
+
+  <h3>Error handling: Retry first, then Catch</h3>
+  <p><code>Task</code>, <code>Parallel</code> and <code>Map</code> states take two arrays. Step Functions matches the error name against the <b>retriers</b> in order; only when they are exhausted (or none match) does it check the <b>catchers</b>, which jump to a fallback state.</p>
+<pre><code>"ChargePayment": {
+  "Type": "Task",
+  "Resource": "arn:aws:states:::lambda:invoke",
+  "Retry": [ {
+    "ErrorEquals": ["Payment.Timeout", "Lambda.ServiceException"],
+    "IntervalSeconds": 2, "BackoffRate": 2.0, "MaxAttempts": 3,
+    "MaxDelaySeconds": 30, "JitterStrategy": "FULL" } ],
+  "Catch": [ {
+    "ErrorEquals": ["States.ALL"],
+    "ResultPath": "$.error",
+    "Next": "ReleaseInventory" } ],
+  "Next": "ShipOrder"
+}</code></pre>
+  <ul>
+    <li><b>Defaults:</b> <code>IntervalSeconds</code> 1, <code>MaxAttempts</code> 3, <code>BackoffRate</code> 2.0, no cap, no jitter. Add <code>MaxDelaySeconds</code> and <code>JitterStrategy: FULL</code> so a thousand failing executions do not retry in lockstep.</li>
+    <li><b>Retry only transient errors.</b> A declined card will be declined again; send business errors straight to Catch.</li>
+    <li>A failed Standard execution can be <b>redriven</b> from the failed state for up to 14 days, without rerunning the steps that succeeded.</li>
+  </ul>
+  <div data-opt="Deep dive: error names and catch output">
+    <ul>
+      <li><code>States.ALL</code> must stand alone and be the last retrier or catcher; <code>States.TaskFailed</code> matches everything except <code>States.Timeout</code>.</li>
+      <li><code>States.Runtime</code> (for example a path applied to null input) is never retried or caught, and <code>States.DataLimitExceeded</code> (over 256 KiB) is caught only when named explicitly.</li>
+      <li>Handle Lambda's transient service errors (<code>Lambda.ServiceException</code>, <code>Lambda.SdkClientException</code>) with a retrier on every Lambda task.</li>
+      <li><code>"ResultPath": "$.error"</code> adds the error to the original input instead of replacing it, so the fallback state still knows the order ID.</li>
+    </ul>
+  </div>
+
+  <h3>The saga pattern: undo instead of roll back</h3>
+  <p>A database transaction is all or nothing. Across services that each own their data (inventory table, payment provider, shipping partner) there is no shared transaction and no two-phase commit. A <b>saga</b> runs each step as a local transaction and, when a later step fails, runs <b>compensating actions</b> for the steps that already succeeded, newest first. In Step Functions the orchestration saga is a Catch on each forward step that points into a chain of compensation states.</p>
+  <p>Three rules make it safe: compensations must be <b>idempotent</b> and retried (they can run twice), the forward steps need an <b>idempotency key</b> (Day 3, Messaging semantics), and other readers can see the half-done state, because a saga gives <b>eventual consistency without isolation</b> (AWS suggests a semantic lock such as an order status of PENDING).</p>
+  <div class="anim" id="a-d3s08-saga"></div>
+
+  <h3>Map and Distributed Map</h3>
+  <div class="cmp"><div><h4>Map, inline mode</h4><ul>
+    <li>Iterates over a JSON array in the state input, inside the parent execution.</li>
+    <li>Every iteration's events land in the parent history (25,000 event cap) and the array must fit in 256 KiB.</li>
+    <li>Fine for tens of items. AWS points you to Distributed mode for more than 40 concurrent iterations.</li>
+  </ul></div><div><h4>Map, distributed mode</h4><ul>
+    <li>Each iteration (or batch, with <code>ItemBatcher</code>) is a <b>child execution</b>, Standard or Express, with its own history.</li>
+    <li><code>ItemReader</code> reads a large CSV or JSON file or a list of S3 objects; <code>ResultWriter</code> writes results to S3.</li>
+    <li>Up to <b>10,000 parallel child executions</b> (the default when <code>MaxConcurrency</code> is unset); cap it to protect downstream services.</li>
+    <li><code>ToleratedFailurePercentage</code> or <code>Count</code> lets a run of millions survive a few bad items. Parent must be Standard.</li>
+  </ul></div></div>
+  <p class="small">Cost lever: Distributed Map bills one state transition per child iteration, so batch items and use Express children for short per-item work.</p>
+
+  <h3>Variables and JSONata <span class="chip v">2024-11</span></h3>
+  <p>Since Nov 2024 <b>JSONata</b> expressions reshape data inside the state machine, and <code>Assign</code> stores <b>variables</b> that any later state can read. Together they remove most Pass states and "format the data" Lambda functions.</p>
+  <div data-opt="Deep dive: what JSONata and variables replace">
+    <p>Set <code>"QueryLanguage": "JSONata"</code> on the state machine or on one state. Expressions inside <code>{% %}</code> in <code>Arguments</code> and <code>Output</code> compute, filter and reshape data. This replaces the five-field JSONPath chain (<code>InputPath</code>, <code>Parameters</code>, <code>ResultSelector</code>, <code>ResultPath</code>, <code>OutputPath</code>), where carrying a value from state 1 to state 6 meant threading it through every state's output.</p>
+<pre><code>"Arguments": { "TableName": "Orders",
+  "Key": { "pk": { "S": "{% $states.input.orderId %}" } } },
+"Assign": { "total": "{% $sum($states.input.items.price) %}" }</code></pre>
+  </div>
+
+  <h3>Lambda durable functions <span class="chip new">C03 new</span> <span class="chip v">2025-12</span></h3>
+  <p>Launched on <b>2 Dec 2025</b>, a durable function is a regular Lambda function with durable execution turned on and the <b>Durable Execution SDK</b> wrapping its handler. You write sequential code; the SDK gives you a <code>DurableContext</code> with <b>durable operations</b>:</p>
+  <ul>
+    <li><code>step</code> runs business logic with retries and <b>checkpoints its result</b>.</li>
+    <li><code>wait</code> suspends for a duration: the invocation ends and <b>no compute is charged</b>.</li>
+    <li><code>create_callback</code> pauses until an external system calls <code>SendDurableExecutionCallbackSuccess</code> (or Failure); <code>wait_for_condition</code> polls. <code>invoke</code>, <code>parallel</code> and <code>map</code> fan out.</li>
+  </ul>
+  <p><b>How it survives a crash: checkpoint and replay.</b> When the function resumes after a wait, a callback or a failure, Lambda runs the handler <b>again from the top</b>. Each completed operation returns its stored result instead of running again, so the code fast-forwards to where it stopped. That is why code outside steps must be <b>deterministic</b>: anything that reads the clock, a random number, a UUID or an external system must sit inside a step, or a replay can take a different branch.</p>
+  <div class="anim" id="a-d3s08-durable"></div>
+  <div class="kv">
+    <b>Duration</b><span>Up to <b>1 year</b> when invoked asynchronously; each invocation inside it is still bound by the function timeout (15 min, now 30 min <span class="chip chg">Changed Nov 2026</span>). Started synchronously or by an event source mapping: capped at 30 minutes.</span>
+    <b>Per execution</b><span>3,000 durable operations, now <b>30,000</b> <span class="chip chg">Changed Oct 2026</span>; 256 KB per operation payload, now 1 MB; 100 MB stored in total.</span>
+    <b>Pricing model</b><span>Normal Lambda requests and duration (replays included), plus a charge per durable operation, per GB of checkpoint data written and per GB-month retained (retention 1-90 days after completion, default 14).</span>
+    <b>Idempotency</b><span>Invoking again with the same <b>durable execution name</b> returns the existing execution. Steps are at-least-once by default: a step that crashed before its checkpoint runs again.</span>
+  </div>
+  <div data-opt="Deep dive: operating durable functions safely">
+    <ul>
+      <li><b>Pin versions.</b> Invoke a version or alias, so an execution that started on version 7 replays on version 7. Do not rename steps or change what they do while executions are in flight: replay matches saved results by step, and a mismatch makes the execution fail or return wrong results.</li>
+      <li><b>Return values, not side effects.</b> A step's return value is checkpointed; a variable it changes through a closure is not, so on replay that variable keeps its initial value.</li>
+      <li><b>Attach a DLQ.</b> Unlike plain async invocations, Lambda does <b>not</b> retry a durable execution that ends FAILED, STOPPED or TIMED_OUT. A DLQ captures the original event; EventBridge status-change events give alerts.</li>
+      <li><b>Keep checkpoints small.</b> Store an S3 key in a step result, not the 5 MB document.</li>
+      <li><b>At launch</b> durable execution could be enabled only when the function was created, in a few runtimes; the SDK now covers JavaScript/TypeScript, Python, Java, Go, Rust and .NET.</li>
+    </ul>
+  </div>
+
+  <h3>Which engine for which workflow</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Requirement in the stem</th><th>Choose</th><th>Why</th></tr>
+    <tr><td>Many AWS services, visual history for auditors, non-idempotent steps, long waits</td><td>Step Functions <b>Standard</b></td><td>Exactly-once, 90-day history, .sync and callbacks, nothing to patch</td></tr>
+    <tr><td>Thousands of short, idempotent executions per second (IoT, stream enrichment, sync API backends)</td><td>Step Functions <b>Express</b></td><td>Priced per execution and duration, no transition-rate quota</td></tr>
+    <tr><td>Millions of S3 objects or rows in parallel</td><td><b>Distributed Map</b></td><td>10,000 parallel children, failure tolerance</td></tr>
+    <tr><td>Logic lives in Lambda, team wants plain code and unit tests; waits of days</td><td><b>Lambda durable functions</b></td><td>Steps, waits and callbacks in code; no compute charge while waiting</td></tr>
+  </table></div>
+  <p>AWS calls <b>hybrid</b> designs common: Step Functions coordinates the cross-service process, and a durable function runs one Lambda-heavy part of it.</p>
+
+  <div data-opt="Deep dive: what exactly-once does and does not promise">
+    <p>Standard's exactly-once applies to <b>state transitions inside Step Functions</b>: the service persists state after each step and will not run a step twice on its own. It does not reach into the services you call. If a Task has a Retry and the first attempt timed out after the payment provider had already charged the card, the retry charges it again unless you send an idempotency key. So even in Standard, design every retried Task to be idempotent, and keep Retry off steps that cannot be.</p>
+    <p>Express async is at-least-once for the <b>whole execution</b>: the service may start it twice, and it does not persist state between transitions. Synchronous Express is at-most-once: if it fails it is not restarted, and the caller (often API Gateway) sees the error. EventBridge Pipes accepts only Express workflows as an enrichment because it must call them synchronously and wait for the reply.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Model the saga in Step Functions Standard with SDK integrations for the data steps, a <b>Retry with backoff and jitter</b> on each transient error and a <b>Catch into compensations</b>. Start each execution with a <b>name derived from the business key</b> (the order ID) so a duplicate event cannot start a second saga. Use a callback with <code>HeartbeatSeconds</code> for any human or external wait.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Express is just a cheaper Standard." It drops .sync, callbacks, Distributed Map, the service-side history and exactly-once, and stops at 5 minutes.</li>
+    <li>"Exactly-once means my Lambda function never runs twice." A configured Retry runs it again; make retried tasks idempotent.</li>
+    <li>"I can switch a workflow from Express to Standard later." The type is fixed at creation; you create a new state machine.</li>
+    <li>"A durable function stays running while it waits." It suspends; the next invocation replays from the top and skips completed steps.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "wait for a manager, minutes to days" &rarr; .waitForTaskToken in Standard (or a durable callback). "Continue when the ECS task or Glue job finishes" &rarr; .sync. "High volume, short, idempotent, lowest cost" &rarr; Express. "Millions of objects in S3" &rarr; Distributed Map. "Undo the reservation if payment fails" &rarr; saga. "Workflows as code in Lambda" &rarr; durable functions.</li>
+    <li><b>Usual distractors:</b> Express with a callback or .sync; one long Lambda function that sleeps; SQS delay as a multi-day timer (15 minutes at most); Inline Map over millions of items.</li>
+    <li><b>Deciding detail:</b> over 5 minutes or non-idempotent steps rule out Express.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Step Functions or durable functions for a new order workflow?</dt><dd>If the workflow mostly calls AWS services and the business wants to see it as a diagram, Step Functions. If it is mostly custom logic in Lambda and the team lives in an IDE with unit tests, durable functions. AWS documents both as valid and often combined.</dd>
+    <dt>How do I stop a duplicate event from running the workflow twice?</dt><dd>Start Standard executions with a name built from the business key (Standard returns the running execution for the same name), or use the durable execution name in durable functions. Express does not deduplicate names.</dd>
+    <dt>What happens to running executions when I deploy a new definition?</dt><dd>Step Functions executions keep the definition they started with (use versions and aliases for controlled rollout). Durable functions replay on the version they were invoked on, which is why you invoke a version or alias and never rename steps of in-flight code.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="XJ80NBOwsow" data-title="AWS re:Invent 2025 - [NEW LAUNCH] Deep Dive on AWS Lambda durable functions (CNS380)" data-why="The service team explains checkpoint and replay, steps, waits and callbacks, with a live demo in code. Long (53 min): watch at 1.5x or stop after the first demo." data-min="53" data-src="AWS Events"></div>
+  <div class="teach"><p class="tq">Teach it back: explain Standard vs Express, the three integration patterns, and how a saga undoes a failed payment, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Standard runs up to a year, persists state after every step (exactly-once unless I retry), keeps 90 days of history and is billed per transition. Express runs up to 5 minutes, is at-least-once when asynchronous, logs only to CloudWatch Logs and is billed per execution and duration. A Task is request-response, .sync (wait for a job) or .waitForTaskToken (wait for a returned token); the last two need Standard. In an order saga, transient errors are retried with backoff and jitter, and a Catch sends a declined card into idempotent compensations, newest first: release the stock, cancel the order. A durable function does the same in code: steps are checkpointed, and after a wait or crash the handler replays and skips them.</div></div>
+  <div class="quiz" data-q="d3s08"></div>
+</section>

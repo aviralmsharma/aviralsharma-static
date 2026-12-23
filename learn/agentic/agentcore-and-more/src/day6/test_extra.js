@@ -1,0 +1,22 @@
+  function d6set(root, k, val){ var el = root.querySelector('[data-k="' + k + '"]'); if (!el) return false; if (el.type === 'checkbox') el.checked = val; else el.value = val; el.dispatchEvent(new Event(el.tagName === 'INPUT' && el.type === 'range' ? 'input' : 'change', {bubbles:true})); return true; }
+  var rl = document.getElementById('w-rl'); chk('calc w-rl', rl && rl.querySelector('.kpis'));
+  d6set(rl, 'rps', 40); chk('w-rl free tier throttles', /5 ok \/ 35 throttled/.test(rl.textContent), rl.querySelector('.kpis').textContent);
+  d6set(rl, 'tier', 'pro'); d6set(rl, 'tool', 'refund'); chk('w-rl tool limit binds', /10 ok \/ 30 throttled/.test(rl.textContent), rl.querySelector('.kpis').textContent);
+  d6set(rl, 'tier', 'blocked'); chk('w-rl rate=0 blocks', /0 ok \/ 40 throttled/.test(rl.textContent));
+  var oa = document.getElementById('w-outauth'); chk('outbound matrix rows ' + oa.querySelectorAll('table.mx tr').length, oa.querySelectorAll('table.mx tr').length === 9);
+  oa.querySelector('[data-f=user]').click(); chk('outbound matrix filter user', oa.querySelectorAll('table.mx tr').length === 5, String(oa.querySelectorAll('table.mx tr').length));
+  var pol = document.getElementById('w-pol'); chk('policy playground', pol && /DENY/.test(pol.querySelector('.pout').textContent), pol && pol.querySelector('.pout').textContent.slice(0, 200));
+  d6set(pol, 'approved', true); chk('playground: approval allows', /Decision ALLOW/.test(pol.querySelector('.pout').textContent.replace(/\s+/g, ' ')), pol.querySelector('.pout .meter').textContent);
+  d6set(pol, 'hdr', false); chk('playground: no session header fails', /Request fails/.test(pol.querySelector('.pout').textContent));
+  d6set(pol, 'hdr', true); d6set(pol, 'approved', false); d6set(pol, 'mode', 'LOG_ONLY'); chk('playground: log only', /would deny/.test(pol.querySelector('.pout').textContent));
+  d6set(pol, 'mode', 'ENFORCE'); d6set(pol, 'amount', 300); chk('playground: small refund allowed', /Decision ALLOW/.test(pol.querySelector('.pout').textContent.replace(/\s+/g, ' ')));
+  d6set(pol, 'tool', 'get'); d6set(pol, 'P1', false); chk('playground: default deny', /default deny/.test(pol.querySelector('.pout').textContent));
+  var ns = document.getElementById('w-ns'); chk('namespace builder', ns && /\/tenant\/acme\/preferences\/user-42\//.test(ns.textContent));
+  d6set(ns, 'slash', false); chk('namespace builder warns on missing slash', /never matches/.test(ns.textContent));
+  d6set(ns, 'scope', 'session'); chk('namespace builder session scope', /\/preferences\/user-42\/s-001\//.test(ns.textContent));
+  var kc = document.getElementById('w-kchoose'); kc.querySelector('[data-i]').click(); kc.querySelector('[data-i]').click(); chk('chooser leaf w-kchoose', /long-term/.test(kc.querySelector('.fix').textContent));
+  chk('greenlight matrix rows', document.querySelectorAll('#w-glvs table.mx tr').length === 9, String(document.querySelectorAll('#w-glvs table.mx tr').length));
+  chk('10 animations', document.querySelectorAll('.anim').length === 10, String(document.querySelectorAll('.anim').length));
+  chk('5 diagrams', document.querySelectorAll('.arch').length === 5, String(document.querySelectorAll('.arch').length));
+  chk('lab blocks', !!document.querySelector('.opt-blk[data-t^="Lab 6a"]') && !!document.querySelector('.opt-blk[data-t^="Lab 6b"]'));
+  chk('greenlight glossary from day 6', GLOSS.greenlight && GLOSS.greenlight.s === 'd6s4g' && !/first look/i.test(GLOSS.greenlight.t));

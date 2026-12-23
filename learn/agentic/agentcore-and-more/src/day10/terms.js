@@ -1,0 +1,21 @@
+/* Deep dive B (platform map) glossary and acronym additions (loaded on every page) */
+Object.assign(GLOSS, {
+  layermap:{t:'Layer map (platform map)', d:'A table of the layers every agent platform must cover (model access, framework, runtime, tool gateway, identity, memory, knowledge, guardrails, evaluation, observability, governance, data platform integration, pricing) with each vendor\'s product name per layer, a source and a date. Used to translate, not to score.', s:'d10s1'},
+  msfoundry:{t:'Microsoft Foundry', d:'Microsoft\'s AI platform, formerly Azure AI Foundry. Foundry Agent Service runs prompt agents, voice-based prompt agents and hosted (container) agents, with Toolboxes, guardrails, memory (preview), observability and Entra identity. As of Dec 2026.', s:'d10s3'},
+  gemplat:{t:'Gemini Enterprise Agent Platform', d:'Google Cloud\'s developer platform for agents, announced at Google Cloud Next 2026 as "the evolution of Vertex AI"; the Dec 2026 docs call it the Gemini platform. Includes ADK, Studio, Agent Runtime (formerly Vertex AI Agent Engine), Memory Bank, Agent Registry, Agent Identity, Agent Gateway and Model Armor.', s:'d10s4'},
+  modelarmor:{t:'Model Armor', d:'A Google Cloud service that screens LLM prompts and responses for prompt injection and jailbreaks, harmful content and sensitive data, with configurable templates and thresholds. Google says it also works for apps in other clouds. AWS counterpart: Bedrock Guardrails.', s:'d10s4'},
+  agentbricks:{t:'Agent Bricks', d:'Databricks\' developer agent platform (expanded at Data + AI Summit 2026): any framework or harness, any model, Agent Runtime on Databricks Apps, Databricks Sandbox, Lakebase-backed memory and sessions, MLflow tracing and evaluation, Unity AI Gateway and Unity Catalog governance.', s:'d10s5'},
+  unitycat:{t:'Unity Catalog', d:'Databricks\' governance layer for data and AI assets: permissions and lineage for tables, files, models and, since 2026, agents, tools and MCP servers. Unity AI Gateway (Unity Gateway in the docs) adds model and tool routing, budgets, guardrails and usage tracking.', s:'d10s5'},
+  cortexagents:{t:'Cortex Agents', d:'Snowflake\'s managed agent service: an agent object bundles a model, tools (Cortex Analyst for SQL over semantic views, Cortex Search, code execution, custom tools, MCP connectors) and instructions, and Snowflake runs the plan, use tools, reflect loop under Snowflake roles.', s:'d10s6'},
+  claudemanaged:{t:'Claude Managed Agents', d:'Anthropic\'s pre-built agent harness running in managed infrastructure (beta, Dec 2026): agent, environment, session and events. Available on the Claude API, Amazon Bedrock (AWS operates it; built-in tools run in AgentCore Runtime in your account), Claude Platform on AWS and Google Cloud.', s:'d10s7'},
+  agentforce:{t:'Salesforce Agentforce', d:'Salesforce\'s AI agent platform for agents that work inside Salesforce (service, sales, field service, employee and IT use cases). Agentforce Builder (Feb 2026) runs on an enhanced Atlas Reasoning Engine; Agent Script adds hybrid reasoning.', s:'d10s8'},
+  coexist:{t:'Coexistence pattern', d:'A design where the customer keeps an existing platform (often a data platform such as Databricks or Snowflake) and adds agents on AWS that call it through one governed tool, or where it calls Bedrock. Each side stays the system of record for its own layer.', s:'d10s9'},
+  datagravity:{t:'Data gravity', d:'The pull that large, governed data sets exert on where compute runs: moving data is slow, costly and a governance risk, so agents that read a lot of it either run close to it or call it through one governed tool.', s:'d10s9'}
+});
+ABBR_EXTRA.push({
+  'APIM':'Azure API Management - Microsoft\'s API gateway; its AI gateway capabilities govern model, MCP and A2A traffic.',
+  'DAIS':'Data + AI Summit - Databricks\' annual conference (June).',
+  'FIPS':'Federal Information Processing Standards - US government security standards for cryptographic modules.',
+  'UDF':'User-defined function - a custom function registered in a database, usable as an agent tool in Snowflake.',
+  'UC':'Unity Catalog - Databricks\' governance layer for data and AI assets.'
+});

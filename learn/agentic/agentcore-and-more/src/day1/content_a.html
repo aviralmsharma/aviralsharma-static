@@ -1,0 +1,316 @@
+<!-- ================= D1S0 START ================= -->
+<section class="sec" id="d1s0" data-lv="lt">
+  <div class="sec-h"><span class="lv lt">GO</span><h2>Start here: how the 8 days work</h2><span class="meta">6 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> over 8 days of about 2 hours you go from "what is an agent" to designing a governed, multi-agent system on Bedrock and AgentCore, and each day uses only what earlier days taught.</p>
+
+  <h3>The stack you will learn, bottom to top</h3>
+  <p class="small">Every agent system a startup builds has these layers. Click a layer to jump to the day that teaches it.</p>
+  <div class="stack">
+    <a href="day8.html"><b>Architectures and business value</b><span>Reference designs (support, research, coding, data, voice, SaaS), the competitive landscape, the business case</span><em>Day 8</em></a>
+    <a href="day7.html"><b>Production</b><span>Observability, evaluation, security, multi-tenancy, cost, reliability</span><em>Day 7</em></a>
+    <a href="day6.html"><b>Platform II: connect and govern</b><span>AgentCore Gateway, Identity, Policy, Memory, Registry, Payments</span><em>Day 6</em></a>
+    <a href="day5.html"><b>Platform I: run</b><span>AgentCore Harness, Runtime, Code Interpreter, Browser, pricing</span><em>Day 5</em></a>
+    <a href="day4.html"><b>Protocols</b><span>MCP (agent to tools), A2A (agent to agent), AG-UI (agent to UI), Skills, payments, tool design</span><em>Day 4</em></a>
+    <a href="day3.html"><b>Multi-agent design</b><span>Patterns, Swarm, Graph, agents as tools, failure modes, durable agents</span><em>Day 3</em></a>
+    <a href="day2.html"><b>Agent frameworks</b><span>Strands Agents in depth, Claude Code and the Claude Agent SDK, the other frameworks</span><em>Day 2</em></a>
+    <a href="#d1s1"><b>Agents and models</b><span>The agent loop, tool use, Bedrock APIs, model choice, quotas, caching</span><em>Today</em></a>
+  </div>
+  <p class="small">Why protocols come before the platform: AgentCore Runtime speaks HTTP, MCP, A2A and AG-UI, Gateway is an MCP server, and Identity is OAuth. Learning the protocols first makes Days 5 and 6 much shorter.</p>
+
+  <h3>How each section is built</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Part</th><th>What to do with it</th></tr>
+    <tr><td class="nw">Animation</td><td><b>Step</b> through it. When a yellow <b>Predict</b> box appears, answer in your head before you reveal.</td></tr>
+    <tr><td class="nw">Diagram</td><td>AWS-style architecture with official icons. Step through the numbered flow. Tiles with an orange <b>&#8644;</b> badge can be swapped in place (click the tile or use the menu); the notes below the diagram say what changes. "Dark canvas" switches the background.</td></tr>
+    <tr><td class="nw">Misconceptions</td><td>The wrong beliefs customers and colleagues bring. Exams love these.</td></tr>
+    <tr><td class="nw">Talk track</td><td>What to say to a startup CTO in about a minute.</td></tr>
+    <tr><td class="nw">Likely questions</td><td>What a CTO or another SA will ask, with answers.</td></tr>
+    <tr><td class="nw">Mini quiz</td><td>5 questions; every option explains why it is right or wrong. 80% marks the section <span class="badge ready">Ready</span>. Chips show which exam a question serves.</td></tr>
+  </table></div>
+  <div class="legend" style="font-size:.84rem">
+    <span><span class="chip aws">AWS</span> AWS-specific</span>
+    <span><span class="chip v">v</span> version-dependent</span>
+    <span><span class="chip prev">Preview</span> preview or gated preview, may change</span>
+    <span><span class="chip chg">Changed 2026</span> older blogs and samples say otherwise</span>
+    <span><span class="chip bd">Beyond</span> depth for Q&amp;A</span>
+    <span><span class="chip opt">[Optional]</span> safe to skip; "Hide optional" in the sidebar hides them all</span>
+    <span><span class="g" data-g="agent">dotted words</span> show a definition on hover</span>
+  </div>
+
+  <h3>The 8 days as a map</h3>
+  <p class="small">Click a box to open that day. Arrows read "is needed to understand".</p>
+  <div id="cmap" class="cmap"></div>
+
+  <h3 id="planh">Today's plan</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <div class="callout tip"><b class="h">Your three exams</b>This guide is written to also prepare you for <span class="chip aip">AIP-C01</span> AWS Certified Generative AI Developer - Professional, <span class="chip aib">AIB-C01</span> AWS Certified AI Business Strategist and <span class="chip cca">CCAR-F</span> Claude Certified Architect - Foundations. Each day ends with an <b>Exam lens</b> box, quiz questions carry exam chips, and the <a href="index.html#exam">hub</a> runs a timed practice exam in each style. Where Claude's names differ from AWS names, a <b>Claude lens</b> box says so.<br><span class="small">AIP-C01 calibration: 300 USD, domain weights 31 / 26 / 20 / 12 / 11%. AgentCore appears only in the in-scope services list, not in any task statement, while Strands, Agent Squad, MCP and Step Functions are named in task text, so weight those above AgentCore internals.</span></div>
+
+  <h3>After the 8 days: five optional deep dives</h3>
+  <p class="small">The core days teach one path through the AWS stack. The deep dives are reference pages for the questions that come after: how models differ, what the same product is called on other platforms, where data goes, and how to control cost. Read them in any order once the 8 days are done; the day pages link into them where a topic goes deeper.</p>
+  <ul class="small">
+    <li><a href="day9.html">Deep dive A: Model atlas: closed and open weight</a> - Claude, GPT and gpt-oss, Gemini and Gemma, Nova and Ergo, and the open-weight families, side by side.</li>
+    <li><a href="day10.html">Deep dive B: Platform map: AWS and the alternatives</a> - Microsoft Foundry, Google's agent platform, Databricks, Snowflake, OpenAI and Anthropic, mapped layer by layer to AWS.</li>
+    <li><a href="day11.html">Deep dive C: Data for agents: storage, residency, privacy, guardrails</a> - vector stores, cross-Region inference, retention modes and guardrails in depth.</li>
+    <li><a href="day12.html">Deep dive D: Gateways, routers, caching and cost</a> - LiteLLM, OpenRouter and other gateways, prompt caching in depth, cost control.</li>
+    <li><a href="day13.html">Deep dive E: AI-assisted development: Kiro, Claude Code, Cursor</a> - coding agents, how to run them on Bedrock and how to govern them in a team.</li>
+  </ul>
+  <p class="small">Official hands-on after the guide: the <a href="https://catalog.workshops.aws/agentcore-getting-started/en-US">Getting started with AgentCore</a> workshop (about 4 hours, pinned to AgentCore CLI 1.3.0; the workshop says "do not run agentcore update") and <a href="https://catalog.workshops.aws/agentcore-deep-dive/en-US">Diving Deep into Bedrock AgentCore</a> (for readers who already know AgentCore).</p>
+
+  <div class="callout mis"><b class="h">What changed in 2026 (so older material will mislead you)</b><ul>
+    <li><b>AgentCore Gateway</b> is no longer "MCP tools only": it also passes HTTP and A2A traffic through and routes model calls (Day 6). <b>Amazon Bedrock Gateway</b> is a different product (gated preview) that sets dollar budgets per user.</li>
+    <li><b>AgentCore Runtime</b> runs x86_64 as well as ARM64 since Nov 2026, starts sessions from snapshots (about 2 s P75), and has an EC2-based "Instances" option with 14-day sessions and GPUs (Day 5).</li>
+    <li>The Python starter toolkit (<code>agentcore configure/launch</code>) is deprecated; use the npm <code>@aws/agentcore</code> CLI. <code>strands-agents-tools</code> is deprecated too (Day 2).</li>
+    <li><b>MCP 2026-07-28</b> is stateless (no initialize handshake, no session header) and <b>A2A 1.0</b> changed its wire format (Day 4).</li>
+    <li><b>Claude Opus 5.6 and Sonnet 5.6</b> launched on Bedrock on 2026-12-21: thinking is always on, forced tool choice is rejected, and Opus 5.6 needs a data retention mode (today, <a href="#d1s6">The model catalog for agents</a>).</li>
+    <li><b>Bedrock Agents (classic)</b> is closed to new accounts since 2026-07-30; new builds go to AgentCore Harness or to your own code on AgentCore Runtime.</li>
+  </ul></div>
+</section>
+
+<!-- ================= D1S1 WHAT AN AGENT IS ================= -->
+<section class="sec" id="d1s1" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>What an agent is</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an <span class="g" data-g="agent">agent</span> is a model in a loop: it reads the goal and the conversation, decides whether to call a <span class="g" data-g="tool">tool</span>, your code runs the tool and hands back the result, and this repeats until the model answers or a limit stops it.</p>
+
+  <h3>The parts</h3>
+  <p class="small">Each card: a small picture of the idea, what it is, and why it matters later.</p>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="45" y="20" width="60" height="40" rx="8"/><text x="75" y="44" text-anchor="middle" font-size="11">model</text><path d="M75,60 C75,86 20,86 20,48 C20,14 60,10 66,18" fill="none" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><rect class="bx" x="108" y="66" width="38" height="22" rx="4"/><text x="127" y="81" text-anchor="middle" font-size="9">tool</text><line x1="100" y1="58" x2="116" y2="66" style="stroke:var(--muted)" stroke-width="1.4" marker-end="url(#va)"/><text x="20" y="92" class="m" font-size="8">loop until done</text></svg></div><div><h4>Agent</h4><p>Model + instructions + tools + a loop (+ memory). The model picks the next step; your code executes it. Without the loop and tools you have a chatbot, not an agent.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="14" width="130" height="68" rx="6"/><text x="18" y="30" font-size="9" font-weight="700">get_order</text><text x="18" y="44" class="m" font-size="8">"Look up an order by id"</text><text x="18" y="60" font-size="8" style="font-family:var(--mono)">{"order_id": string}</text><text x="18" y="74" class="m" font-size="8">name + description + schema</text></svg></div><div><h4>Tool</h4><p>A function described by a name, a description and a JSON input schema. The model only <i>asks</i> for a call; your code validates the input and runs it. The description is how the model decides when to use it (Day 4 covers tool design).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="10" width="130" height="16" rx="3" style="fill:#e7157b"/><text x="75" y="22" text-anchor="middle" class="w" font-size="9">system prompt</text><rect x="10" y="30" width="130" height="14" rx="3" style="fill:#2d6be0"/><text x="75" y="41" text-anchor="middle" class="w" font-size="8">user: refund order 123?</text><rect x="10" y="48" width="130" height="14" rx="3" style="fill:#8a3ffc"/><text x="75" y="59" text-anchor="middle" class="w" font-size="8">assistant: tool_use get_order</text><rect x="10" y="66" width="130" height="14" rx="3" style="fill:#159a5a"/><text x="75" y="77" text-anchor="middle" class="w" font-size="8">user: tool_result {...}</text><text x="75" y="92" text-anchor="middle" class="m" font-size="8">all resent every turn</text></svg></div><div><h4>Context</h4><p>Everything the model sees on a turn: system prompt, tool definitions, the whole conversation including tool results. It is resent on every call, which is why agent cost grows with each step (next section).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="34" width="36" height="24" rx="4"/><text x="26" y="50" text-anchor="middle" font-size="8">step 1</text><rect class="bx" x="57" y="34" width="36" height="24" rx="4"/><text x="75" y="50" text-anchor="middle" font-size="8">step 2</text><rect class="bx" x="106" y="34" width="36" height="24" rx="4"/><text x="124" y="50" text-anchor="middle" font-size="8">step 3</text><line x1="44" y1="46" x2="56" y2="46" style="stroke:var(--muted)" stroke-width="1.4" marker-end="url(#va)"/><line x1="93" y1="46" x2="105" y2="46" style="stroke:var(--muted)" stroke-width="1.4" marker-end="url(#va)"/><text x="75" y="80" text-anchor="middle" class="m" font-size="8">path fixed in code</text></svg></div><div><h4>Workflow</h4><p>Models and tools wired along a path your code fixes in advance. Anthropic's "Building effective agents" separates <i>workflows</i> (predefined code paths) from <i>agents</i> (the model directs its own process). Most production systems mix both (Day 3).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="12" y="14" width="56" height="20" rx="4" style="fill:#e5484d"/><text x="40" y="28" text-anchor="middle" class="w" font-size="8">max turns</text><rect x="82" y="14" width="56" height="20" rx="4" style="fill:#e2680a"/><text x="110" y="28" text-anchor="middle" class="w" font-size="8">token budget</text><rect x="12" y="42" width="56" height="20" rx="4" style="fill:#8a3ffc"/><text x="40" y="56" text-anchor="middle" class="w" font-size="8">timeout</text><rect x="82" y="42" width="56" height="20" rx="4" style="fill:#2d6be0"/><text x="110" y="56" text-anchor="middle" class="w" font-size="8">human approval</text><rect x="46" y="70" width="58" height="20" rx="4" style="fill:#159a5a"/><text x="75" y="84" text-anchor="middle" class="w" font-size="8">model says done</text></svg></div><div><h4>Stop conditions</h4><p>The loop ends when the model answers without a tool call, or when a limit trips: maximum turns, a token or cost budget, a timeout, a guardrail, or a pause for human approval. A production agent always has the limits, not only the happy path.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="12" width="60" height="70" rx="6"/><text x="40" y="28" text-anchor="middle" font-size="9" font-weight="700">short-term</text><text x="40" y="44" text-anchor="middle" class="m" font-size="8">this session</text><text x="40" y="58" text-anchor="middle" class="m" font-size="8">turns, results</text><rect class="bx" x="80" y="12" width="60" height="70" rx="6"/><text x="110" y="28" text-anchor="middle" font-size="9" font-weight="700">long-term</text><text x="110" y="44" text-anchor="middle" class="m" font-size="8">across sessions</text><text x="110" y="58" text-anchor="middle" class="m" font-size="8">facts, prefs</text></svg></div><div><h4>Memory</h4><p>Short-term memory is the conversation of one session. Long-term memory is what survives sessions: user preferences, extracted facts, summaries. A model has no memory of its own; something outside it stores and re-injects context (AgentCore Memory, Day 6).</p></div></div>
+  </div>
+
+  <div class="anim" id="a-loop"></div>
+
+  <h3>How much should the agent decide on its own?</h3>
+  <p>AWS's <span class="g" data-g="scopes">Agentic AI Security Scoping Matrix</span> <span class="chip aws">AWS</span> sorts agent systems into four scopes by agency. It is a first look here; Day 7 maps the security controls to each scope.</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Scope</th><th>What the agent may do</th><th>Example</th></tr>
+    <tr><td class="nw">1 No agency</td><td>Read-only along fixed paths, started by a human; a human takes every action</td><td>Calendar agent finds free slots; support reply drafts for a human to send</td></tr>
+    <tr><td class="nw">2 Prescribed agency</td><td>Can change systems, but a human approves every consequential action</td><td>Calendar agent books after you approve; refund agent where a human approves each refund</td></tr>
+    <tr><td class="nw">3 Supervised agency</td><td>Started by a human, then acts on its own within bounds; humans can intervene</td><td>Calendar agent books automatically once asked</td></tr>
+    <tr><td class="nw">4 Full agency</td><td>Starts and runs work on its own, continuously; humans audit after the fact</td><td>Another agent triggers it and it books 6 people unprompted; autonomous ops agent remediating incidents</td></tr>
+  </table></div>
+  <p class="small">The calendar examples are the ones AWS uses for the matrix.</p>
+  <p class="small">As scope rises, the human's job moves from approving each action to auditing outcomes, and the controls have to move from the prompt into infrastructure.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"The model runs the tool."</b> It never does. It returns a request (name + JSON input); your code decides whether and how to run it. That is the main security boundary.</li>
+    <li><b>"An agent is a chatbot with RAG."</b> Retrieval answers questions; an agent takes steps and actions in a loop. RAG can be one of its tools.</li>
+    <li><b>"More autonomy is always better."</b> Each step adds cost, latency and a chance to go wrong. Anthropic, OpenAI and LangChain all advise starting with the simplest thing that works (Day 3).</li>
+  </ul></div>
+
+  <details class="say" open><summary>Talk track: what is an agent, for a CTO</summary><div class="in">
+    <p>"An agent is a model running in a loop with tools. You give it a goal and some functions it may use; on each turn it decides the next step, our code executes that step, and the result goes back in. It stops when it has the answer or hits a limit we set. Two things make it production-grade: limits and checks in code, not just in the prompt, and an honest look at how much autonomy the use case really needs. Most teams start with a workflow plus one or two agentic steps, and widen from there."</p>
+  </div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is a fixed pipeline with an LLM step an agent?</dt><dd>No, that is a workflow. It becomes agentic when the model chooses the next step or tool. Both are valid; workflows are cheaper and more predictable.</dd>
+    <dt>Where do the limits live?</dt><dd>In the loop that runs the model: the framework (Strands, LangGraph), a managed harness (AgentCore Harness has iteration, token and timeout limits) or your own code. Not in the system prompt.</dd>
+    <dt>Can the model call our database directly?</dt><dd>Only through a tool your code exposes. That code owns validation, credentials and authorization.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="F8NKVhkZZWI" data-title="What are AI Agents?" data-ch="IBM Technology" data-len="length not checked" data-min="10" data-why="L100 definition: reasoning, tool use, memory."></div>
+  <div class="yt" data-id="4LINhsEZEDI" data-title="4 Types of AI Agent Loops: From Human-Led to Autonomous" data-ch="IBM Technology" data-len="9 min" data-min="9" data-why="The loop and the autonomy levels from human-led to autonomous."></div>
+  <div class="teach"><p class="tq">Teach it back: explain the agent loop and why "the model runs the tool" is wrong, in 60 seconds.</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The model gets the goal, instructions, tool definitions and the conversation. It either answers, or returns a tool request: a tool name and JSON input. My code validates that request, runs the function with its own credentials, and sends the result back as the next message. The loop repeats until the model answers without a tool call or a limit (turns, tokens, time, approval) stops it. Because the code runs the tools, the code is where we enforce permissions and checks.</div></div>
+  <div class="quiz" data-q="d1s1"></div>
+</section>
+
+<!-- ================= D1S2 TOKENS ================= -->
+<section class="sec" id="d1s2" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>Tokens, context and cost basics</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> models bill and limit by <span class="g" data-g="token">tokens</span>, an agent resends its whole growing context on every step, so agents use about 4x the tokens of a chat and multi-agent systems about 15x (Anthropic's measurement).</p>
+
+  <h3>Three numbers to keep in your head</h3>
+  <div class="kpis">
+    <div><b>4x</b><span>tokens an agent uses vs a chat interaction (Anthropic, multi-agent research post)</span></div>
+    <div><b>15x</b><span>tokens a multi-agent system uses vs a chat interaction (same source)</span></div>
+    <div><b>1M / 128K</b><span>context window / max output of Claude Opus and Sonnet 5.6 on Bedrock (model cards)</span></div>
+  </div>
+  <ul>
+    <li><b>Input and output are priced separately</b>, and output costs several times more per token. Prices change, so the guide teaches how to read them, not fixed numbers.</li>
+    <li><b>Everything is resent.</b> On turn N the model reads the system prompt, every tool definition and all N-1 earlier turns including tool results. A long tool result (a 20-page document, a big JSON) is paid for on every later turn too.</li>
+    <li><b>The <span class="g" data-g="ctx">context window</span> is a ceiling, not a target.</b> Accuracy drops as input grows, well before the limit: <span class="g" data-g="ctxrot">context rot</span> (Chroma measured it across 18 models).</li>
+  </ul>
+  <div id="w-tokens"></div>
+
+  <div class="callout tip"><b class="h">First look: context engineering</b>Anthropic frames the core job of agent building as <span class="g" data-g="ctxeng">context engineering</span>: at each step, give the model the smallest set of high-signal tokens it needs. Tactics you will meet later: trimming or summarizing old turns (Day 2), sub-agents that return short summaries (Day 3), concise tool results (Day 4), memory instead of replaying history (Day 6), prompt caching for the parts that repeat (<a href="#d1s9">Prompt caching</a>).</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A 1M-token window means we never need memory or retrieval."</b> Bigger inputs cost more on every turn and get less accurate (context rot). Curate instead.</li>
+    <li><b>"Output tokens are a rounding error."</b> They are the expensive side of the price list, and on Bedrock some models count them 10x against your quota (<a href="#d1s5">Model IDs, profiles, quotas</a>).</li>
+    <li><b>"Multi-agent is cheaper because each agent is small."</b> Each agent has its own context and loop. Anthropic measured about 15x the tokens of chat for its multi-agent system.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why the agent bill surprises people</summary><div class="in"><p>"With a chatbot you pay for one question and one answer. An agent re-reads the whole conversation, including every tool result, on every step. Ten steps with a big document in the middle means you pay for that document ten times. That is why we design for short tool results, summaries and caching from day one, and why we measure tokens per task before we scale."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How many tokens is a page of text?</dt><dd>Very roughly 500-800 for dense English. Use the model's own token counts from the response <code>usage</code> fields rather than estimates.</dd>
+    <dt>Can we count tokens before sending?</dt><dd>Bedrock has a Count tokens feature, but the model cards list it as not supported on Claude Opus and Sonnet 5.6 and on Ergo. On those models, read <code>usage</code> after the call and budget from measured runs.</dd>
+    <dt>Is the cost growth quadratic?</dt><dd>Input cost grows with the sum of all earlier context, so a long loop without trimming grows faster than linearly. Caching and trimming flatten it.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: why does a 10-step agent cost much more than 10 chat answers?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model">Each step resends the whole context: system prompt, tool definitions and every earlier turn and tool result. So step 10 pays for everything that happened in steps 1-9 again. Large tool results are paid for on every later step. Ten chat answers each start nearly empty.</div></div>
+  <div class="quiz" data-q="d1s2"></div>
+</section>
+
+<!-- ================= D1S3 TOOL USE ON BEDROCK ================= -->
+<section class="sec" id="d1s3" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Tool use on Bedrock (Converse)</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> with the <span class="g" data-g="converse">Converse API</span> you send tool specs in <code>toolConfig</code>; when the model wants a tool the response has <code>stopReason: "tool_use"</code> and a <code>toolUse</code> block; your code runs it and sends a <code>toolResult</code> block back with the same <code>toolUseId</code>.</p>
+
+  <h3>One round trip, block by block</h3>
+  <div class="anim" id="a-converse"></div>
+
+  <h3>The pieces you write</h3>
+<pre class="cp"><code><span class="c"># boto3, bedrock-runtime. Shapes from the Converse API reference.</span>
+import boto3
+from botocore.config import Config
+client = boto3.client("bedrock-runtime", region_name="us-east-1",
+                      config=Config(retries={"max_attempts": 5, "mode": "adaptive"}))
+tool_config = {"tools": [{"toolSpec": {
+    "name": "get_order",
+    "description": "Look up an order by its id. Returns status, amount and date.",
+    "inputSchema": {"json": {"type": "object",
+        "properties": {"order_id": {"type": "string"}},
+        "required": ["order_id"]}}}}]}
+messages = [{"role": "user", "content": [{"text": "Can I get a refund for order 123?"}]}]
+resp = client.converse(modelId="us.anthropic.claude-sonnet-5-6", messages=messages,
+                       toolConfig=tool_config, inferenceConfig={"maxTokens": 1024})
+if resp["stopReason"] == "tool_use":
+    msg = resp["output"]["message"]; messages.append(msg)          <span class="c"># keep the assistant turn</span>
+    use = next(b["toolUse"] for b in msg["content"] if "toolUse" in b)
+    <span class="c"># validate use["input"] here: model output is untrusted input to your code</span>
+    result = {"status": "shipped", "amount": 49.0}                   <span class="c"># your real lookup</span>
+    messages.append({"role": "user", "content": [{"toolResult": {
+        "toolUseId": use["toolUseId"], "content": [{"json": result}]}}]})
+    resp = client.converse(modelId="us.anthropic.claude-sonnet-5-6", messages=messages,
+                           toolConfig=tool_config, inferenceConfig={"maxTokens": 1024})</code></pre>
+  <p class="small">Model IDs move fast: check <code>aws bedrock list-inference-profiles</code> before you copy one. Claude 5.x models need a cross-Region profile ID such as <code>us.</code> or <code>global.</code> (<a href="#d1s5">Model IDs, profiles, quotas</a>). No <code>temperature</code> here on purpose: Claude 5.6 accepts only 1.0 (<a href="#d1s6">The model catalog for agents</a>).</p>
+
+  <h3>Fields and values to know</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Item</th><th>Values / shape</th><th>Note</th></tr>
+    <tr><td class="nw"><code>toolChoice</code></td><td><code>auto</code> (default), <code>any</code> (must call some tool), <code>tool</code> (must call the named tool)</td><td>Claude Opus 5.6, Sonnet 5.6 and Fable 5.2 accept only <code>auto</code> (and <code>none</code> on Messages): forcing a tool returns HTTP 400. Test older Claude models before you rely on forcing. <span class="chip chg">Changed 2026</span></td></tr>
+    <tr><td class="nw"><code>stopReason</code></td><td><code>end_turn</code>, <code>tool_use</code>, <code>max_tokens</code>, <code>stop_sequence</code>, <code>guardrail_intervened</code>, <code>content_filtered</code>, <code>malformed_model_output</code>, <code>malformed_tool_use</code>, <code>model_context_window_exceeded</code></td><td>Your loop branches on this. <code>max_tokens</code> means the answer was cut off.</td></tr>
+    <tr><td class="nw"><code>toolResult.status</code></td><td><code>success</code> | <code>error</code></td><td>Send tool errors back as results so the model can recover. The API reference lists the field for Amazon Nova and Claude 3 and 4 models; with other models put the error text in the content.</td></tr>
+    <tr><td class="nw">usage</td><td><code>inputTokens</code>, <code>outputTokens</code>, <code>totalTokens</code>, <code>cacheReadInputTokens</code>, <code>cacheWriteInputTokens</code></td><td>Log these per step; they are your cost meter.</td></tr>
+  </table></div>
+
+  <h3>Structured outputs: JSON that always matches</h3>
+  <ul>
+    <li><b>Converse:</b> <code>outputConfig.textFormat</code> with a JSON schema makes the reply itself schema-valid. <b>Strict tools:</b> <code>"strict": true</code> on a tool makes its <i>input</i> schema-valid. Claude's InvokeModel body uses <code>output_config.format</code>; open-weight models use <code>response_format</code>.</li>
+    <li>Rules that bite: every object needs <code>additionalProperties: false</code>; a new schema compiles once (up to about 90 s), so set the client read timeout to 120 s or more; compiled grammars are cached for 24 hours. Supported on Claude 5.x and Ergo; not on Nova 2 Lite. <span class="chip aws">AWS</span></li>
+    <li>Limits: at most 12 optional and 16 union-typed properties per schema (no limit on Opus and Sonnet 5.6, which allow 256 strict tools and 500 properties). Structured outputs cannot be combined with Anthropic citations (HTTP 400); they do work with cross-Region inference and batch. <span class="chip v">v</span></li>
+    <li>On models later than Claude 5.5, Anthropic adds a stop reason <code>schema_enforcement_failed</code> for output that never matched: discard it and do not run its tool calls (<a href="#d1s10">The Claude Messages API</a>).</li>
+  </ul>
+  <div class="callout aws"><b class="h">Always set maxTokens</b>Bedrock reserves <i>input + maxTokens</i> from your tokens-per-minute quota when each request starts. Leaving it unset reserves the model's maximum and is the classic cause of surprise <code>ThrottlingException</code>s. Details in <a href="#d1s5">Model IDs, profiles, quotas</a>.</div>
+
+  <div class="callout tip"><b class="h">Model lens: tool use is the same loop, the edges differ</b>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Family on Bedrock</th><th>What differs for tool use</th></tr>
+      <tr><td class="nw">Claude Opus/Sonnet 5.6, Fable 5.2</td><td><code>tool_choice</code> auto or none only; strict tools and structured outputs; server-side tools limited to tool search</td></tr>
+      <tr><td class="nw">OpenAI GPT-5.6 Sol, gpt-oss</td><td>GPT-5.6 Sol on Converse rejects documents and images inside <code>toolResult</code> (ValidationException): send documents through Responses <code>input_file</code>. gpt-oss-120b reasons by default (low/medium/high)</td></tr>
+      <tr><td class="nw">Google Gemma 4</td><td>Native function calling, but served only on bedrock-mantle (<code>/openai/v1</code>, Responses and Chat Completions), so no Converse. Gemini is not on Bedrock</td></tr>
+      <tr><td class="nw">Amazon Nova 2 Lite, Ergo</td><td>Nova 2 Lite: client tools, no structured outputs, reasoning off by default. Ergo-1.0: client tools, a web-search server tool, structured outputs</td></tr>
+      <tr><td class="nw">Open weight (DeepSeek V3.2, Qwen3 Coder Next, Mistral Large 3, Llama 4)</td><td>DeepSeek V3.2 and Qwen3 Coder Next on mantle: client tools yes, server-side tools no; structured output through <code>response_format</code>. Mistral Large 3: Converse, Invoke, Chat Completions (no Responses). Llama 4 Maverick: Converse and Invoke only</td></tr>
+    </table></div>
+    <a href="day9.html#d9s1">Deep dive A: How to read a model</a></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"The tool input is safe because our schema is strict."</b> A schema guarantees shape, not intent. A prompt-injected request can still be well-formed. Authorize the action in code (Day 7).</li>
+    <li><b>"Force the tool with toolChoice for reliability."</b> On the newest Claude models that returns 400. Ask for the tool in the prompt, use strict tools, or structured outputs instead.</li>
+    <li><b>"Drop the assistant message and just send the tool result."</b> The <code>toolResult</code> must follow the assistant turn that contains the matching <code>toolUse</code>; keep the history intact.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: tool calling in one breath</summary><div class="in"><p>"We describe each function to the model as a name, a description and a JSON schema. When the model wants one, Bedrock returns a tool request instead of text; our code checks it, runs it and returns the result, and the model continues. The same request shape works across Claude, Nova, OpenAI and the open-weight models through the Converse API, so switching models is a config change."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can the model call two tools at once?</dt><dd>A response can contain more than one <code>toolUse</code> block; answer each with its own <code>toolResult</code> in the next user message. Frameworks such as Strands run them concurrently (Day 2).</dd>
+    <dt>Converse or InvokeModel?</dt><dd>Converse for one shape across models; InvokeModel when you need a provider-specific feature in its native body. Both are on bedrock-runtime.</dd>
+    <dt>How do I stream?</dt><dd><code>ConverseStream</code> in the SDK (the AWS CLI does not stream). Events: messageStart, contentBlockStart, contentBlockDelta, contentBlockStop, messageStop, metadata.</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Lab 1: Converse tool use with boto3" data-min="30">
+    <h3>Lab 1: a two-tool loop with Converse <span class="chip aws">AWS</span></h3>
+    <p>Run in a sandbox account only. Needs Python 3.10+, <code>pip install "boto3&gt;=1.34"</code>, credentials for a role allowed <code>bedrock:InvokeModel</code> on the profile you use, and Anthropic model access in that account (a one-time use-case form). Nothing to clean up: this lab creates no resources.</p>
+<pre class="cp"><code>import json, boto3
+from botocore.config import Config
+MODEL = "us.anthropic.claude-haiku-5-5"   <span class="c"># check: aws bedrock list-inference-profiles</span>
+c = boto3.client("bedrock-runtime", region_name="us-east-1",
+                 config=Config(retries={"max_attempts": 5, "mode": "adaptive"}))
+ORDERS = {"123": {"status": "delivered", "amount": 49.0, "days_ago": 12}}
+def get_order(order_id): return ORDERS.get(order_id, {"error": "not found"})
+def refund_policy(days_ago): return {"refundable": days_ago &lt;= 30}
+TOOLS = {"get_order": get_order, "refund_policy": refund_policy}
+spec = lambda n, d, p, r: {"toolSpec": {"name": n, "description": d,
+        "inputSchema": {"json": {"type": "object", "properties": p, "required": r}}}}
+cfg = {"tools": [spec("get_order", "Look up an order by id.", {"order_id": {"type": "string"}}, ["order_id"]),
+                 spec("refund_policy", "Is an order this many days old refundable?", {"days_ago": {"type": "integer"}}, ["days_ago"])]}
+msgs = [{"role": "user", "content": [{"text": "Can I get a refund for order 123?"}]}]
+for turn in range(6):                                  <span class="c"># a hard turn limit</span>
+    r = c.converse(modelId=MODEL, messages=msgs, toolConfig=cfg, inferenceConfig={"maxTokens": 800})
+    m = r["output"]["message"]; msgs.append(m)
+    print(turn, r["stopReason"], r["usage"])
+    if r["stopReason"] != "tool_use": break
+    results = []
+    for b in m["content"]:
+        if "toolUse" in b:
+            u = b["toolUse"]; fn = TOOLS.get(u["name"])
+            out = fn(**u["input"]) if fn else {"error": "unknown tool"}
+            results.append({"toolResult": {"toolUseId": u["toolUseId"], "content": [{"json": out}]}})
+    msgs.append({"role": "user", "content": results})
+print(next(b["text"] for b in msgs[-1]["content"] if "text" in b))</code></pre>
+    <p class="small">Things to try: set <code>maxTokens</code> to 50 and watch <code>stopReason</code> become <code>max_tokens</code>; make <code>refund_policy</code> raise and return <code>"status": "error"</code> in the toolResult; print <code>usage</code> per turn and see input tokens grow.</p>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: walk through one Converse tool round trip, naming the blocks.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model">Request 1 carries messages plus toolConfig with toolSpecs (name, description, inputSchema.json) and maxTokens. The response comes back with stopReason tool_use and an assistant message holding a toolUse block (toolUseId, name, input). I append that assistant message, run the tool after validating the input, then append a user message with a toolResult block carrying the same toolUseId and content (json or text, optional status error). Request 2 sends the whole history; the model answers with stopReason end_turn.</div></div>
+  <div class="quiz" data-q="d1s3"></div>
+</section>
+
+<!-- ================= D1S4 ENDPOINTS AND APIS ================= -->
+<section class="sec" id="d1s4" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Bedrock endpoints and APIs</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> inference goes to <span class="g" data-g="runtime">bedrock-runtime</span> (recommended: Converse, InvokeModel, Anthropic Messages, OpenAI Chat Completions and Responses) or to <span class="g" data-g="mantle">bedrock-mantle</span> (OpenAI-compatible APIs with server-side tools); management calls go to <code>bedrock</code>, and AgentCore has endpoints of its own.</p>
+
+  <div id="dg-endpoints"></div>
+
+  <div class="tw"><table class="t">
+    <tr><th>Endpoint</th><th>What you call there</th><th>Only here</th></tr>
+    <tr><td class="nw"><code>bedrock</code></td><td>Control plane: list models, inference profiles, provisioned throughput, guardrail configuration</td><td>Management</td></tr>
+    <tr><td class="nw"><code>bedrock-runtime</code> <span class="chip aws">recommended</span></td><td>Converse / ConverseStream, InvokeModel, Anthropic Messages (path <code>/anthropic</code>), OpenAI Chat Completions and Responses (path <code>/openai/v1</code>)</td><td>Cross-Region inference, Guardrails, Intelligent Prompt Routing, application inference profiles, request metadata tagging</td></tr>
+    <tr><td class="nw"><code>bedrock-mantle</code></td><td>Responses, Chat Completions, Messages (OpenAI- and Anthropic-compatible)</td><td>Server-side and pre-configured tools, background Responses, Projects and Workspaces; IAM action <code>bedrock-mantle:CreateInference</code>; queue-based scheduling instead of fixed RPM/TPM</td></tr>
+    <tr><td class="nw"><code>bedrock-agent</code>, <code>bedrock-agent-runtime</code></td><td>Knowledge Bases (create, query), Bedrock Agents classic</td><td>Agents classic is closed to new accounts since 2026-07-30 <span class="chip chg">Changed 2026</span></td></tr>
+    <tr><td class="nw"><code>bedrock-agentcore</code>, <code>-control</code></td><td>AgentCore (first look; Days 5-6)</td><td>A separate service with its own quotas</td></tr>
+  </table></div>
+  <p class="small">Both bedrock-runtime and bedrock-mantle run the same inference engine at the same per-token price; the difference is the features around the call. The Responses API on bedrock-runtime is synchronous only (<code>background=true</code> returns 400) and has no server-side tools except web search. It also uses the default project only and attributes usage by IAM principal only: naming an application inference profile returns 400, so per-tenant cost tagging with application inference profiles (Day 7) does not work on runtime Responses.</p>
+  <div class="callout tip"><b class="h">Model lens: which API each family speaks on Bedrock</b>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Model (Dec 2026 model cards)</th><th>APIs</th></tr>
+      <tr><td class="nw">Claude Opus/Sonnet 5.6, Fable 5.2</td><td>bedrock-runtime only: Messages, Converse, Invoke (no Responses or Chat Completions). Haiku 5.5 also on mantle at <code>/anthropic/v1/messages</code></td></tr>
+      <tr><td class="nw">OpenAI GPT-5.6 Sol, GPT-6.3 Astra</td><td>Runtime: Responses, Chat Completions, Converse (GPT-6.3 Astra also Invoke). Mantle: Responses, Chat Completions</td></tr>
+      <tr><td class="nw">gpt-oss-120b</td><td>Runtime: Chat Completions, Converse, Invoke; Responses only on mantle</td></tr>
+      <tr><td class="nw">Google Gemma 4</td><td>Mantle only, under <code>/openai/v1</code>: Responses and Chat Completions</td></tr>
+      <tr><td class="nw">Amazon Ergo-1.0 / Nova 2 Lite / Nova 2.5 Sonic</td><td>Ergo: Responses, Chat Completions, Converse, Invoke. Nova 2 Lite: no mantle. Nova 2.5 Sonic: <code>InvokeModelWithBidirectionalStream</code> only</td></tr>
+      <tr><td class="nw">Open weight: Kimi K3, DeepSeek V3.2, Qwen3 Coder Next, Mistral Large 3, Llama 4</td><td>Kimi K3: Responses, Chat Completions, Converse, Invoke (AWS recommends Chat Completions). DeepSeek, Qwen, Mistral: Chat Completions, Converse, Invoke, no Responses. Llama 4 Maverick: Converse and Invoke</td></tr>
+    </table></div>
+    Converse is the one shape that reaches almost all of them; check the card before you pick a provider-native API. <a href="day9.html#d9s7">Deep dive A: Where each model runs</a></div>
+  <div id="w-apichoose"></div>
+
+  <h3>How the caller authenticates</h3>
+  <ul>
+    <li><b>IAM SigV4 with a role</b> (default, recommended): your app's task role, Lambda role or pod identity signs every call. Every diagram in this guide labels edges into Bedrock "SigV4 + role".</li>
+    <li><b><span class="g" data-g="apikey">Bedrock API keys</span></b>: a bearer token in the <code>Authorization</code> header, useful for tools that expect an API key. <b>Short-term</b> keys last up to 12 hours (or the session, if shorter), inherit the generating principal's permissions and are the recommended kind; <b>long-term</b> keys create an IAM user and are for exploration only. Block them with <code>bedrock:CallWithBearerToken</code> (and <code>bedrock-mantle:CallWithBearerToken</code>) in a deny policy.</li>
+    <li><b>Allow only short-term keys:</b> deny when the condition key <code>bedrock:bearerTokenType</code> is <code>LONG_TERM</code>, and cap key age with <code>iam:ServiceSpecificCredentialAgeDays</code>. Tools read the key from <code>AWS_BEARER_TOKEN_BEDROCK</code>; generate short-term keys with the token-generator libraries (Python <code>aws-bedrock-token-generator</code>, JavaScript <code>@aws/bedrock-token-generator</code>, Java).</li>
+  </ul>
+  <div class="callout tip"><b class="h">First look: Guardrails</b><span class="g" data-g="guardrails">Bedrock Guardrails</span> filter prompts and responses (content categories, denied topics, PII, contextual grounding, automated reasoning checks). Attach one with <code>guardrailConfig</code> on Converse or call <code>ApplyGuardrail</code> on any text. Day 7 shows their limits against prompt injection.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"OpenAI-compatible means calling OpenAI."</b> The Chat Completions and Responses APIs on Bedrock run Bedrock-hosted models in your account; the request never goes to OpenAI.</li>
+    <li><b>"Mantle is the new runtime, use it for everything."</b> AWS recommends bedrock-runtime for new apps; mantle lacks cross-Region inference, Guardrails and prompt routing.</li>
+    <li><b>"API keys are as safe as roles."</b> Long-term keys are long-lived IAM-user credentials. Prefer roles, then short-term keys.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: which Bedrock API should we use?</summary><div class="in"><p>"Use bedrock-runtime. If your code already speaks the OpenAI or Anthropic SDK, point it at the matching path on bedrock-runtime and keep your code; if you want one shape for every model, use Converse. Use the mantle endpoint only when you need its server-side tools or background responses. Authenticate with an IAM role; API keys only where a tool cannot sign requests, and then short-term."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>We use the OpenAI SDK. Do we rewrite?</dt><dd>Usually not: set the base URL to the Bedrock endpoint and authenticate with a Bedrock API key; check that your model supports the API you call (each model card lists Messages / Responses / Chat Completions / Converse / Invoke support).</dd>
+    <dt>Do these APIs cost different amounts?</dt><dd>No, the per-token price is the same on both endpoints; features differ.</dd>
+  </dl></div></details>
+  <div class="quiz" data-q="d1s4"></div>
+</section>

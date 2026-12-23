@@ -1,0 +1,120 @@
+<!-- ================= D4S02 GENAI ACROSS MANY ACCOUNTS ================= -->
+<section class="sec" id="d4s02" data-title="GenAI across many accounts" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>GenAI across many accounts: models, Regions, keys and a central gateway</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> in a multi-account organization you either let each workload account call Bedrock <b>directly</b> under org-wide guardrails, or route every call through a <b>central GenAI gateway account</b> over PrivateLink; either way <b>SCPs allow-list model ARNs</b>, the <b>Region-deny SCP must make room for cross-Region inference</b> (<code>"unspecified"</code> for global profiles), Marketplace models are rolled out with <b>managed entitlements</b>, and <b>API keys</b> are restricted to short-term ones.</p>
+
+  <h3>Why it matters</h3>
+  <p>Skill 1.2.1 says "including multi-account deployment". A large company has dozens of teams that all want models, and a security team that wants one list of approved models, data kept in approved Regions, budgets per team and no internet path. Each requirement maps to a specific control. Stems point here with "hundreds of accounts", "only approved models", "EU data only", "per-team token budgets" and "central platform team".</p>
+
+  <h3>Two patterns</h3>
+  <div class="cmp"><div><h4>Direct access per account</h4><ul>
+    <li>Each workload account calls <code>bedrock-runtime</code> itself, through its own interface endpoint.</li>
+    <li><b>Quotas are per account and Region</b>, so every account has its own TPM and RPM headroom (and must request its own increases).</li>
+    <li>Attribution is simple: the bill and the CloudTrail events land in the team's account.</li>
+    <li>Governance is <b>preventive and org-wide</b>: SCPs, Organizations policies, IAM. There is no point where you can enforce a token budget before the call.</li>
+  </ul></div><div><h4>Central GenAI platform (gateway) account</h4><ul>
+    <li>A platform team runs a gateway service in its own account (per environment) and exposes it to workload accounts through <b>PrivateLink</b>.</li>
+    <li>The gateway applies <b>per-team rate limits and budgets before the model</b>, picks the approved model, can fall back between models and logs every call in one place.</li>
+    <li>All traffic draws on the <b>gateway account's quota</b>: one place to request increases, but one ceiling for everybody, so fair sharing is the gateway's job.</li>
+    <li>The bill lands in one account, so you need an attribution method (below).</li>
+  </ul></div></div>
+  <p>AWS prescriptive guidance for production agentic AI describes the second pattern: <b>separate workload and generative AI gateway accounts per environment</b> (dev workloads reach only the dev gateway, prod only the prod gateway), interface endpoints in each workload account for the gateway, <b>rate limits and budget alerts enforced in the gateway accounts</b>, and central observability and shared tooling accounts. Transit Gateway route tables can enforce the environment split (Day 1, Connecting VPCs).</p>
+  <div class="arch"><svg viewBox="0 0 900 330" role="img" aria-label="Central GenAI gateway account pattern">
+    <rect x="10" y="10" width="880" height="310" rx="12" fill="none" stroke="#CD2264" stroke-width="2"/><text x="24" y="32">AWS Organization (prod environment shown)</text>
+    <rect class="bx" x="30" y="50" width="240" height="250" rx="10"/><text x="44" y="72">Workloads OU</text>
+    <rect x="50" y="88" width="200" height="50" rx="8" fill="#ED7100"/><text class="w" x="150" y="110" text-anchor="middle">Team A account</text><text class="w" x="150" y="127" text-anchor="middle">app + endpoint to gateway</text>
+    <rect x="50" y="152" width="200" height="50" rx="8" fill="#ED7100"/><text class="w" x="150" y="174" text-anchor="middle">Team B account</text><text class="w" x="150" y="191" text-anchor="middle">app + endpoint to gateway</text>
+    <rect x="50" y="222" width="200" height="60" rx="8" fill="#DD344C"/><text class="w" x="150" y="245" text-anchor="middle">SCP: deny bedrock:Invoke*</text><text class="w" x="150" y="263" text-anchor="middle">(only the gateway calls models)</text>
+    <rect class="bx" x="330" y="50" width="300" height="250" rx="10"/><text x="344" y="72">GenAI gateway account (prod)</text>
+    <rect x="350" y="88" width="260" height="50" rx="8" fill="#8C4FFF"/><text class="w" x="480" y="110" text-anchor="middle">PrivateLink endpoint service</text><text class="w" x="480" y="127" text-anchor="middle">(NLB in front of the gateway)</text>
+    <rect x="350" y="152" width="260" height="56" rx="8" fill="#ED7100"/><text class="w" x="480" y="174" text-anchor="middle">Gateway service</text><text class="w" x="480" y="192" text-anchor="middle">auth, model allow-list, budgets, limits</text>
+    <rect x="350" y="222" width="260" height="60" rx="8" fill="#01A88D"/><text class="w" x="480" y="245" text-anchor="middle">bedrock-runtime endpoint</text><text class="w" x="480" y="263" text-anchor="middle">endpoint policy: gateway role only</text>
+    <rect x="690" y="88" width="180" height="70" rx="8" fill="#01A88D"/><text class="w" x="780" y="116" text-anchor="middle">Amazon Bedrock</text><text class="w" x="780" y="136" text-anchor="middle">approved models</text>
+    <rect x="690" y="190" width="180" height="92" rx="8" fill="#E7157B"/><text class="w" x="780" y="216" text-anchor="middle">Observability account</text><text class="w" x="780" y="236" text-anchor="middle">logs, metrics, token</text><text class="w" x="780" y="254" text-anchor="middle">spend per team</text>
+    <path class="ln" d="M250,113 L348,113" marker-end="url(#va)"/><path class="ln" d="M250,177 L348,122" marker-end="url(#va)"/>
+    <path class="ln" d="M480,138 L480,150" marker-end="url(#va)"/><path class="ln" d="M480,208 L480,220" marker-end="url(#va)"/>
+    <path class="ln" d="M610,250 L660,250 L660,123 L688,123" marker-end="url(#va)"/><path class="ln" d="M610,180 L688,236" marker-end="url(#va)"/>
+    <text class="m" x="300" y="104" text-anchor="middle">1</text><text class="m" x="664" y="114">2</text><text class="m" x="650" y="196">3</text>
+  </svg><div class="cap2">1 Workload apps reach the gateway privately. 2 Only the gateway role invokes Bedrock. 3 Usage and spend per team flow to the observability account.</div></div>
+  <p>The gateway itself is something you build or buy: a proxy on ECS or Lambda, or AgentCore Gateway inference targets (Day 4, Agents with AgentCore). <b>Amazon Bedrock Gateway</b>, a managed version with per-user dollar limits, entered gated preview on 1 Dec 2026 <span class="chip v">Preview 2026-12</span>; it is not exam material yet.</p>
+
+  <h3>Governing which models can run</h3>
+  <p>With the Model access page gone (previous section), the org-wide control is an <b>SCP that denies inference on anything but approved model ARNs</b>. Use <code>NotResource</code> so new models are blocked until you add them:</p>
+<pre><code>{ "Sid": "OnlyApprovedModels",
+  "Effect": "Deny",
+  "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+  "NotResource": [
+    "arn:aws:bedrock:*::foundation-model/amazon.nova-*",
+    "arn:aws:bedrock:*:*:inference-profile/*.amazon.nova-*",
+    "arn:aws:bedrock:*:*:application-inference-profile/*" ] }</code></pre>
+  <ul>
+    <li>Denying <code>bedrock:InvokeModel</code> also blocks <b>Converse</b>, because Converse is authorized with the Invoke permissions.</li>
+    <li>Bedrock authorizes the <b>foundation model behind every profile</b> as well, so the foundation-model entries decide which models can run even when callers use a profile.</li>
+    <li>The pattern <code>arn:aws:bedrock:*::</code> also matches the Region-less model ARN that global profiles use.</li>
+    <li>In the gateway pattern, add a second SCP on the workloads OU that denies <code>bedrock:Invoke*</code> outright, so <b>only the gateway account</b> can call models.</li>
+  </ul>
+  <p><b>Marketplace models and Anthropic.</b> Models sold through AWS Marketplace need a subscription in each account, created on the first call if <code>aws-marketplace:Subscribe</code> is allowed; scope that permission with <code>aws-marketplace:ProductId</code>. Anthropic's one-time use-case form can be submitted once from the <b>management account by API</b> and then covers member accounts. Since June 2026 <b>managed entitlements</b> <span class="chip v">2026-06</span> remove the per-account subscription: you subscribe once in the management account, AWS License Manager creates a license, and you grant it to accounts, OUs or the whole organization. Member accounts then invoke with no Marketplace permissions and get any private-offer pricing.</p>
+
+  <h3>Region-deny SCPs and cross-Region inference</h3>
+  <p>Most landing zones deny all Regions except approved ones (Day 1, Service control policies end to end). Cross-Region inference collides with this, because Bedrock also authorizes the model <b>in the destination Regions</b>:</p>
+  <div class="tw"><table class="t">
+    <tr><th>Profile</th><th>What the Region check sees</th><th>How to allow it</th></tr>
+    <tr><td><b>Geographic</b> (<code>eu.</code>, <code>us.</code>)</td><td>The source Region for the profile, then each destination Region for the model</td><td>Allow all destination Regions of the profile in the Region-deny SCP, or exempt Bedrock calls whose <code>bedrock:InferenceProfileArn</code> is an approved geographic profile</td></tr>
+    <tr><td><b>Global</b> (<code>global.</code>)</td><td>The source Region, the model in the source Region, and the Region-less model ARN with <code>aws:RequestedRegion</code> = <b><code>"unspecified"</code></b></td><td>Add <code>"unspecified"</code> to the allowed Regions, or exempt with <code>bedrock:InferenceProfileArn</code></td></tr>
+  </table></div>
+  <p>Two details decide exam answers. First, a Region-deny SCP using <code>StringNotEquals</code> on a Region list that does not include <code>"unspecified"</code> <b>already blocks global profiles</b>; that is often what an EU-only company wants. Second, to block global routing explicitly even where <code>"unspecified"</code> is allowed, AWS documents this SCP:</p>
+<pre><code>{ "Effect": "Deny", "Action": "bedrock:*", "Resource": "*",
+  "Condition": {
+    "StringEquals": { "aws:RequestedRegion": "unspecified" },
+    "ArnLike": { "bedrock:InferenceProfileArn": "arn:aws:bedrock:*:*:inference-profile/global.*" } } }</code></pre>
+  <p class="small">The <code>bedrock:InferenceProfileArn</code> exemption cannot bypass the Region check on the <b>originating</b> call: the first evaluation (the profile in the source Region) carries the real source Region. With Control Tower, extend its Region-deny control or add your own SCP instead of editing the managed SCP, which causes drift.</p>
+
+  <h3>Bedrock API keys <span class="chip v">2025-07</span></h3>
+  <p>Some tools only accept a bearer key, not SigV4. Bedrock <b>API keys</b> fill that gap:</p>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Short-term key</th><th>Long-term key</th></tr>
+    <tr><td>What it is</td><td>A token generated from an existing session; inherits that principal's permissions</td><td>A service-specific credential attached to an <b>IAM user</b></td></tr>
+    <tr><td>Lifetime and scope</td><td>Up to 12 hours or the session length; valid only in the Region where it was created</td><td>Until deleted, or capped with <code>iam:ServiceSpecificCredentialAgeDays</code></td></tr>
+    <tr><td>AWS recommends it for</td><td>Production</td><td>Exploration only</td></tr>
+  </table></div>
+  <p>Org controls: deny <code>bedrock:CallWithBearerToken</code> when <code>bedrock:bearerTokenType</code> is <code>LONG_TERM</code> (or deny all bearer calls), and limit <code>iam:CreateServiceSpecificCredential</code>. Keys are not written to CloudTrail, but the calls made with them are. Revoke a short-term key by invalidating the session or denying <code>CallWithBearerToken</code>.</p>
+
+  <div class="callout first"><b class="h">First look: org-wide guardrails</b>Since 3 Apr 2026 an AWS Organizations <b>Amazon Bedrock policy</b> can enforce a shared, versioned guardrail on model calls in every account of an OU, without application changes; the older IAM way is a deny unless <code>bedrock:GuardrailIdentifier</code> names the guardrail. Full detail in Day 4, Guardrails.</div>
+  <div class="callout first"><b class="h">First look: central logging</b>Model invocation logs (full prompts and responses) are off by default and land in the <b>same account and Region</b>, so each account and Region must enable them and you then centralize them, for example with CloudWatch Logs cross-account centralization. Day 4, AI audit trails and residency.</div>
+  <div class="callout first"><b class="h">First look: cost attribution</b>Direct access: tag IAM roles and turn on caller-identity (IAM principal) data in CUR 2.0 <span class="chip v">2026-04</span>, or give each team an <b>application inference profile</b> with cost allocation tags. Gateway: every call comes from the gateway role, so pass a per-team application profile ARN as <code>modelId</code> or assume a per-team role session. Day 4, AI cost and chargeback.</div>
+
+  <div class="anim" id="a-d4s02-gov"></div>
+
+  <div data-opt="Deep dive: keeping caller identity behind a gateway">
+    <p>A shared gateway role hides who asked. Three ways to keep the caller visible in billing, logs and quotas:</p>
+    <ul>
+      <li><b>Per-team application inference profiles.</b> The gateway maps each team to its profile ARN. Costs follow the profile's tags and CloudWatch shows usage per profile.</li>
+      <li><b>Per-user or per-team role sessions.</b> The gateway assumes its Bedrock role with a per-user <code>RoleSessionName</code> or session tags, so IAM principal cost allocation and CloudTrail see the end user.</li>
+      <li><b>Request metadata.</b> Invocation logs can carry per-request metadata (team, tenant, use case), which gives per-prompt token reports. The billing tools above give daily dollars per usage type, not per request.</li>
+    </ul>
+    <p>Which pattern to choose: direct access when teams are autonomous, quotas per account matter and org policies are enough. A gateway when the company needs <b>enforcement before the call</b> (budgets, rate limits, fallback, a single model catalog) and accepts running a shared service whose quota and availability every team depends on.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Layer the controls: an <b>SCP allow-list of model ARNs</b> and a <b>Region-deny SCP adjusted for the chosen profile type</b> at the root or OU; <b>interface endpoints</b> with endpoint policies in every VPC that calls Bedrock; <b>short-term API keys only</b>; and, if teams need budgets enforced before spend, a <b>gateway account per environment</b> with workload accounts denied direct invoke.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"A Region-deny SCP that lists my Regions keeps working with cross-Region inference." It blocks destination Regions of geographic profiles and blocks global profiles (<code>"unspecified"</code>) until you allow or exempt them.</li>
+    <li>"Adding "unspecified" is harmless." It allows global routing to any supported commercial Region, which breaks a residency rule.</li>
+    <li>"AWS Budgets enforces a per-team token budget." Budgets alerts (and can run actions) after spend is measured; enforcing a limit before a call needs a gateway.</li>
+    <li>"Long-term API keys are fine for production if rotated." AWS positions them for exploration; use short-term keys and deny <code>LONG_TERM</code> bearer tokens.</li>
+    <li>"Each account must subscribe to Marketplace models." Managed entitlements share one subscription org-wide.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "only approved models in all accounts" points to an SCP with <code>NotResource</code> on model ARNs. "Global inference profile fails under the Region SCP" points to <code>"unspecified"</code> or a <code>bedrock:InferenceProfileArn</code> exemption. "Data must stay in the EU" points to <code>eu.</code> profiles and keeping <code>"unspecified"</code> denied. "Per-team limits enforced before cost" or "single model catalog for all teams" points to a central gateway account. "Third-party tool needs a key" points to short-term API keys.</li>
+    <li><b>Usual distractors:</b> the Model access page; editing the Control Tower managed SCP; AWS Budgets as an enforcement point; long-term API keys; VPC peering meshes to reach a shared service.</li>
+    <li><b>Deciding detail:</b> geographic profiles are allowed by listing their destination Regions; global profiles by <code>"unspecified"</code>. Mixing them up is the trap.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Does the gateway pattern reduce the total quota available?</dt><dd>It can. Quotas are per account and Region, so 40 direct accounts each have their own; behind one gateway, all teams share the gateway account's quota. Request increases there, use cross-Region profiles, and let the gateway enforce fair shares.</dd>
+    <dt>How do I stop a team from bypassing the gateway?</dt><dd>An SCP on the workloads OU that denies <code>bedrock:InvokeModel*</code>, plus no <code>bedrock-runtime</code> endpoint or internet path in workload VPCs. Only the gateway account keeps model access.</dd>
+    <dt>Can dev and prod share one gateway?</dt><dd>AWS guidance keeps one gateway account per environment and uses network segmentation so a dev workload cannot reach the prod gateway.</dd>
+    <dt>We are EU-only. Do we need an explicit deny for global profiles?</dt><dd>Not if the Region-deny SCP lists EU Regions without <code>"unspecified"</code>: the Region-less model evaluation is already denied. The explicit global deny is useful where <code>"unspecified"</code> has been allowed for other teams.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain how you would let 50 accounts use Bedrock with approved models only, EU processing only and per-team budgets, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>At the organization root or workloads OU I attach an SCP that denies bedrock:InvokeModel and InvokeModelWithResponseStream on everything except the approved foundation-model and profile ARNs; that also covers Converse. The Region-deny SCP lists only EU Regions, including the destination Regions of the eu. profiles we use, and does not allow "unspecified", so global profiles are blocked. Because budgets must be enforced before spend, I run a GenAI gateway account per environment, exposed over PrivateLink, with rate limits and per-team budgets, and deny direct invoke in the workload accounts. The gateway maps each team to an application inference profile so costs stay attributable. Marketplace models come in through managed entitlements, API keys are short-term only, guardrails are enforced with an Organizations Bedrock policy and invocation logs are centralized.</div></div>
+  <div class="quiz" data-q="d4s02"></div>
+</section>

@@ -1,0 +1,226 @@
+
+<!-- ================= D11S7 BEDROCK GUARDRAILS IN DEPTH ================= -->
+<section class="sec" id="d11s7" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Bedrock Guardrails in depth</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <span class="g" data-g="guardrails">guardrail</span> is a versioned bundle of six policy types (content filters with prompt attack, denied topics, word filters, sensitive information, <span class="g" data-g="ctxground">contextual grounding</span>, <span class="g" data-g="autoreason">Automated Reasoning</span>) that runs on inputs and outputs inline with a model call or on any text through <span class="g" data-g="applyguard">ApplyGuardrail</span>, billed per 1,000-character text unit per policy, and blind to tool arguments, tool results and reasoning blocks.</p>
+
+  <h3>The six policies</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Policy</th><th>What it catches</th><th class="nw">Actions</th><th>Agent note</th></tr>
+    <tr><td class="nw">Content filters</td><td>Hate, Insults, Sexual, Violence, Misconduct, Prompt Attack, with a strength per category; text and image content</td><td class="nw">Block</td><td>Prompt attack is meant for user input; tag the user part (Day 7)</td></tr>
+    <tr><td class="nw">Denied topics</td><td>Topics you define in plain language (for example investment advice)</td><td class="nw">Block</td><td>Definition up to 1,000 characters on Standard, 200 on Classic</td></tr>
+    <tr><td class="nw">Word filters</td><td>Exact words and phrases, case-insensitive whole-word match; a managed profanity list</td><td class="nw">Block</td><td>Competitor names, internal code names</td></tr>
+    <tr><td class="nw">Sensitive information</td><td>Built-in PII types (NAME, EMAIL, PHONE, ADDRESS, AGE, USERNAME, PASSWORD, DRIVER_ID, ...) plus your regex</td><td class="nw">Block or Mask</td><td>Mask writes <code>{NAME}</code>, <code>{EMAIL}</code>; not applied to tool arguments, tool results or tool definitions</td></tr>
+    <tr><td class="nw">Contextual grounding</td><td>Grounding (is it supported by the source?) and relevance (does it answer the query?), each a score against your threshold</td><td class="nw">Block</td><td>Up to 100,000 characters of source, 1,000 of query, 5,000 of response</td></tr>
+    <tr><td class="nw">Automated Reasoning</td><td>Checks claims against formal rules built from your policy document; finds contradictions and unstated assumptions</td><td class="nw">Findings to act on</td><td>No injection protection, no off-topic detection, skips encoded text</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d11guard"></div>
+
+  <h3>How one call is evaluated</h3>
+  <ol>
+    <li>The input is checked against every configured policy <b>in parallel</b>.</li>
+    <li>If any policy intervenes, the guardrail returns your blocked message and the model is <b>not called</b> (you pay only for the guardrail).</li>
+    <li>Otherwise the model runs, and its response is checked.</li>
+    <li>A response violation is replaced with the blocked message, or PII is masked; you pay for both evaluations and the model call.</li>
+    <li>A clean response returns unchanged. Reasoning content blocks are never evaluated.</li>
+  </ol>
+  <p class="small">With streaming, contextual grounding judges relevance per chunk: an irrelevant answer can reach the user before it is flagged. Embedding, reranking and image-generation models do not support guardrails.</p>
+
+  <h3>Classic and Standard tiers</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Feature</th><th>Standard</th><th>Classic</th></tr>
+    <tr><td class="nw">Languages</td><td>Extensive list</td><td>English, French, Spanish</td></tr>
+    <tr><td class="nw">Code awareness</td><td>Harmful content in comments, variable and function names, string literals</td><td>No</td></tr>
+    <tr><td class="nw">Prompt leakage detection</td><td>Yes</td><td>No</td></tr>
+    <tr><td class="nw">Contextual grounding</td><td>Handles reasoning and conversational answers; 11 Regions only</td><td>Strict grounding only</td></tr>
+    <tr><td class="nw">Cross-Region inference</td><td>Required, through a <span class="g" data-g="grprofile">guardrail profile</span> that stays in the geography</td><td>Not supported</td></tr>
+    <tr><td class="nw">Price</td><td colspan="2">Same for both tiers</td></tr>
+  </table></div>
+  <p class="small">If you do not choose, a guardrail uses Classic. The guardrail configuration stays in its primary Region; with a guardrail profile, prompts and outputs may be evaluated in another Region of the same geography, at no extra cost.</p>
+
+  <h3>Where you attach a guardrail</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c"># Converse: inline guardrail, user turn tagged so only it is checked as input</span>
+resp = br.converse(
+  modelId="eu.anthropic.claude-haiku-5-5",
+  system=[{"text": SYSTEM_PROMPT}],
+  messages=[{"role": "user", "content": [
+      {"text": retrieved_context},                    <span class="c"># not evaluated as input</span>
+      {"guardContent": {"text": {"text": user_text}}}]}],
+  guardrailConfig={"guardrailIdentifier": GR_ID,
+                   "guardrailVersion": "3", "trace": "enabled"})
+if resp["stopReason"] == "guardrail_intervened": ...</code></pre>
+  </div><div>
+  <ul>
+    <li><b>Converse and InvokeModel:</b> <code>guardrailConfig</code> with id and version; tag user input so system prompts and retrieved text are not judged as user input.</li>
+    <li><b>Strands:</b> <code>BedrockModel(guardrail_id=..., guardrail_version=...)</code>; the run ends with <code>stop_reason</code> <code>guardrail_intervened</code> (Day 2).</li>
+    <li><b>Any model, any text:</b> <code>ApplyGuardrail</code> with <code>source</code> INPUT or OUTPUT, for OpenAI, self-hosted or Claude Platform calls, and for tool results.</li>
+    <li><b>AgentCore Policy:</b> <code>when guardrails</code> blocks check tool inputs and outputs at the Gateway, failing closed (Day 6).</li>
+    <li><b>Knowledge bases:</b> on the input and the generated response only, not on retrieved references; the Managed KB Gateway connector takes an admin-set guardrail.</li>
+    <li><b>Organization-wide:</b> Bedrock policies in AWS Organizations enforce a guardrail on every model call in chosen OUs or accounts; combined with app guardrails, the most restrictive control wins.</li>
+  </ul>
+  </div></div>
+
+  <h3>What it costs (pricing page, Dec 2026)</h3>
+  <div class="kpis">
+    <div class="kpi"><b>$0.15</b><span>content filters per 1,000 text units</span></div>
+    <div class="kpi"><b>$0.15</b><span>denied topics per 1,000 text units</span></div>
+    <div class="kpi"><b>$0.10</b><span>sensitive information per 1,000 text units</span></div>
+    <div class="kpi"><b>$0.17</b><span>Automated Reasoning per 1,000 text units</span></div>
+  </div>
+  <p class="small">A text unit is up to 1,000 characters: 5,600 characters are 6 units. Only configured policies are billed. The pricing page's chatbot example: 1,000 queries an hour of 200 characters in and 1,500 out is 3,000 units, $0.90 an hour for content filters plus denied topics. Contextual grounding counts source + query + response characters. Check the page for word filter, regex and grounding prices before quoting. <span class="chip v">Dec 2026</span></p>
+
+  <div class="opt-blk" data-t="Lab: mask PII in a tool result with ApplyGuardrail" data-min="15">
+    <p>Sandbox account only. IAM: <code>bedrock:CreateGuardrail</code>, <code>bedrock:CreateGuardrailVersion</code>, <code>bedrock:ApplyGuardrail</code>, <code>bedrock:DeleteGuardrail</code>. Region with Bedrock Guardrails, for example us-east-1. Cost: a few text units, well under one cent.</p>
+<pre class="cp"><code>import boto3, json
+REGION = "us-east-1"
+ctl = boto3.client("bedrock", region_name=REGION)
+rt  = boto3.client("bedrock-runtime", region_name=REGION)
+
+g = ctl.create_guardrail(
+    name="d11-pii-mask",
+    blockedInputMessaging="Sorry, I can't help with that.",
+    blockedOutputsMessaging="Sorry, I can't share that.",
+    sensitiveInformationPolicyConfig={"piiEntitiesConfig": [
+        {"type": "EMAIL", "action": "ANONYMIZE"},
+        {"type": "PHONE", "action": "ANONYMIZE"},
+        {"type": "NAME",  "action": "ANONYMIZE"}]})
+v = ctl.create_guardrail_version(guardrailIdentifier=g["guardrailId"])
+
+tool_result = json.dumps({"customer": "Jane Doe", "email": "jane@example.com",
+                          "phone": "+1 206 555 0100", "status": "refund pending"})
+r = rt.apply_guardrail(guardrailIdentifier=g["guardrailId"], guardrailVersion=v["version"],
+                       source="OUTPUT", content=[{"text": {"text": tool_result}}])
+print(r["action"])                 <span class="c"># GUARDRAIL_INTERVENED</span>
+print(r["outputs"][0]["text"])     <span class="c"># {NAME}, {EMAIL}, {PHONE} in place of the values</span>
+print(r["usage"])                  <span class="c"># sensitiveInformationPolicyUnits ...</span>
+
+<span class="c"># Cleanup</span>
+ctl.delete_guardrail(guardrailIdentifier=g["guardrailId"])</code></pre>
+    <p class="small">In the API the mask action is named <code>ANONYMIZE</code> (the console says Mask). Then try the same text with <code>source="INPUT"</code> and with a <code>"BLOCK"</code> action, and compare <code>outputs</code>.</p>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Guardrails protect the whole agent loop."</b> They see the text you send. Tool arguments, tool results, tool definitions and reasoning blocks are outside the PII filter, and the prompt-attack filter is for user input. Call ApplyGuardrail on tool results yourself, or use Policy at the Gateway.</li>
+    <li><b>"Automated Reasoning stops hallucinations and injections."</b> It validates claims against your rules. It does no injection detection, no off-topic detection and skips encoded text.</li>
+    <li><b>"A blocked input still costs a model call."</b> When the input is blocked, the model is not called and only the guardrail is billed.</li>
+    <li><b>"Standard tier is a paid upgrade."</b> Same price; it requires a guardrail profile (cross-Region within the geography).</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: what a guardrail is for</summary><div class="in"><p>"A guardrail is a policy object you version and attach to model calls, or call on any text. It blocks harmful content and prompt attacks on the way in, masks personal data, keeps the assistant off topics you rule out, and checks RAG answers against their sources. It is cheap, priced per thousand characters, and it never calls the model when it blocks the input. What it does not do is understand your agent's tools; that is what Policy at the Gateway and scoped identities are for."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we use Bedrock Guardrails with a model outside Bedrock?</dt><dd>Yes, through ApplyGuardrail on the input before the call and the output after it.</dd>
+    <dt>Can central security force a guardrail on every team?</dt><dd>Yes, with Amazon Bedrock policies in AWS Organizations. They are declarative policies: inheritance rules resolve one effective policy per account, so check it with DescribeEffectivePolicy.</dd>
+    <dt>Does Standard tier move our data?</dt><dd>It evaluates within the geography of the guardrail's Region; the configuration stays in the primary Region.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: trace one Converse call with a guardrail from input to output, and say what you pay if the input is blocked.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The tagged user input is evaluated against all configured policies in parallel. If any intervenes, the blocked message is returned, the model is not called and only the guardrail evaluation is billed. Otherwise the model answers, and the response is checked: violations are replaced by the blocked message or PII is masked; clean responses pass unchanged. Reasoning blocks and tool arguments or results are not evaluated. Billing is per 1,000-character text unit per configured policy.</div></div>
+  <div class="quiz" data-q="d11s7"></div>
+</section>
+
+<!-- ================= D11S8 GUARDRAILS BEYOND BEDROCK ================= -->
+<section class="sec" id="d11s8" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Guardrails beyond Bedrock</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the same jobs (screen inputs, screen outputs, mask PII, check grounding, check tool calls) are sold as managed cloud services, open models, open-source libraries and gateway plugins, and AgentCore Policy can now call five security vendors' guardrails before an agent's action runs.</p>
+
+  <h3>The map (as of Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Product</th><th class="nw">Kind</th><th>What it checks</th><th class="nw">Where it runs</th></tr>
+    <tr><td class="nw">Amazon Bedrock Guardrails</td><td class="nw">Managed service</td><td>Content, prompt attack, topics, words, PII, grounding, Automated Reasoning</td><td class="nw">AWS; any model via ApplyGuardrail</td></tr>
+    <tr><td class="nw">AgentCore Policy third-party guardrails <span class="chip chg">Changed 2026</span></td><td class="nw">Vendor checks in Policy</td><td>Prompts, responses and tool interactions, using Check Point Lakera Guard, Netskope AI Guardrails, Rubrik Agent Cloud, SentinelOne Prompt Security or Zscaler AI Guard (CrowdStrike announced as coming)</td><td class="nw">AgentCore Gateway; all Policy Regions except GovCloud</td></tr>
+    <tr><td class="nw">NVIDIA NeMo Guardrails</td><td class="nw">Open-source library + microservice</td><td>Rails at configured points: input, output, retrieved content, tool calls; YAML and Colang configuration</td><td class="nw">Your Python app, or Kubernetes with Helm</td></tr>
+    <tr><td class="nw">Llama Guard 4</td><td class="nw">Open-weight model</td><td>12B multimodal safety classifier for prompts and responses; MLCommons hazards S1-S13 plus S14 Code Interpreter Abuse</td><td class="nw">Self-hosted</td></tr>
+    <tr><td class="nw">Llama Prompt Guard 2</td><td class="nw">Open-weight model</td><td>Prompt injection and jailbreak classifier, 86M (multilingual) or 22M (English); labels benign or malicious</td><td class="nw">Self-hosted, CPU-friendly sizes</td></tr>
+    <tr><td class="nw">Google Model Armor</td><td class="nw">Managed service</td><td>Prompt injection and jailbreak, harmful content, PII through Sensitive Data Protection, PDFs and images; templates with confidence thresholds</td><td class="nw">Google Cloud; screens AI on other clouds too</td></tr>
+    <tr><td class="nw">Azure AI Content Safety</td><td class="nw">Managed service</td><td>Prompt Shields, groundedness detection <span class="chip prev">Preview</span>, protected material, task adherence for agent tool use</td><td class="nw">Microsoft Foundry or standalone API</td></tr>
+    <tr><td class="nw">LiteLLM guardrails</td><td class="nw">Gateway hooks</td><td>Calls providers such as Presidio (PII masking), Lakera, Aporia, Pillar in <code>pre_call</code>, <code>during_call</code>, <code>post_call</code> or <code>logging_only</code> mode</td><td class="nw">Your LiteLLM proxy</td></tr>
+    <tr><td class="nw">Portkey guardrails</td><td class="nw">Gateway checks</td><td>20+ deterministic checks (regex, JSON schema, contains code) and LLM-based checks; partner integrations; each guardrail checks input or output, last message only</td><td class="nw">Portkey gateway</td></tr>
+  </table></div>
+  <p class="small">From each vendor's own docs, read 2026-12-22. Named partner lists change often; check before you quote.</p>
+
+  <div id="w-d11gmap"></div>
+
+  <h3>How AgentCore Policy uses a third-party guardrail</h3>
+  <ol>
+    <li>You bring your existing provider license and credentials and add the provider in AgentCore (the API key sits in AgentCore Identity, Day 6).</li>
+    <li>You pick individual detectors or an existing provider profile.</li>
+    <li>On a selected action, the provider returns a detection result; AgentCore Policy applies your policy and makes the final allow or deny. A failed check fails closed.</li>
+    <li>Results, provider latency, errors and decisions appear in AgentCore Observability and CloudWatch. You can combine vendor results with Bedrock Guardrails in the same policy.</li>
+  </ol>
+
+  <div class="callout tip"><b class="h">Choosing a layer</b>Put one managed guardrail on every model call (Bedrock Guardrails, or your cloud's equivalent), a tool-call check at the gateway (AgentCore Policy, with a vendor if security already licenses one), and cheap open classifiers such as Prompt Guard where you need many checks at low latency. Gateway plugins (LiteLLM, Portkey) suit multi-provider stacks (Deep dive D).</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Third-party guardrails replace Bedrock Guardrails."</b> They add vendor detections to Policy decisions; AWS describes combining them.</li>
+    <li><b>"An open classifier is a complete guardrail."</b> Prompt Guard labels text benign or malicious; Llama Guard labels hazard categories. Your code still decides what to do and logs it.</li>
+    <li><b>"Every product checks every message."</b> Portkey checks only the last message; Bedrock skips tool results in the PII filter; read each one's scope.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: guardrail vendors</summary><div class="in"><p>"Every major platform now has the same few checks: prompt attack, harmful content, PII and grounding. What differs is where they run. On AWS we use Bedrock Guardrails on model calls and AgentCore Policy on tool calls, and if your security team already licenses Lakera, Netskope, Prompt Security, Rubrik or Zscaler, Policy can call them too, outside the agent's code so the agent cannot skip them."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we keep our existing Zscaler policy for agents?</dt><dd>Yes, through AgentCore Policy third-party guardrails (GA Dec 2026), with your Zscaler AI Guard license.</dd>
+    <dt>Is NeMo Guardrails tied to NVIDIA models?</dt><dd>No. It is an open-source library that wraps checks around any LLM call, with NVIDIA safety models as one option.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name three layers where a guardrail can sit in an AWS agent, and a product for each.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>On the model call: Bedrock Guardrails inline in Converse or through ApplyGuardrail. On tool calls at the gateway: AgentCore Policy with when guardrails, optionally a third-party provider such as Lakera Guard or Zscaler AI Guard. In code or a model gateway: an open classifier such as Llama Prompt Guard 2, NeMo Guardrails rails, or LiteLLM and Portkey guardrail hooks.</div></div>
+  <div class="quiz" data-q="d11s8"></div>
+</section>
+
+<!-- ================= D11CP CHECKPOINT ================= -->
+<section class="sec" id="d11cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Deep dive C checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across this deep dive, some "choose two"; 80% marks it ready, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d11cp"></div>
+</section>
+
+<!-- ================= RECAP ================= -->
+<section class="sec" id="d11recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Deep dive C recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>One request leaves copies in the model call, tools, memory, KB, invocation logs, spans, files and caches; list them before you answer a privacy question.</li>
+    <li>Vector stores: Managed KB (no store), S3 Vectors (cost-first, billions, now hybrid), OpenSearch (rich search), pgvector (next to SQL data), Valkey and MemoryDB (in-memory), DocumentDB, Neptune Analytics (GraphRAG).</li>
+    <li>DynamoDB for sessions and idempotency (TTL is cleanup, within a few days), Aurora or DSQL for transactions, Valkey for cache and rate limits, S3 for files; Memory is not a system of record.</li>
+    <li>Model ID prefix = processing boundary: in-Region, geographic (us., eu., apac., jp., au., ca., in.), global (about 10% cheaper). CloudTrail <code>inferenceRegion</code> shows where.</li>
+    <li>Block global with an SCP on <code>aws:RequestedRegion = "unspecified"</code> and <code>global.*</code> profile ARNs; Region-name denies do not catch it.</li>
+    <li>Memory, Policy and Evaluations route their own inference, some source Regions globally, and their logs do not name the Region.</li>
+    <li>Retention modes: none, default, aws_review, legacy provider_data_share, inherit; Opus 5.6 and Fable 5.x need aws_review (30 days) unless ZDR; providers never receive content.</li>
+    <li>Invocation logging is off by default and then keeps full prompts until deleted: KMS, retention, masking, least access.</li>
+    <li>Erasure needs every store: DeleteEvent and DeleteMemoryRecord, KB resync, table deletes, all S3 versions, log retention.</li>
+    <li>Guardrails: six policies, input checked in parallel, blocked input skips the model, per-1,000-character pricing, not on tool arguments or results; Policy adds vendor guardrails at the Gateway.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what this deep dive covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where it maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Domain 3 AI safety, security and governance (20%): Task 3.1 Guardrails (content filters, prompt attack, PII masking, grounding), data protection, encryption and private connectivity, residency through inference profiles and SCPs; Domain 1 (FM integration, data and compliance, 31%): vector store choice, Knowledge Bases, data pipelines</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 3 AI governance and responsible AI leadership (24%): privacy, safety, human oversight and safeguards, governance by design; Domain 2: build vs managed (Managed KB vs own vector store) and the cost of residency choices</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Light touch: data handling around Claude on Bedrock (retention mode for Opus 5.6, profile choice), guardrails around tool results in agent loops</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Three decisions carry most of the risk: <b>where inference may run</b> (geographic vs global, enforced by SCP), <b>what the agent may remember and for how long</b> (memory scope, TTL and a delete path), and <b>which guardrails are mandatory</b> (an org-wide Bedrock policy plus tool-call checks). Each has a cost: global is cheaper, longer memory is more useful, more checks add latency.</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Deep dive C flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on primary sources on 2026-12-22. The hub has all cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Deep dive C hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Deep dive C sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>Bedrock data: <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html">data protection</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html">data retention</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html">abuse detection</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/data-encryption.html">data encryption</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html">model invocation logging</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/compliance-validation.html">compliance validation</a></li>
+    <li>Cross-Region inference: <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html">overview</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html">geographic</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/global-cross-region-inference.html">global (IAM and SCP)</a></li>
+    <li>Guardrails: <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails.html">overview</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-how.html">how it works and charges</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-tiers.html">tiers</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-sensitive-filters.html">sensitive information</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-contextual-grounding-check.html">contextual grounding</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-automated-reasoning-checks.html">Automated Reasoning</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-cross-region.html">cross-Region</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-enforcements.html">enforcements</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-independent-api.html">ApplyGuardrail guide</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ApplyGuardrail.html">ApplyGuardrail API</a>, <a href="https://aws.amazon.com/bedrock/pricing/">Bedrock pricing</a></li>
+    <li>AgentCore: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/data-protection.html">data protection</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/data-encryption.html">data encryption</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/cross-region-inference.html">cross-Region inference in Memory, Policy, Evaluations</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/compliance-validation.html">compliance</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory-create-a-memory-store.html">create a memory</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_DeleteEvent.html">DeleteEvent</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_DeleteMemoryRecord.html">DeleteMemoryRecord</a>, <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/agentcore-policy-3-p-guardrails/">third-party guardrails (What's New)</a></li>
+    <li>Stores: <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors.html">S3 Vectors</a> and <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors-limitations.html">limits</a>, <a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/serverless-vector-search.html">OpenSearch Serverless vector search</a>, <a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraPostgreSQL.VectorDB.html">Aurora PostgreSQL as a KB</a>, <a href="https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-extensions.html">RDS for PostgreSQL extensions</a>, <a href="https://docs.aws.amazon.com/memorydb/latest/devguide/vector-search.html">MemoryDB vector search</a>, <a href="https://aws.amazon.com/elasticache/features/">ElastiCache features</a>, <a href="https://docs.aws.amazon.com/documentdb/latest/developerguide/vector-search.html">DocumentDB vector search</a>, <a href="https://docs.aws.amazon.com/neptune-analytics/latest/userguide/vector-similarity.html">Neptune Analytics vectors</a>, <a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html">DynamoDB TTL</a>, <a href="https://docs.aws.amazon.com/aurora-dsql/latest/userguide/what-is-aurora-dsql.html">Aurora DSQL</a></li>
+    <li>Compliance: <a href="https://aws.amazon.com/compliance/hipaa-eligible-services-reference/">HIPAA eligible services</a> (updated 2026-12-14), <a href="https://aws.amazon.com/compliance/gdpr-center/">AWS GDPR Center</a></li>
+    <li>Other guardrails (vendor docs, 2026-12-22): <a href="https://docs.nvidia.com/nemo/guardrails/latest/index.html">NeMo Guardrails</a>, <a href="https://huggingface.co/meta-llama/Llama-Guard-4-12B">Llama Guard 4 model card</a>, <a href="https://dev.meta.ai/llama/docs/model-cards-and-prompt-formats/prompt-guard/">Llama Prompt Guard 2</a>, <a href="https://docs.cloud.google.com/security-command-center/docs/model-armor-overview">Model Armor</a>, <a href="https://learn.microsoft.com/en-us/azure/ai-services/content-safety/overview">Azure AI Content Safety</a>, <a href="https://docs.litellm.ai/docs/proxy/guardrails/quick_start">LiteLLM guardrails</a>, <a href="https://portkey.ai/docs/product/guardrails">Portkey guardrails</a></li>
+    <li>Research notes with every fact and tag: <code>research/12c-data-privacy.md</code>, plus <code>research/05</code>, <code>research/02</code>, <code>research/06</code>, <code>research/11-day6-verify.md</code> and <code>research/11-day7-verify.md</code></li>
+  </ul></div>
+</section>

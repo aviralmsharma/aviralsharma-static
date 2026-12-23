@@ -1,0 +1,124 @@
+<!-- ================= D1S14 CONNECTING VPCS ================= -->
+<section class="sec" id="d1s14" data-title="Connecting VPCs: peering, TGW, PrivateLink, Lattice, Cloud WAN" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Connecting VPCs: peering, Transit Gateway, PrivateLink, VPC Lattice and Cloud WAN</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> connect <b>networks</b> with peering (few VPCs), Transit Gateway (many VPCs in a Region) or Cloud WAN (many Regions, policy-driven), and connect <b>services</b> with PrivateLink or VPC Lattice, which also work when CIDRs overlap.</p>
+
+  <h3>Why it matters</h3>
+  <p>Multi-VPC connectivity is one of the densest exam topics: almost every multi-account scenario asks how dozens or hundreds of VPCs, a shared-services VPC and on-premises talk to each other with segmentation and minimum cost. The options look similar but differ in a few hard properties: transitivity, overlap tolerance, direction and pricing.</p>
+
+  <h3>First question: network or service?</h3>
+  <div class="cmp">
+    <div><h4>Network connectivity (layer 3)</h4><ul><li>Any host can reach any host in the connected CIDRs (filtered by security groups).</li><li><b>VPC peering, Transit Gateway, Cloud WAN.</b></li><li>Needs <b>non-overlapping CIDRs</b> and route tables on both sides.</li></ul></div>
+    <div><h4>Service connectivity</h4><ul><li>Clients reach <b>one service</b>, not the provider's whole network.</li><li><b>PrivateLink</b> (layer 4, behind an NLB) and <b>VPC Lattice</b> (layer 7 with IAM auth).</li><li><b>Overlapping CIDRs are fine</b>; no routes between the VPCs.</li></ul></div>
+  </div>
+
+  <h3>VPC peering</h3>
+  <ul>
+    <li>A <b>one-to-one</b> link between two VPCs, same or different account, same or <b>different Region</b>. Both sides add routes to the peer's CIDR.</li>
+    <li><b>Not transitive</b>: A-B and B-C do not let A reach C. No <b>edge-to-edge</b> routing either: A cannot use B's internet gateway, NAT gateway, VPN, Direct Connect or gateway endpoint.</li>
+    <li><b>Impossible if any CIDR overlaps</b> (IPv4 or IPv6). Security groups can reference peer security groups only within one Region.</li>
+    <li><b>Cost</b>: no setup or hourly fee, no processing fee. Traffic that stays in one AZ is free (even across accounts); cross-AZ traffic pays the normal $0.01 per GB in each direction; inter-Region pays inter-Region transfer (us-east-1 to us-west-2: $0.02 per GB).</li>
+    <li><b>Limit in practice</b>: a full mesh of n VPCs needs n(n-1)/2 peerings: 10 VPCs = 45 connections, 50 VPCs = 1,225.</li>
+  </ul>
+
+  <h3>AWS Transit Gateway</h3>
+  <p>A <b>Regional virtual router</b> (layer 3). You connect things to it with <b>attachments</b>: VPCs, Site-to-Site VPNs, Direct Connect gateways, Connect (GRE and BGP to SD-WAN appliances) and peering to other Transit Gateways. A VPC attachment puts one ENI in one subnet per AZ you enable; only AZs with an attachment subnet can use the TGW.</p>
+  <div class="kv">
+    <b>Route tables</b><span>A TGW has one or more route tables. Routes are <b>static</b> (you add them, including <b>blackhole</b> routes that drop traffic) or <b>propagated</b> (learned from attachments).</span>
+    <b>Association</b><span>Each attachment is associated with <b>exactly one</b> route table. That table is read for packets <b>arriving from</b> the attachment.</span>
+    <b>Propagation</b><span>An attachment can <b>propagate</b> its routes (VPC CIDRs, BGP routes from VPN or Direct Connect) into <b>one or more</b> route tables.</span>
+    <b>Evaluation</b><span>Most specific route first. For the same prefix, a static route beats a propagated one.</span>
+    <b>VPC side</b><span>Each VPC subnet route table still needs a route (for example 10.0.0.0/8) pointing to the TGW.</span>
+  </div>
+  <p><b>Segmentation</b> comes from that split: prod attachments associate with a prod table that holds only prod and shared-services routes, so a packet from prod to dev finds no route and is dropped. The same TGW can carry isolated environments.</p>
+  <div class="anim" id="a-d1s14-tgw"></div>
+  <div class="callout first"><b class="h">First look: inspection and appliance mode</b>To force traffic through a firewall, TGW route tables send it to an inspection VPC (or a firewall attached natively to the TGW). For stateful firewalls in a VPC you turn on <b>appliance mode</b> on that VPC attachment, so both directions of a flow use the same AZ and the same appliance. Inspection architectures are the topic after next.</div>
+  <ul>
+    <li><b>Inter-Region</b>: peer TGWs. Peering attachments carry <b>static routes only</b> (no propagation), and the receiving TGW charges no data processing.</li>
+    <li><b>Security group referencing</b> <span class="chip v">Sep 2024</span>: inbound security group rules can reference security groups in other VPCs attached to the same TGW in the same Region. Outbound references are not supported, and the TGW option is off by default.</li>
+    <li><b>Quotas</b>: 5,000 attachments per TGW, 20 route tables (adjustable), 10,000 routes in total, 50 peering attachments; up to 100 Gbps per VPC attachment per AZ.</li>
+    <li><b>Pricing</b> (US East example): <b>$0.05 per attachment-hour plus $0.02 per GB processed</b>, billed to the VPC owner that sends the traffic. That per-GB fee is why peering wins for a few heavy VPC pairs.</li>
+    <li><b>Multi-account</b>: the network account owns the TGW and <b>shares it through AWS RAM</b>; other accounts attach their VPCs, and the owner accepts the attachment (or turns on auto-accept). With VPC sharing, one shared VPC needs only one attachment for many accounts.</li>
+    <li><b>Overlapping CIDRs</b>: from Oct 2026 TGW and Cloud WAN offer 1:1 NAT on attachments <span class="chip v">Oct 2026</span> (see the IPAM section); exam-era answers still use PrivateLink or renumbering.</li>
+  </ul>
+
+  <h3>AWS PrivateLink</h3>
+  <div class="arch"><svg viewBox="0 0 900 200">
+    <rect x="20" y="20" width="360" height="160" rx="10" style="fill:none;stroke:#8C4FFF;stroke-width:2"/><text x="32" y="40">Consumer VPC 10.0.0.0/16 (account B)</text>
+    <rect x="60" y="80" width="110" height="50" rx="6" style="fill:#ED7100"/><text x="115" y="110" class="w" text-anchor="middle">Client</text>
+    <rect x="230" y="80" width="120" height="50" rx="6" style="fill:#8C4FFF"/><text x="290" y="102" class="w" text-anchor="middle">Interface</text><text x="290" y="118" class="w" text-anchor="middle">endpoint ENI</text>
+    <line class="ln" x1="170" y1="105" x2="228" y2="105" marker-end="url(#va)"/><text x="199" y="96" class="m" text-anchor="middle">1</text>
+    <rect x="520" y="20" width="360" height="160" rx="10" style="fill:none;stroke:#8C4FFF;stroke-width:2"/><text x="532" y="40">Provider VPC 10.0.0.0/16 (account A)</text>
+    <rect x="550" y="80" width="120" height="50" rx="6" style="fill:#8C4FFF"/><text x="610" y="102" class="w" text-anchor="middle">NLB</text><text x="610" y="118" class="w" text-anchor="middle" style="font-weight:400;font-size:11px">endpoint service</text>
+    <rect x="730" y="80" width="120" height="50" rx="6" style="fill:#ED7100"/><text x="790" y="110" class="w" text-anchor="middle">Service</text>
+    <line class="ln" x1="350" y1="105" x2="548" y2="105" marker-end="url(#va)" style="stroke:var(--accent);stroke-width:2.5"/><text x="450" y="96" class="m" text-anchor="middle">2 PrivateLink (consumer starts)</text>
+    <line class="ln" x1="670" y1="105" x2="728" y2="105" marker-end="url(#va)"/><text x="699" y="96" class="m" text-anchor="middle">3</text>
+    <text x="450" y="160" class="m" text-anchor="middle">Same CIDR on both sides is fine: no routes between the VPCs</text>
+  </svg><div class="cap2">The provider publishes an endpoint service behind an NLB and allowlists principals; the consumer creates an interface endpoint. Only the consumer side can open connections.</div></div>
+  <ul>
+    <li><b>Provider</b>: an <b>endpoint service</b> in front of a <b>Network Load Balancer</b> (or a Gateway Load Balancer for GWLB endpoints, used for inspection). It <b>allowlists principals</b> and can require acceptance of each connection.</li>
+    <li><b>Consumer</b>: an <b>interface endpoint</b>, an ENI with a private IP in its own subnets. Reachable from peered VPCs, Transit Gateway, VPN and Direct Connect.</li>
+    <li><b>Unidirectional</b>: clients in the consumer VPC start connections; the provider cannot reach into the consumer network. <b>CIDRs may overlap.</b></li>
+    <li><b>Cross-Region</b>: consumers can reach endpoint services in another Region <span class="chip v">Nov 2024</span> and select AWS services in another Region <span class="chip v">Nov 2025</span>. The provider pays $0.05 per hour per active remote Region; the consumer pays endpoint hours, processing and inter-Region transfer.</li>
+    <li><b>Resource endpoints</b> <span class="chip v">Dec 2024</span>: share one <b>resource</b> (an RDS database, a domain name or an IP, even on-premises) <b>without an NLB</b>. The provider creates a <b>resource gateway</b> and a <b>resource configuration</b>, shares it through RAM, and consumers reach it through a resource endpoint or a VPC Lattice service network ($0.02 per resource-hour plus processing, us-east-1).</li>
+    <li><b>Cost</b>: about $0.01 per endpoint-hour per AZ plus $0.01 per GB (first PB). Each consumer VPC pays its own endpoints.</li>
+  </ul>
+
+  <h3>Amazon VPC Lattice in one paragraph <span class="chip new">C03 new</span></h3>
+  <p>VPC Lattice is <b>application-layer service networking</b>. You group services (EC2, ECS, EKS, Lambda, ALB targets) into a <b>service network</b>, associate consumer VPCs and accounts with it (through RAM), and clients call services by name. There is <b>no routing between the VPCs</b>, so overlapping CIDRs do not matter. <b>Auth policies</b> are IAM policy documents on the service network and on each service; with auth type AWS_IAM, callers sign requests with SigV4. Pricing (us-east-1): $0.025 per service-hour, $0.025 per GB, and per request. Choose it when many HTTP or gRPC services across accounts need service-to-service access with IAM authorization. Full treatment with ECS Service Connect is on Day 3.</p>
+
+  <h3>AWS Cloud WAN <span class="chip new">C03 new</span></h3>
+  <ul>
+    <li>A <b>managed global network</b> in AWS Network Manager, defined by a declarative JSON <b>core network policy</b>. AWS builds a <b>core network edge</b> (CNE) in each Region you list.</li>
+    <li><b>Segments</b> are global routing domains (prod, dev, shared), like TGW route tables that span every Region. <b>Attachment policies</b> map attachments to segments, often by <b>tags</b> ("tag segment=prod joins prod").</li>
+    <li><b>Attachments</b>: VPC, Site-to-Site VPN, Connect (including tunnel-less BGP), TGW route table attachments through TGW peering, and Direct Connect gateways (Nov 2024).</li>
+    <li><b>Segment actions</b>: <b>share</b> routes between segments, static routes, and <b>service insertion</b> (Jun 2024): <b>send-via</b> forces east-west traffic between segments through inspection, <b>send-to</b> sends north-south traffic (for example egress) to a network function group.</li>
+    <li><b>Pricing</b>: <b>$0.50 per CNE-hour</b>, an hourly fee per attachment, and <b>$0.02 per GB</b> processed.</li>
+    <li><b>When</b>: many Regions, a central team that wants segmentation and inspection described once as policy. For one or a few Regions with existing automation, TGWs with peering are simpler. The two interoperate through TGW peering, so migration can be gradual.</li>
+  </ul>
+
+  <h3>VPC sharing recap</h3>
+  <p>From the RAM section: the network account owns a VPC and <b>shares its subnets</b> with accounts in the same organization. Participants launch resources into those subnets and manage only their own resources. Fewer, larger VPCs mean fewer peerings or attachments and less IP waste, while account boundaries still separate billing and IAM. It complements, not replaces, the options above.</p>
+
+  <h3>Comparison</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>VPC peering</th><th>Transit Gateway</th><th>Cloud WAN</th><th>PrivateLink</th><th>VPC Lattice</th></tr>
+    <tr><td class="nw">Connects</td><td>2 networks</td><td>Many networks, one Region</td><td>Many networks, many Regions</td><td>Consumer to one service</td><td>Clients to many services</td></tr>
+    <tr><td class="nw">Transitive</td><td>No</td><td>Yes, shaped by route tables</td><td>Yes, shaped by segments</td><td>Not a network</td><td>Not a network</td></tr>
+    <tr><td class="nw">Overlapping CIDRs</td><td>Not allowed</td><td>No (1:1 NAT, Oct 2026)</td><td>No (1:1 NAT, Oct 2026)</td><td>Fine</td><td>Fine</td></tr>
+    <tr><td class="nw">Direction</td><td>Both</td><td>Both</td><td>Both</td><td>Consumer starts only</td><td>Client to service</td></tr>
+    <tr><td class="nw">Scale</td><td>Mesh grows n(n-1)/2</td><td>5,000 attachments</td><td>Global, policy-built</td><td>Many consumers per service</td><td>Many services and VPCs</td></tr>
+    <tr><td class="nw">Cost model</td><td>Data transfer only; same AZ free</td><td>Per attachment-hour + $0.02 per GB</td><td>Per CNE-hour, per attachment-hour + $0.02 per GB</td><td>Per endpoint-hour per AZ + per GB</td><td>Per service-hour + per GB + per request</td></tr>
+    <tr><td class="nw">Management</td><td>Routes per pair</td><td>Route tables, RAM sharing</td><td>One JSON policy</td><td>Endpoint service, allowlists</td><td>Service network, IAM auth policies</td></tr>
+  </table></div>
+  <div class="anim" id="a-d1s14-chooser"></div>
+
+  <div data-opt="Deep dive: why TGW segmentation needs routes on both sides">
+    <p>Routing is evaluated <b>per direction</b>. A packet from prod VPC A to shared services S uses the table associated with A's attachment; the reply from S uses the table associated with S's attachment. If the shared-services table lacks a route back to A, requests arrive but replies are dropped, which looks like a firewall problem.</p>
+    <p>A second subtlety: a <b>static blackhole</b> route wins over a propagated route only for the <b>same prefix</b>. A blackhole for 10.0.0.0/15 does not stop a propagated, more specific 10.0.0.0/16, because longest prefix match comes first. Blackhole the exact CIDRs you want to block.</p>
+    <p>Third: if traffic arrives in an AZ where the destination attachment has no subnet, the TGW sends it to another AZ that has one, with no extra TGW charge. Enable the attachment in every AZ you use.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>A common landing-zone pattern: one TGW per Region in the network account, shared through RAM; route tables per environment plus one for shared services and one for on-premises; IPAM summaries per environment so each table needs a handful of routes; VPC peering added only where two VPCs exchange very large volumes in the same AZ; PrivateLink for services consumed by many accounts or by partners.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Peering A-B and B-C connects A and C." Peering is never transitive, and A cannot use B's gateways either.</li>
+    <li>"Associating an attachment with a route table puts its routes there." Association decides which table is <b>read</b>; <b>propagation</b> (or static routes) puts routes <b>in</b>.</li>
+    <li>"PrivateLink connects the two VPCs." It exposes one service through one endpoint, one direction; nothing else in either VPC is reachable.</li>
+    <li>"Transit Gateway is always cheaper because there are fewer connections." It adds $0.02 per GB processed; peering has no processing fee and same-AZ traffic is free.</li>
+    <li>"Cloud WAN replaces route tables." Its segments are route tables, built for you from policy across Regions.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "hundreds of VPCs", "transitive", "isolate production from development", "shared services" point to <b>Transit Gateway with multiple route tables</b>; "global", "many Regions", "define segments as policy" point to <b>Cloud WAN</b>; "expose a service to other accounts or customers", "overlapping CIDRs", "only the consumer initiates" point to <b>PrivateLink</b>; "service-to-service with IAM authorization" points to <b>VPC Lattice</b>; "two VPCs, high volume, lowest cost" points to <b>peering</b>.</li>
+    <li><b>Usual distractors:</b> full-mesh peering at scale, peering with overlapping CIDRs, one TGW route table plus NACLs for segmentation, a VPN between VPCs, propagation on TGW peering attachments.</li>
+    <li><b>Deciding detail:</b> overlap, direction and per-GB cost. Check those three before anything else.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can a TGW and peering be used together?</dt><dd>Yes. Routes are most-specific first, so a peering route to one VPC's exact CIDR can carry heavy traffic between two VPCs while everything else uses the TGW.</dd>
+    <dt>How do on-premises networks fit in?</dt><dd>A VPN or Direct Connect gateway attaches to the TGW (or Cloud WAN) like a VPC, and its BGP routes propagate into the tables you choose. Day 2 covers this in full.</dd>
+    <dt>PrivateLink or Lattice for a shared internal API?</dt><dd>PrivateLink for one service with an NLB, any TCP protocol, or partner and customer access. Lattice when many HTTP or gRPC services across accounts need discovery, routing rules and IAM auth without running NLBs.</dd>
+    <dt>Who pays for TGW traffic in a shared setup?</dt><dd>Attachment hours and data processing are billed to the VPC owner, so with shared VPCs the network account pays; plan chargeback with cost allocation (Day 4).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how you keep prod and dev apart on one Transit Gateway while both reach shared services.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>I create three TGW route tables: prod, dev and shared. Each attachment associates with exactly one of them: prod VPCs with prod, dev VPCs with dev, shared services with shared. Association decides which table is read for packets coming from that attachment. Then I propagate: prod and shared-services CIDRs into the prod table, dev and shared into the dev table, and all VPCs into the shared table so replies can return. A packet from dev to prod finds no route in the dev table and is dropped. For extra safety I add static blackhole routes for the exact prod CIDRs in the dev table, because static beats propagated for the same prefix. If prod-to-dev traffic is ever needed, I route it through an inspection VPC with appliance mode instead of propagating.</div></div>
+  <div class="quiz" data-q="d1s14"></div>
+</section>

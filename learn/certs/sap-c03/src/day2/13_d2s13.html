@@ -1,0 +1,131 @@
+<!-- ================= D2S13 AUDIT TRAILS, EVIDENCE AND THREAT MODELING ================= -->
+<section class="sec" id="d2s13" data-title="Audit trails, evidence and threat modeling" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Audit trails, evidence and threat modeling</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a regulated workload needs an <b>audit trail nobody can change</b> (organization trail, Object Lock compliance mode, integrity validation, a restricted KMS key in a separate account), <b>evidence</b> for both sides of the shared responsibility model (<b>AWS Artifact</b> for AWS, Config and Security Hub CSPM for you), and a <b>threat model</b> that decides which controls you need in the first place.</p>
+
+  <h3>Why it matters</h3>
+  <p>Auditors ask for records: who did what, proof the record was not altered, the controls AWS runs, and proof that your own controls work every day. Before that, someone must decide which risks matter. SAP-C03 skills 2.4.3, 2.4.5 and 2.4.6 test the trail design, the source of each kind of evidence, and threat modeling with mitigations mapped to AWS controls.</p>
+
+  <h3>What auditors ask, and where the answer comes from</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Auditor question</th><th>Evidence</th><th>AWS source</th></tr>
+    <tr><td>Who did what, when, from where, in every account?</td><td>API records for management events, plus <b>data events</b> for regulated data (for example S3 object reads)</td><td>CloudTrail <b>organization trail</b> (today, central logging)</td></tr>
+    <tr><td>Can you prove no record was changed or removed?</td><td>Hourly signed <b>digest files</b> and <code>validate-logs</code> results</td><td>CloudTrail log file integrity validation</td></tr>
+    <tr><td>Could an administrator delete the records?</td><td>Retention that nobody can shorten, in an account workload admins cannot reach</td><td>S3 <b>Object Lock compliance mode</b> in the Log Archive account</td></tr>
+    <tr><td>Who can read the records?</td><td>Key policy and bucket policy</td><td>SSE-KMS with a <b>customer managed key</b> that only the audit role can use to decrypt</td></tr>
+    <tr><td>How long are they kept?</td><td>Retention setting that matches the regulation</td><td>Object Lock default retention plus lifecycle to cheaper storage classes</td></tr>
+    <tr><td>Were resources configured correctly over time?</td><td>Configuration history and compliance per rule</td><td>Config, conformance packs, Security Hub CSPM (automated compliance, earlier today)</td></tr>
+    <tr><td>What does AWS do on its side?</td><td>Third-party audit reports and certifications</td><td><b>AWS Artifact</b></td></tr>
+  </table></div>
+  <p>CloudTrail <b>event history</b> is not long-term evidence: it keeps 90 days of management events per account and Region, with no organization view.</p>
+
+  <h3>The immutable audit trail</h3>
+  <p>The building blocks come from central logging earlier today. For a regulated workload they combine like this:</p>
+  <div class="arch"><svg viewBox="0 0 900 330" role="img" aria-label="Immutable audit trail for regulated workloads">
+    <rect x="20" y="30" width="230" height="280" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/><text x="32" y="50" class="m">Workload accounts (all, incl. new)</text>
+    <rect x="40" y="70" width="190" height="44" rx="6" fill="#ED7100"/><text x="135" y="97" text-anchor="middle" class="w">Apps, admins, pipelines</text>
+    <rect x="40" y="150" width="190" height="44" rx="6" fill="#E7157B"/><text x="135" y="170" text-anchor="middle" class="w">Organization trail</text><text x="135" y="186" text-anchor="middle" class="w">members cannot change it</text>
+    <rect x="40" y="230" width="190" height="60" rx="6" fill="#E7157B"/><text x="135" y="254" text-anchor="middle" class="w">SCP: deny changes to</text><text x="135" y="270" text-anchor="middle" class="w">log buckets and key</text>
+    <rect x="330" y="30" width="350" height="280" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/><text x="342" y="50" class="m">Log Archive account</text>
+    <rect x="350" y="70" width="310" height="80" rx="6" fill="#7AA116"/><text x="505" y="94" text-anchor="middle" class="w">Trail bucket</text><text x="505" y="112" text-anchor="middle" class="w">Object Lock compliance, default retention</text><text x="505" y="130" text-anchor="middle" class="w">versioning, lifecycle to colder classes</text>
+    <rect x="350" y="170" width="150" height="50" rx="6" fill="#7AA116"/><text x="425" y="192" text-anchor="middle" class="w">Digest files</text><text x="425" y="208" text-anchor="middle" class="w">signed, chained</text>
+    <rect x="510" y="170" width="150" height="50" rx="6" fill="#DD344C"/><text x="585" y="192" text-anchor="middle" class="w">KMS key</text><text x="585" y="208" text-anchor="middle" class="w">encrypt: trail only</text>
+    <rect class="bx" x="350" y="240" width="310" height="50" rx="6"/><text x="505" y="262" text-anchor="middle">Bucket policy: write only by cloudtrail.amazonaws.com</text><text x="505" y="279" text-anchor="middle" class="m">with aws:SourceArn of this trail</text>
+    <rect x="740" y="110" width="140" height="60" rx="6" fill="#DD344C"/><text x="810" y="136" text-anchor="middle" class="w">Audit read role</text><text x="810" y="152" text-anchor="middle" class="w">kms:Decrypt only</text>
+    <rect class="bx" x="740" y="200" width="140" height="60" rx="6"/><text x="810" y="225" text-anchor="middle">Auditor</text><text x="810" y="243" text-anchor="middle" class="m">validate-logs</text>
+    <line class="ln" x1="135" y1="114" x2="135" y2="146" marker-end="url(#va)"/><text x="145" y="135" class="m">1</text>
+    <line class="ln" x1="230" y1="172" x2="346" y2="110" marker-end="url(#va)"/><text x="285" y="128" class="m">2 deliver</text>
+    <line class="ln" x1="230" y1="182" x2="346" y2="195" marker-end="url(#va)"/><text x="285" y="200" class="m">3 hourly digest</text>
+    <line class="ln" x1="736" y1="140" x2="664" y2="110" marker-end="url(#va)"/><text x="700" y="112" class="m">4 read</text>
+    <line class="ln" x1="810" y1="196" x2="810" y2="174" marker-end="url(#va)"/><text x="818" y="190" class="m">5</text>
+  </svg><div class="cap2">1 every API call in every account is recorded. 2 the organization trail delivers encrypted log files to the Log Archive bucket. 3 CloudTrail adds signed digest files so changes and deletions are detectable. 4 only the audit read role can decrypt, through a role that auditors assume. 5 the auditor runs validate-logs against the digests.</div></div>
+  <ul>
+    <li><b>Separate account.</b> The bucket lives in Log Archive, out of reach of workload admins. An SCP denies changes to the bucket policy, Object Lock settings and key policy, except for a break-glass role.</li>
+    <li><b>Object Lock compliance mode</b> with a default retention equal to the regulation. Nobody, root included, can delete a locked version or shorten its retention. Governance mode can be bypassed with <code>s3:BypassGovernanceRetention</code>. A <b>legal hold</b> has no expiry and stays until removed.</li>
+    <li><b>Integrity validation</b> detects tampering; Object Lock prevents it. Use both.</li>
+    <li><b>Restricted KMS key.</b> CloudTrail may call <code>kms:GenerateDataKey*</code> only with <code>aws:SourceArn</code> of your trail; <code>kms:Decrypt</code> goes only to the audit read role (below).</li>
+    <li><b>Data events</b> are off by default. For "who read this patient file", turn them on for the regulated buckets or tables.</li>
+  </ul>
+<pre><code>{
+  "Sid": "AuditRoleDecryptOnly",
+  "Effect": "Allow",
+  "Principal": { "AWS": "arn:aws:iam::111122223333:role/AuditRead" },
+  "Action": "kms:Decrypt",
+  "Resource": "*",
+  "Condition": {
+    "Null": { "kms:EncryptionContext:aws:cloudtrail:arn": "false" }
+  }
+}</code></pre>
+  <div class="callout first"><b class="h">First look: audit trails for AI services</b>CloudTrail records that a Bedrock model was called, not what was asked or answered. For prompts and responses you turn on <b>model invocation logging</b>, which is <b>off by default</b>, and send it to CloudWatch Logs or S3 in the same account and Region, then centralize it like any other log. Covered in full on Day 4, AI audit trails.</div>
+
+  <h3>AWS Artifact: evidence for the AWS side</h3>
+  <p>Under the <b>shared responsibility model</b>, AWS is responsible for security <b>of</b> the cloud (facilities, hardware, the services it runs) and you for security <b>in</b> the cloud (your configuration, data, identities and code). Each side brings its own evidence.</p>
+  <ul>
+    <li><b>Reports</b>: on-demand downloads of AWS compliance documents such as <b>SOC</b> reports, <b>PCI</b> reports and ISO certifications, which you hand to auditors as audit artifacts.</li>
+    <li><b>Agreements</b>: review, accept and track agreements with AWS, such as the <b>HIPAA Business Associate Addendum (BAA)</b> for protected health information. With Organizations (all features), the <b>management account</b> can accept an <b>organization agreement</b> that covers all existing <b>and future</b> member accounts.</li>
+    <li>Artifact is <b>free</b>. It never proves <b>your</b> configuration: AWS's SOC report says nothing about whether your buckets are encrypted.</li>
+  </ul>
+
+  <h3>Evidence for your side</h3>
+  <ul>
+    <li><b>Config conformance packs</b> (earlier today): AWS publishes sample templates for frameworks such as HIPAA, NIST and PCI DSS; deploy them to the whole organization from the delegated administrator. The pack dashboard shows compliance per rule and per resource, with the configuration item as evidence.</li>
+    <li><b>Security Hub CSPM</b> standards (CIS AWS Foundations, NIST 800-53, PCI DSS, Foundational Security Best Practices) give a score per account and control.</li>
+    <li><b>CloudTrail</b> shows who changed what, and when.</li>
+  </ul>
+  <div class="callout aws"><b class="h">AWS Audit Manager <span class="chip leg">Legacy</span></b>Audit Manager (automated evidence collection mapped to frameworks such as SOC 2, PCI DSS and HIPAA) is in maintenance mode: since <b>30 Apr 2026</b> it cannot be set up in new accounts, and existing customers cannot extend it to new Regions or organizations. AWS points customers to <b>Config conformance packs</b> and the Config Resource Compliance Dashboard. Gaps AWS names: no conformance pack templates for every framework (for example SOC 2 and GDPR), no export equivalent to Audit Manager reports, and Config evidence is configuration items only. Never choose Audit Manager for a new design.</div>
+
+  <h3>Threat modeling: deciding what to protect against</h3>
+  <p>Well-Architected best practice <b>SEC01-BP06</b> (SEC01-BP07 in older versions) says: model threats <b>early in design</b>, when mitigations are cheapest, keep the model as a <b>living document</b>, and prioritize mitigations across prevention, detection and response. It follows Shostack's <b>four questions</b>:</p>
+  <ol>
+    <li><b>What are we working on?</b> Draw a <b>data flow diagram</b>: actors, processes, data stores, flows. Mark <b>trust boundaries</b>, the places where data crosses between zones of different trust (internet to edge, edge to VPC, app to database, your account to a partner). Write down assumptions and scope.</li>
+    <li><b>What can go wrong?</b> Walk each element and boundary with <b>STRIDE</b> prompts. Add AWS-specific techniques from the <b>Threat Technique Catalog for AWS</b>, which records what the AWS Customer Incident Response Team sees.</li>
+    <li><b>What are we going to do about it?</b> Pick a mitigation per threat and name its owner under the shared responsibility model.</li>
+    <li><b>Did we do a good enough job?</b> Review coverage with the team and revisit when the workload changes.</li>
+  </ol>
+  <div class="tw"><table class="t">
+    <tr><th>STRIDE threat</th><th>Property it breaks</th><th>Example on AWS</th><th>Typical AWS mitigations</th></tr>
+    <tr><td><b>S</b>poofing</td><td>Authentication</td><td>Stolen password, forged token, calls that bypass CloudFront</td><td>Cognito or Identity Center with MFA, signed requests, CloudFront VPC origins</td></tr>
+    <tr><td><b>T</b>ampering</td><td>Integrity</td><td>Changed data in transit or in a bucket</td><td>TLS, Object Lock, versioning, least-privilege write access</td></tr>
+    <tr><td><b>R</b>epudiation</td><td>Non-repudiation</td><td>"I never approved that transfer"</td><td>CloudTrail, application audit logs with user identity, immutable storage</td></tr>
+    <tr><td><b>I</b>nformation disclosure</td><td>Confidentiality</td><td>Public bucket, leaked secret, unencrypted snapshot</td><td>KMS, Block Public Access, Secrets Manager, perimeters</td></tr>
+    <tr><td><b>D</b>enial of service</td><td>Availability</td><td>Layer 7 flood, connection exhaustion</td><td>Shield, WAF rate-based rules, CloudFront, Auto Scaling</td></tr>
+    <tr><td><b>E</b>levation of privilege</td><td>Authorization</td><td>Code injection that reuses the task role</td><td>Least-privilege roles, permissions boundaries, SCPs, Inspector</td></tr>
+  </table></div>
+  <p><b>AWS Threat Composer</b> is an open-source AWS tool for writing the model. You write threat statements in a structured <b>threat grammar</b> (who could do what, with which prerequisites, causing which impact on which asset), link mitigations to them, and generate human-readable and machine-readable models. Its insights dashboard points out coverage gaps.</p>
+
+  <div class="anim" id="a-d2s13-stride"></div>
+
+  <div data-opt="Deep dive: making the trail and the model survive an audit">
+    <ul>
+      <li><b>Test before you lock.</b> Object Lock compliance retention cannot be shortened. Try the settings on a test bucket with a short retention first; a wrong long default on a busy bucket is permanent storage cost.</li>
+      <li><b>Lock the configuration, not only the objects.</b> Object Lock protects object versions. The SCP must also stop anyone from changing the trail's event selectors, the bucket policy or the KMS key policy, and from scheduling deletion of the key (without the key the logs are unreadable).</li>
+      <li><b>Separation of duties.</b> Platform engineers operate the Log Archive account; auditors get a read role in it; nobody holds both. Break-glass use raises an alarm.</li>
+      <li><b>Data event scope.</b> Use advanced event selectors to record data events only for regulated buckets, tables or functions, so cost stays proportional.</li>
+      <li><b>Threat model as code.</b> Threat Composer produces a machine-readable model, so it can live in the same repository as the application and change in the same pull request as a new data flow.</li>
+      <li><b>Map mitigations to evidence.</b> For each mitigation, name the Config rule or CSPM control that proves it works. That turns the threat model into the audit checklist.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Build in this order: threat model first (it tells you which events, retention and controls matter), then the immutable trail and its key, then conformance packs that prove each mitigation, and accept Artifact agreements before the first regulated byte arrives.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Log file validation stops tampering." It detects changes and deletions. Prevention needs Object Lock compliance mode, a separate account and tight policies.</li>
+    <li>"Governance mode is fine for regulators." Principals with <code>s3:BypassGovernanceRetention</code> can remove it; regulators who say "nobody can delete" mean compliance mode.</li>
+    <li>"AWS's SOC report covers my workload." It covers the AWS side only. Your side needs your own evidence.</li>
+    <li>"Each account must accept the BAA." The management account can accept one organization agreement that covers current and future accounts.</li>
+    <li>"A threat model is a one-time document." AWS calls it a living document that changes with the workload.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "cannot be deleted or modified by anyone, including root" = Object Lock compliance mode. "Prove the logs were not altered" = log file integrity validation. "Download the SOC 2 or PCI report", "accept the BAA for all accounts" = AWS Artifact (organization agreement). "Continuous evidence across accounts against PCI or HIPAA" = Config conformance packs and Security Hub CSPM. "Identify risks before building", "STRIDE", "trust boundaries" = threat modeling with Threat Composer.</li>
+    <li><b>Usual distractors:</b> Audit Manager or CloudTrail Lake for a new customer (both Legacy); governance mode; per-account trails pushed with StackSets; a bucket in the workload account; Artifact as evidence of your own configuration; Macie or GuardDuty as an audit trail.</li>
+    <li><b>Deciding detail:</b> which side of the shared responsibility model the evidence is for, and whether the control prevents or only detects.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Does Object Lock work with CloudTrail delivery?</dt><dd>Yes. CloudTrail writes new objects; a default retention on the bucket locks each one as it arrives. Versioning is enabled automatically with Object Lock.</dd>
+    <dt>What replaces Audit Manager reports for auditors?</dt><dd>Artifact reports for the AWS side, plus exports from conformance packs, Security Hub CSPM and CloudTrail for your side. Where no conformance pack template exists (SOC 2, GDPR), build the pack from rules mapped to the framework.</dd>
+    <dt>Where do trust boundaries usually sit in an AWS web workload?</dt><dd>Internet to the edge (CloudFront and WAF), edge to the VPC (the load balancer), the application to its data stores, and any call to another account or a third party.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="GuhIefIGeuA" data-title="AWS Summit ANZ 2021 - How to approach threat modelling" data-why="The talk that Well-Architected SEC01-BP06 links to: the four-question frame, STRIDE and practical tips. From 2021, so it predates Threat Composer." data-min="30" data-src="AWS Events"></div>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, describe an audit trail a regulator would accept, and say which evidence comes from AWS Artifact and which from your own controls.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>An organization trail records every API call in every account, including new accounts, and member accounts cannot change it. It delivers to a bucket in a separate Log Archive account with Object Lock in compliance mode and a default retention equal to the regulation, so nobody, root included, can delete or shorten it. Integrity validation adds signed hourly digests so any change or deletion is detectable. Logs are encrypted with a customer managed KMS key that only CloudTrail can encrypt with and only an audit read role can decrypt, and an SCP stops changes to the bucket, trail and key. AWS Artifact provides the AWS side: SOC, PCI and ISO reports, and agreements such as an organization BAA. My side comes from Config conformance packs, Security Hub CSPM standards and CloudTrail. A STRIDE threat model decides which mitigations and evidence are needed.</div></div>
+  <div class="quiz" data-q="d2s13"></div>
+</section>

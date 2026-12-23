@@ -1,0 +1,40 @@
+/* Day 6 glossary and acronym additions (loaded on every page). */
+Object.assign(GLOSS, {
+  acgateway:{t:'AgentCore Gateway', d:'Managed endpoint for agent traffic: MCP targets (Lambda, OpenAPI, Smithy, MCP servers, connectors) aggregated into one MCP server, HTTP passthrough targets (Runtime agents, A2A, any endpoint) and inference targets that route model calls with fallback. Default 2,000 TPS.', s:'d6s1'},
+  gwsearch:{t:'Gateway semantic search', d:'An extra tool, x_amz_bedrock_agentcore_search, that returns only the gateway tools relevant to a natural-language query. Enabled at gateway creation, MCP targets only, 25 calls per minute.', s:'d6s1'},
+  inboundauth:{t:'Gateway inbound auth', d:'How a gateway checks callers: CUSTOM_JWT (OIDC token), AWS_IAM (SigV4 plus InvokeGateway), AUTHENTICATE_ONLY (signature only, no authorization) or NONE.', s:'d6s2'},
+  interceptor:{t:'Gateway interceptor', d:'A Lambda function the gateway calls on each request (REQUEST, before the policy engine and the target) or response (RESPONSE, before the caller gets it). At most one of each per gateway.', s:'d6s2'},
+  gwratelimit:{t:'Gateway rate limit', d:'A limit on requests, tokens or connections keyed on a JWT claim, IAM principal, target, tool or model. Most specific entry wins, all limits must pass, rate=0 blocks, enforcement fails open on transient errors.', s:'d6s2'},
+  workloadid:{t:'Workload identity', d:'The agent\'s own identity in AgentCore Identity (an agent identity directory entry with agent attributes). Created automatically for Runtime and Gateway.', s:'d6s3'},
+  wat:{t:'Workload access token (WAT)', d:'A token that binds an agent to a user. Runtime makes it from a validated inbound JWT (GetWorkloadAccessTokenForJWT); code uses it to get that user\'s credentials from the token vault.', s:'d6s3'},
+  tokenvault:{t:'Token vault', d:'AgentCore Identity store for OAuth tokens, API keys and payment credentials. Only the agent and user pair that obtained a credential can read it.', s:'d6s3'},
+  credprovider:{t:'Credential provider', d:'An AgentCore Identity resource that runs an OAuth flow (24 built-in providers plus custom OAuth2) or holds an API key, and refreshes tokens for agents and gateway targets.', s:'d6s3'},
+  threelo:{t:'3LO (user federation)', d:'Three-legged OAuth: the user consents in a browser and the agent gets a token to act for them. AgentCore requires session binding: your callback checks the user, then calls CompleteResourceTokenAuth.', s:'d6s3'},
+  oboexch:{t:'On-behalf-of (OBO) token exchange', d:'Trading the user\'s existing token for a narrower token for a downstream API (RFC 8693 or RFC 7523), with no new consent prompt. In AgentCore Identity since Apr 2026.', s:'d6s3'},
+  policyengine:{t:'Policy engine', d:'An AgentCore Policy resource attached to a gateway. It checks every tool call against Cedar or Dogwood policies before the target runs: default deny, forbid wins, decisions logged.', s:'d6s4'},
+  cedarpol:{t:'Cedar policy', d:'AWS\'s open-source authorization language: permit or forbid a principal an action on a resource, with when and unless conditions. In AgentCore the action is Target___tool and tool arguments are in context.input.', s:'d6s4'},
+  dogwoodlang:{t:'Dogwood', d:'Open-source policy language for agents that extends Cedar with when temporal {} (session call history: formerly within, since within, count, sum) and when guardrails {} blocks. Every Cedar policy is valid Dogwood.', s:'d6s4'},
+  temporalpol:{t:'Temporal policy', d:'A Dogwood policy that depends on earlier calls in the same session, such as "pay only after an approval in the last hour". Needs the x-amzn-bedrock-agentcore-policy-session-id header from the client.', s:'d6s4'},
+  logonly:{t:'LOG_ONLY vs ENFORCE', d:'The two policy engine modes on a gateway. LOG_ONLY evaluates and logs what it would deny but allows the call; ENFORCE allows or denies.', s:'d6s4'},
+  greenlight:{t:'AWS Greenlight for Agents', d:'Preview service that runs inside Kiro, Claude Code or Codex: it drafts Dogwood policies for an agent\'s tools from your procedures and recorded calls, then checks them with automated reasoning before you approve them. The AgentCore Gateway policy engine or a Strands Box enforces them, not Greenlight.', s:'d6s4g'},
+  propcheck:{t:'Property check (Greenlight)', d:'An automated-reasoning check of a claim about every possible sequence of calls, such as "no refund over $500 without an approval". Results: Verified, Verified assuming, Verified not replayed, Holds only for these spellings, Not verified (with a trace), Inconclusive.', s:'d6s4g'},
+  memstm:{t:'Short-term memory (events)', d:'AgentCore Memory raw events (turns, tool results) per actorId and sessionId, kept up to 365 days. Written with CreateEvent, read with ListEvents.', s:'d6s5'},
+  memltm:{t:'Long-term memory (records)', d:'Records that AgentCore Memory extracts asynchronously from events, consolidated and stored under namespaces, searched with RetrieveMemoryRecords.', s:'d6s5'},
+  memstrategy:{t:'Memory strategy', d:'How long-term records are extracted: built-in semantic (facts), user preference, summary or episodic; built-in with your own prompt and model; or self-managed.', s:'d6s5'},
+  memns:{t:'Memory namespace', d:'A path like /preferences/{actorId}/ that files long-term records. Stored with leading and trailing slashes; IAM conditions on bedrock-agentcore:namespace must match that exact form.', s:'d6s5'},
+  kbmanaged:{t:'Managed Knowledge Base', d:'Bedrock Knowledge Base type (GA Jun 2026) where Bedrock runs ingestion, storage, embedding, reranking and retrieval, with 7 connectors, document ACLs, agentic retrieval and a native AgentCore Gateway connector.', s:'d6s6'},
+  agenticretr:{t:'Agentic retrieval', d:'Retrieval that plans: it splits a complex question into sub-queries, retrieves in several steps across knowledge bases, checks sufficiency and returns a cited answer. AgenticRetrieveStream on the Managed KB connector.', s:'d6s6'},
+  s3vec:{t:'Amazon S3 Vectors', d:'Vector storage in S3 vector buckets and indexes with sub-second queries and no servers to run, aimed at infrequent query workloads at lower cost. A vector store option for customer-managed knowledge bases.', s:'d6s6'},
+  agentregistry:{t:'AWS Agent Registry', d:'Governed catalog of MCP servers, A2A agents, skills, custom resources and web bots, with publish and approve steps, hybrid search, an MCP endpoint, auto-detection and quarantine. Namespace agent-registry since Aug 2026. Not on the request path.', s:'d6s7'},
+  acpayments:{t:'AgentCore Payments', d:'Lets agents pay with x402 or MPP micropayments from managed wallets inside capped payment sessions, and lets shopping agents take payments through Amazon Pay, Stripe or PayPal. GA Aug 2026.', s:'d6s8'},
+  paysession:{t:'Payment session', d:'The AgentCore Payments budget for one task: expiry, maxSpendAmount and currency. Payments are refused once it is spent or expired; a failed signing does not count.', s:'d6s8'}
+});
+ABBR_EXTRA.push({
+  'WAT':'Workload access token - binds an agent to a user in AgentCore Identity (Day 6).',
+  '3LO':'Three-legged OAuth - the user consents in a browser so an app or agent can act for them.',
+  'STM':'Short-term memory - raw conversation events in AgentCore Memory.',
+  'LTM':'Long-term memory - records AgentCore Memory extracts from events.',
+  'RCP':'Resource control policy - an AWS Organizations policy that caps what resources in member accounts allow.',
+  'SPIFFE':'Secure Production Identity Framework for Everyone - a standard for workload identities; JWT-SVID is its JWT form.',
+  'CDP':'Coinbase Developer Platform - one of the wallet connectors in AgentCore Payments.'
+});

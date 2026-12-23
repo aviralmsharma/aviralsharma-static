@@ -1,0 +1,211 @@
+<!-- ================= D5S7 CODE INTERPRETER AND BROWSER ================= -->
+<section class="sec" id="d5s7" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Code Interpreter and Browser</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="codeinterp">Code Interpreter</span> is a managed sandbox where an agent runs Python, JavaScript or TypeScript against your data, and <span class="g" data-g="acbrowser">Browser</span> is a managed cloud browser the agent drives over WebSocket while a person can watch and take over in <span class="g" data-g="liveview">Live View</span>; both run isolated sessions of 15 minutes by default, up to 8 hours.</p>
+
+  <div id="dg-tools"></div>
+
+  <h3>Code Interpreter</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Item</th><th>Value</th></tr>
+    <tr><td class="nw">Languages</td><td>Python, JavaScript, TypeScript (Node.js since 2026-03), with common libraries pre-installed; shell and AWS CLI commands under an execution role</td></tr>
+    <tr><td class="nw">Interpreters</td><td>The System interpreter, or a custom one (<code>CodeInterpreterCustom</code>) with your network mode, role and root CA</td></tr>
+    <tr><td class="nw">Network modes</td><td>Sandbox (no outside access) or Public</td></tr>
+    <tr><td class="nw">Files</td><td>100 MB inline; up to 5 GB through S3 with terminal commands and an execution role</td></tr>
+    <tr><td class="nw">Session</td><td>15 minutes by default, up to 8 hours; variables persist between calls in a session; 2 vCPU / 8 GB, 10 GB disk</td></tr>
+    <tr><td class="nw">Scale</td><td>1,000 concurrent sessions per account</td></tr>
+  </table></div>
+<pre class="cp"><code>import json
+from strands import Agent, tool
+from bedrock_agentcore.tools.code_interpreter_client import code_session
+
+@tool
+def execute_python(code: str) -&gt; str:
+    """Run Python in an AgentCore Code Interpreter sandbox and return the result."""
+    with code_session("us-east-1") as ci:          <span class="c"># starts a session, stops it on exit</span>
+        resp = ci.invoke("executeCode", {"code": code, "language": "python",
+                                         "clearContext": False})
+        for event in resp["stream"]:
+            return json.dumps(event["result"])   <span class="c"># stdout, stderr, exitCode in structuredContent</span>
+
+agent = Agent(tools=[execute_python],
+              system_prompt="Check every calculation by running code.")</code></pre>
+  <div class="anim" id="a-ci"></div>
+  <div class="callout tip"><b class="h">Mental map: the code sandbox elsewhere</b>
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>AgentCore Code Interpreter</td><td>Code interpreter in Foundry Toolboxes</td><td>Code Execution</td><td>Databricks Sandbox (secure VMs, downscoped Unity Catalog access)</td><td>Cortex Agents code execution (Python sandbox)</td><td>OpenAI-hosted or self-hosted sandbox in the Agents API; Claude Managed Agents environment</td><td>Your own container or microVM</td></tr>
+    </table></div>
+    As of Dec 2026. More: <a href="day10.html#d10s2">Deep dive B: The layers to compare</a>.</div>
+
+  <h3>Browser</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Item</th><th>Value</th></tr>
+    <tr><td class="nw">Types</td><td>AWS managed browser <code>aws.browser.v1</code>, or a custom browser that adds session recording, custom network settings and an execution role</td></tr>
+    <tr><td class="nw">Driving it</td><td>The Automation stream (WebSocket) with Strands, Nova Act, Playwright or BrowserUse: navigate, click, fill, screenshot. OS-level actions (2026-04) add mouse, print dialogs, native alerts and shortcuts beyond the DevTools protocol</td></tr>
+    <tr><td class="nw">People in the loop</td><td>Live View: a person watches the session and can take over, for example to sign in</td></tr>
+    <tr><td class="nw">Recording</td><td>Custom browsers record DOM changes, actions, console and network events to your S3 bucket, with replay in the console</td></tr>
+    <tr><td class="nw">Features</td><td>Proxies, profiles (cookies and local storage, S3 storage billed since 2026-04-15), Chrome extensions, 100+ Chrome Enterprise policies, custom root CA</td></tr>
+    <tr><td class="nw">Limits</td><td>Per session 1 vCPU / 4 GB, 10 GB disk, 1 automation and 1 live-view stream, 10 extensions, 5 proxies. 1,000 concurrent sessions and 100 profiles per account</td></tr>
+  </table></div>
+  <div class="anim" id="a-browser"></div>
+
+  <div class="callout tip"><b class="h">Which tool, when</b>Use <b>Code Interpreter</b> when the answer depends on exact computation or file processing (totals, joins, charts, parsing a spreadsheet). Use <b>Browser</b> only when there is no API: a website, a form, a portal. If an API exists, a Gateway tool is faster, cheaper and easier to secure (Day 6).</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Sandboxed code is safe to run with any role."</b> Terminal commands run with the interpreter's execution role. Give it only the S3 prefixes it needs, and use Sandbox mode unless the code must reach the internet.</li>
+    <li><b>"Page content is just data."</b> A web page can carry instructions aimed at the agent (prompt injection, Day 7). Treat what the browser reads as untrusted input, and keep sign-ins with a human through Live View.</li>
+    <li><b>"Recording works on the managed browser."</b> Recording needs a custom browser.</li>
+    <li><b>"Sessions stop themselves right away."</b> They run until their timeout (15 minutes by default) unless you stop them. Use <code>code_session</code> or stop sessions when done.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: giving agents hands safely</summary><div class="in"><p>"Two managed tools cover most of what agents cannot do with an API. Code Interpreter lets the agent write and run code in an isolated sandbox, so numbers come from computation, not from the model's guess. Browser gives it a real browser in the cloud, separate from your machines, and a person can watch or take over when a site needs a login. You pay only for CPU actually used, and both sessions are thrown away when they end."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can Code Interpreter read our data lake?</dt><dd>Yes, through S3 with an execution role on a custom interpreter (files up to 5 GB). Scope the role to the prefixes it needs.</dd>
+    <dt>Is the browser detectable as a bot, and can we pass bot checks?</dt><dd>The Browser has a Web Bot Auth feature, in preview since 2025-10 (check its current status before relying on it). Respect each site's terms and controls; do not try to defeat them.</dd>
+    <dt>Can the agent use our existing Playwright scripts?</dt><dd>Yes: Playwright connects to the session's automation stream.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="I9ejALS6GQQ" data-title="Amazon Bedrock AgentCore - Browser Tool" data-ch="Amazon Web Services" data-len="4:21" data-min="5" data-why="The managed browser, Live View and automation in four minutes."></div>
+  <div class="yt" data-id="xVtjlBuWXOY" data-title="Introducing Amazon Nova Act - Generally Available in AWS" data-ch="Amazon Web Services" data-len="5:15" data-min="5" data-why="Nova Act, one of the ways to drive the AgentCore Browser."></div>
+  <div class="teach"><p class="tq">Teach it back: when do you give an agent Code Interpreter, when Browser, and what are the two main risks?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Code Interpreter when the agent needs exact computation or file work: it runs Python, JavaScript or TypeScript in an isolated sandbox session (15 minutes by default, up to 8 hours), with files up to 100 MB inline or 5 GB through S3. Browser when there is no API and the agent must use a website: it drives a cloud browser over the automation stream with Playwright, Nova Act or Strands, and a person can take over in Live View; custom browsers record sessions to S3. Risks: an over-broad execution role for the interpreter's commands, and prompt injection from web pages the browser reads.</div></div>
+  <div class="quiz" data-q="d5s7"></div>
+</section>
+
+<!-- ================= D5S8 PRICING ================= -->
+<section class="sec" id="d5s8" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>How AgentCore is priced</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every AgentCore service is pay-per-use; Runtime bills CPU and memory per second, with no CPU charge during <span class="g" data-g="iowait">I/O wait</span> while memory keeps billing until the session ends, so the idle timeout and session length matter more than the vCPU count.</p>
+
+  <h3>The rules by service <span class="chip v">v</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Service</th><th>How it bills (example rates from the AWS pricing page, 2026-12)</th></tr>
+    <tr><td class="nw">Runtime microVMs</td><td>Per second (1-second minimum) on actual CPU and memory, system overhead included, 128 MB minimum memory. From microVM ready through idle until termination. Example rates: <b>$0.1276 per vCPU-hour</b>, <b>$0.0169 per GB-hour</b>. A committed baseline (V2 resource configuration) bills at a lower rate</td></tr>
+    <tr><td class="nw">Runtime Instances</td><td>The EC2 instance from boot to stop (about a 1-minute minimum) plus a fee as a % of the public On-Demand price: 12% in AWS's example, 7.8% for G-series. EBS bills even while stopped</td></tr>
+    <tr><td class="nw">Harness</td><td>No charge for the harness itself; you pay for the Runtime, model, Memory, tools and CloudWatch it uses</td></tr>
+    <tr><td class="nw">Browser, Code Interpreter</td><td>Active CPU plus peak memory per second. Example rates: $0.0895 per vCPU-hour, $0.00945 per GB-hour</td></tr>
+    <tr><td class="nw">Gateway</td><td>$0.005 per 1,000 tool calls or list calls; $0.025 per 1,000 searches; $0.02 per 100 indexed tools a month</td></tr>
+    <tr><td class="nw">Web Search</td><td>First 5,000 queries a month free, then $7 per 1,000. Web Answer $10 per 1,000 calls</td></tr>
+    <tr><td class="nw">Identity</td><td>Free through Runtime or Gateway; otherwise $0.010 per 1,000 token or API-key requests</td></tr>
+    <tr><td class="nw">Memory, Policy, Evaluations, Registry, Payments</td><td>Per event, record, request or task (Days 6 and 7)</td></tr>
+    <tr><td class="nw">Observability</td><td>CloudWatch rates for spans, logs and metrics</td></tr>
+    <tr><td class="nw">Optimization</td><td>Insights and recommendations are free; experiments (A/B tests) bill at the rates of the services they use</td></tr>
+  </table></div>
+  <p class="small">The live per-Region price table on the AWS page is drawn by script and could not be read for this guide, so the rates above are the ones AWS uses in its worked examples. Check the page before quoting a customer.</p>
+
+  <h3>AWS's own Runtime example, worked</h3>
+  <div class="two"><div>
+  <p>AWS's pricing page says agentic workloads "typically spend 30-70% of time in I/O wait"; its example below assumes more.</p>
+  <p>A support agent: 1M sessions a month, each 10 minutes, <b>90% I/O wait</b>, 1 vCPU while active. Memory 1 GB at start, 2 GB during retrieval, 2.5 GB at peak, reclaimed when unused for 120 seconds.</p>
+  <ul>
+    <li><b>CPU</b>: only the 60 active seconds: 60 x 1 x $0.1276 / 3,600 = <b>$0.002127</b></li>
+    <li><b>Memory</b>: 300 s x 1 GB + 150 s x 2 GB + 150 s x 2.5 GB at $0.0169 / 3,600 per GB-second = <b>$0.004576</b></li>
+    <li><b>Per session</b>: $0.006703; <b>per month</b>: $6,703</li>
+  </ul>
+  </div><div>
+  <div class="kpis"><div><b>32%</b><span>of the session cost is CPU</span></div><div><b>68%</b><span>is memory, billed through the waits</span></div><div><b>$0.0067</b><span>per 10-minute session</span></div></div>
+  <p class="small">The lesson: in an agent that mostly waits on models and tools, memory-seconds dominate. Shorter idle timeouts, <code>StopRuntimeSession</code> at the end of a conversation and V2's memory reclaim move the bill more than a smaller vCPU count.</p>
+  </div></div>
+
+  <div id="w-cost"></div>
+
+  <h3>An Instances example</h3>
+  <p>A code-modernisation pipeline: writer, reviewer and tester agents share one c7g.2xlarge (8 vCPU, 16 GB) for a 3-hour session, 1,000 jobs a month, in US East (N. Virginia). EC2: 3 h x $0.289 = $0.867. Fee: 12% = $0.104. Per job $0.971; per month $971.04. A Savings Plan lowers the $0.867, never the fee.</p>
+
+  <h3>Cost levers, in order of effect</h3>
+  <ol>
+    <li><b>End sessions</b>: call <code>StopRuntimeSession</code> when the conversation is over, and set <code>idleRuntimeSessionTimeout</code> to the real gap between turns (it trades memory cost for more cold starts).</li>
+    <li><b>Fix HealthyBusy</b>: a ping that never lets the idle timer run bills memory for 8 hours per session (<a href="#d5s3">Runtime: how a session works</a>).</li>
+    <li><b>Move to V2</b>: idle memory reclaimed after 120 seconds; AWS cites up to 68% less billed memory for multi-turn agents.</li>
+    <li><b>Trim tool lists</b>: every allowed tool definition is input tokens on every model call, in Runtime agents and harnesses alike.</li>
+    <li><b>Tag at creation</b> and activate the tags in Billing, so Cost Explorer splits cost by agent, team or tenant (harness tags reach the managed resources only at creation).</li>
+  </ol>
+
+  <div class="opt-blk" data-t="Deep dive: quotas that shape cost and scale" data-min="4">
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Quota (default)</th><th class="nw">Value</th><th>Why it matters</th></tr>
+      <tr><td>Runtime data plane</td><td class="nw">1,000 TPS per account</td><td>Shared by every runtime and command call in the account since 2026-08</td></tr>
+      <tr><td>New sessions</td><td class="nw">25 TPS</td><td>A launch spike of new users queues here first</td></tr>
+      <tr><td>Active sessions</td><td class="nw">5,000 / 2,500</td><td>us-east-1 and us-west-2 / other Regions. Sessions stuck in HealthyBusy count until they stop</td></tr>
+      <tr><td>Control plane</td><td class="nw">50 / 150 / 25 TPS</td><td>Create-update-delete / Get / List: keep deploy scripts from polling hard</td></tr>
+      <tr><td>Code Interpreter, Browser</td><td class="nw">1,000 sessions each</td><td>Concurrent sessions per account</td></tr>
+      <tr><td>Gateway tool calls</td><td class="nw">2,000 TPS</td><td>Per gateway and per account (raised from 200 in 2026-11)</td></tr>
+    </table></div>
+    <p class="small">Most are adjustable in Service Quotas. A cross-account invoke counts against the account that owns the runtime. Harness has no quotas of its own: Runtime quotas apply.</p>
+  </div>
+
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Consumption pricing turns agent cost into a per-conversation unit cost you can put next to the value of the conversation (a resolved ticket, a booked trip). Model a range of session lengths and wait shares, not one number, and separate the model bill from the AgentCore bill: for most agents the tokens cost more than the microVM.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Runtime costs $0.0895 per vCPU-hour."</b> That is the Browser and Code Interpreter example rate. The current Runtime example uses $0.1276 per vCPU-hour and $0.0169 per GB-hour.</li>
+    <li><b>"Idle sessions are free."</b> CPU is, memory is not: until the session terminates.</li>
+    <li><b>"Identity costs extra on Runtime."</b> It is free through Runtime or Gateway.</li>
+    <li><b>"No harness fee means a harness agent costs nothing."</b> Runtime, model, Memory, tools and logs all bill.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: what an agent costs to run</summary><div class="in"><p>"You pay per second for what the session actually uses. While the agent waits for the model or a tool, which is most of the time, CPU costs nothing, so a ten-minute support conversation in AWS's example costs well under a cent for the compute. The model tokens are usually the bigger line. The thing to watch is sessions that sit idle or never finish: end them when the conversation ends."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is there a free tier?</dt><dd>New AWS customers get up to $200 in Free Tier credits; Web Search has 5,000 free queries a month; Registry has free monthly records and calls.</dd>
+    <dt>Is V2 cheaper than V1?</dt><dd>Its memory reclaim lowers billed memory for agents with long idle gaps; the per-unit rates by platform were not published on the pages read for this guide.</dd>
+    <dt>How do we forecast?</dt><dd>Sessions per month x (active seconds x vCPU x CPU rate + GB-seconds x memory rate), plus model tokens, plus per-call services. The calculator above does the Runtime part.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain how a 10-minute Runtime session is billed, using AWS's example.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Runtime bills per second for actual CPU and memory, from microVM ready to termination. CPU is free during I/O wait, so in a 10-minute session with 90% waiting only 60 seconds of 1 vCPU bill: 60 x $0.1276 / 3,600 = $0.0021. Memory bills the whole time at the GB-seconds actually held, about $0.0046 in AWS's example where it varies from 1 to 2.5 GB and is reclaimed when unused for 120 seconds. Total about $0.0067 per session. Ending sessions promptly, a sensible idle timeout and V2 reclaim lower the memory part; the model tokens are billed separately.</div></div>
+  <div class="quiz" data-q="d5s8"></div>
+</section>
+
+<!-- ================= D5CP CHECKPOINT ================= -->
+<section class="sec" id="d5cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Day 5 checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across the day, some "choose two"; 80% marks Day 5 ready, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d5cp"></div>
+</section>
+
+<!-- ================= DAY TOOLKIT ================= -->
+<section class="sec" id="d5recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Day 5 recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>AgentCore = 13 services, used one at a time or together, any framework, any model. Harness and Runtime run the agent.</li>
+    <li>Harness: config-defined loop (Strands inside), GA 2026-06-17, no harness fee, defaults 75 iterations and 3,600 s, typed stop reasons; pin model, prompt and tools.</li>
+    <li>Harness overrides (<code>model</code>, <code>additionalParams</code>, <code>skills</code>) are a trust boundary: strip or allowlist them in your backend.</li>
+    <li>One microVM per session; idle 900 s, max 8 h; state is lost on stop; session ids of 33+ characters; your backend owns the user-to-session map (V2 pins sessions).</li>
+    <li><code>/ping</code> HealthyBusy keeps long jobs alive; a <code>time_of_last_update</code> that changes on every ping keeps sessions alive for 8 hours.</li>
+    <li>Contracts: HTTP 8080 <code>/invocations</code> <code>/ws</code> <code>/ping</code>; MCP 8000 <code>/mcp</code>; A2A 9000 <code>POST /</code>; AG-UI 8080. 424 = your container erred; 402 on HTTP = quota.</li>
+    <li>V2 (default since 2026-11): snapshot restore under 2 s at P75, updates take minutes, create SDK clients in the handler; x86_64 option is immutable.</li>
+    <li>Instances: EC2 in your account, 14-day sessions, G7 GPUs, nested virtualization; EC2 cost plus a fee (12% example, 7.8% G-series).</li>
+    <li>Deploy with <code>@aws/agentcore</code> (starter toolkit deprecated); DEFAULT moves every update, pin prod to an endpoint, roll back by repointing; trust policy with SourceAccount and SourceArn.</li>
+    <li>Runtime pricing: per second, no CPU during I/O wait, memory until termination; example $0.1276 per vCPU-hour and $0.0169 per GB-hour, $0.0067 per 10-minute session.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what today covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where today maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Domain 2 (implementation and integration): deploying agentic solutions on AWS, task 2.1 stopping conditions and tool integration, protocols; Domain 3 (security and governance): execution roles, inbound auth, session isolation, input validation; Domain 4 (operational efficiency): consumption pricing, idle timeouts, cold starts; AgentCore is an in-scope service</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 2 (strategy and business value): managed vs build, consumption pricing as unit cost, avoiding lock-in through any framework and model; Domain 3 (governance): isolation, auditability, human takeover in Live View; Domain 4 (readiness): migration from Bedrock Agents Classic</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Agentic architecture and orchestration (loop caps and stop reasons, where the loop runs, long-running work); tool design and MCP integration (MCP servers on Runtime, built-in tools); context management and reliability (session state, external memory, retries on 409)</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Three decisions from today: <b>configure or code</b> (Harness for speed with an export path, Runtime for control), <b>where data lives between turns</b> (sessions are disposable; Memory and storage are explicit choices with their own cost and retention), and <b>what a conversation costs</b> (a per-session unit cost dominated by wait time and model tokens, not by servers).</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Day 5 flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on primary sources on 2026-12-21 and 2026-12-22. The hub has all days' cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Day 5 hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Day 5 sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>AgentCore Developer Guide: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html">What is AgentCore</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/doc-history.html">document history</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agentcore-regions.html">Regions</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/bedrock-agentcore-limits.html">quotas</a></li>
+    <li>Harness: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness.html">overview</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-get-started.html">get started and stream format</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-operations.html">observability and cost controls</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-security.html">security</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-vs-runtime.html">harness vs runtime</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html">Bedrock Agents Classic</a></li>
+    <li>Runtime: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-how-it-works.html">how it works</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-sessions.html">sessions</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-lifecycle-settings.html">lifecycle settings</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-long-run.html">async and long-running</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-service-contract.html">service contract</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-http-protocol-contract.html">HTTP contract</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agent-runtime-versioning.html">versions and endpoints</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-oauth.html">inbound and outbound auth</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-security-best-practices.html">security best practices</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/using-any-agent-framework.html">any agent framework</a></li>
+    <li>Tools: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/code-interpreter-tool.html">Code Interpreter</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/code-interpreter-building-agents.html">Code Interpreter from agents</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/browser-tool.html">Browser</a></li>
+    <li>CLI and API: <a href="https://github.com/aws/agentcore-cli">aws/agentcore-cli</a> (README, docs/commands.md, docs/configuration.md), <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-get-started-cli.html">get started with the CLI</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_UpdateAgentRuntimeEndpoint.html">UpdateAgentRuntimeEndpoint</a>, <a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/AWS_BedrockAgentCore.html">CloudFormation types</a></li>
+    <li>What's New: <a href="https://aws.amazon.com/about-aws/whats-new/2025/07/amazon-bedrock-agentcore-preview/">preview</a>, <a href="https://aws.amazon.com/about-aws/whats-new/2025/10/amazon-bedrock-agentcore-available/">GA</a>, <a href="https://aws.amazon.com/about-aws/whats-new/2026/06/amazon-bedrock-agentcore-harness-generally-available/">Harness GA</a>, <a href="https://aws.amazon.com/about-aws/whats-new/2026/08/aws-bedrock-agentcore-runtime-instances-generally-available/">Instances GA</a>, <a href="https://aws.amazon.com/about-aws/whats-new/2026/11/new-agentcore-runtime-default/">V2 default</a>; <a href="https://aws.amazon.com/bedrock/agentcore/pricing/">pricing page</a> (examples)</li>
+    <li>Courses (AWS Skill Builder, free digital): <a href="https://skillbuilder.aws/learn/SXMNDA9AJ1/amazon-bedrock-agentcore-getting-started/6SGJD8ZV9A">AgentCore Getting Started</a> (1 h), <a href="https://skillbuilder.aws/learn/QJV8Z1ZKV5/introduction-to-agentcore-harness/B8GS7E8VMW">Introduction to AgentCore Harness</a> (45 min), <a href="https://skillbuilder.aws/learn/6YWQWEVRWZ/build-with-agentcore-harness/TGCVAGEPJN">Build with AgentCore Harness</a> (1 h 30 min), <a href="https://skillbuilder.aws/learn/EQUQVABA18/introduction-to-agentcore-runtime-instances/W7884T3Q4A">Introduction to AgentCore Runtime Instances</a> (30 min), <a href="https://skillbuilder.aws/learn/N7GNQZ3K8J/web-search-on-amazon-bedrock-agentcore/WKPFAQX93B">Web Search on AgentCore</a> (1 h)</li>
+    <li>Research notes: <code>research/01</code> (platform, Runtime, Harness, tools, pricing, quotas), <code>research/03</code> and <code>research/10a</code> (Strands on Runtime), <code>research/10c</code> (frameworks), <code>research/09</code> (exams), <code>research/11-day5-verify.md</code> (facts checked for this page)</li>
+  </ul></div>
+</section>

@@ -1,0 +1,293 @@
+<!-- ================= D2S9 VOICE WITH BIDIAGENT ================= -->
+<section class="sec" id="d2s9" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Voice agents with BidiAgent</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="bidi">BidiAgent</span> keeps one bidirectional stream open to a speech-to-speech model such as Amazon Nova 2.5 Sonic, so audio flows both ways at once, tools run mid-conversation and the user can <b>barge in</b> while the agent is speaking.</p>
+
+  <div class="anim" id="a-barge"></div>
+
+<pre class="cp"><code><span class="c"># pip install "strands-agents[bidi,bidi-io,bidi-pyaudio,bidi-aec]"</span>
+from strands.bidi import BidiAgent
+from strands.bidi.io import AudioIO
+from strands.bidi.models import BedrockNovaSonicModel
+
+agent = BidiAgent(model=BedrockNovaSonicModel(model_id="amazon.nova-2-5-sonic"),
+                  tools=[get_order], system_prompt="Keep replies short.")
+audio_io = AudioIO(audio_processor=True)
+await agent.run(inputs=[audio_io.input()], outputs=[audio_io.output()])</code></pre>
+
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Model class</th><th>Provider</th><th>Note</th></tr>
+    <tr><td class="nw"><code>BedrockNovaSonicModel</code></td><td>Amazon Nova Sonic on Bedrock</td><td>8-minute connection limit; Strands restarts the connection and replays history for you</td></tr>
+    <tr><td class="nw"><code>GoogleGeminiLiveModel</code></td><td>Gemini Live</td><td>Session resumption on restart</td></tr>
+    <tr><td class="nw"><code>OpenAIRealtimeModel</code>, <code>OpenAILiveModel</code></td><td>OpenAI realtime models</td><td></td></tr>
+  </table></div>
+  <ul>
+    <li><b>Two voice designs</b>: speech-to-speech (one model hears and speaks, lowest latency, what BidiAgent does) or a cascade (speech-to-text, a text agent, text-to-speech), which lets you use any text model and inspect the text. Day 8 compares them in a reference architecture.</li>
+    <li><b>Where it runs on AWS</b>: AgentCore Runtime supports bidirectional WebSocket streaming for voice (Day 5).</li>
+    <li><b>Limits today</b>: the BidiAgent pages show Python only, and interrupts (human approval) for BidiAgent are "in development". Barge-in, the user talking over the agent, is supported.</li>
+    <li><b>Supervisor pattern</b>: a voice front end can hand hard questions to a text agent on a stronger model as a tool; AWS samples pair Nova 2 Sonic with a Claude supervisor.</li>
+  </ul>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A voice agent is a chat agent plus text-to-speech."</b> That is the cascade design; real-time voice needs a stream in both directions, barge-in and very short turns.</li>
+    <li><b>"One connection lasts the whole call."</b> Nova Sonic connections end at 8 minutes; BidiAgent restarts them, so design for reconnects.</li>
+    <li><b>"Use the old Nova Sonic v1."</b> It reached end of life on 2026-09-14; use Nova 2 or 2.5 Sonic.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: voice agents</summary><div class="in"><p>"For a phone or in-app voice agent we keep one live stream to a speech-to-speech model like Nova 2.5 Sonic. The caller can interrupt, the agent can look things up mid-sentence through the same tools as our chat agent, and we hand hard cases to a stronger text model. Strands' BidiAgent handles the audio streams and reconnects; AgentCore Runtime hosts it with WebSocket streaming."</p></div></details>
+  <div class="yt" data-id="pO2rZ6MoN1Y" data-title="Introducing Amazon Nova 2 Sonic" data-ch="Amazon Web Services" data-len="3:51" data-min="4" data-why="What a speech-to-speech model does, in four minutes."></div>
+  <div class="opt-blk" data-t="Video: build a voice agent" data-min="17">
+    <div class="yt" data-id="nqOrydK9ie8" data-title="Build a Voice AI Agent with Nova Sonic and Kiro" data-ch="AWS Developers" data-len="17:05" data-min="17" data-why="A hands-on voice agent build with Nova Sonic."></div>
+  </div>
+  <div class="quiz" data-q="d2s9"></div>
+</section>
+
+<!-- ================= D2S10 OTHER FRAMEWORKS ================= -->
+<section class="sec" id="d2s10" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Strands and the other frameworks</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every framework runs the same model-and-tools loop; they differ in how you express control (model-driven, explicit graph, a crew of roles, a classifier that routes), language, persistence and protocol support, and AgentCore Runtime hosts any of them.</p>
+
+  <h3>Four ways to express control</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="45" y="16" width="60" height="28" rx="6"/><text x="75" y="34" text-anchor="middle" font-size="9">model</text><path d="M75,44 C75,80 25,80 25,50 C25,26 50,22 58,26" fill="none" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><text x="98" y="78" class="m" font-size="8">model picks</text></svg></div><div><h4>Model-driven loop</h4><p>Strands, OpenAI Agents SDK, Claude Agent SDK, Pydantic AI, Vercel AI SDK, LangChain <code>create_agent</code>. Least code; the model chooses the steps.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><circle cx="20" cy="48" r="10" class="bx"/><circle cx="70" cy="22" r="10" class="bx"/><circle cx="70" cy="74" r="10" class="bx"/><circle cx="125" cy="48" r="10" class="bx"/><g style="stroke:var(--muted)" stroke-width="1.4"><line x1="29" y1="43" x2="60" y2="26" marker-end="url(#va)"/><line x1="29" y1="53" x2="60" y2="70" marker-end="url(#va)"/><line x1="80" y1="26" x2="115" y2="44" marker-end="url(#va)"/><line x1="80" y1="70" x2="115" y2="52" marker-end="url(#va)"/></g></svg></div><div><h4>Explicit graph</h4><p>LangGraph <code>StateGraph</code>, ADK 2.0 <code>Workflow</code>, Microsoft Agent Framework workflows, LlamaIndex Workflows, Mastra workflows, Strands Graph. You draw the transitions.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="55" y="8" width="40" height="20" rx="4" style="fill:#2d6be0"/><text x="75" y="22" text-anchor="middle" class="w" font-size="8">manager</text><rect class="bx" x="8" y="60" width="40" height="20" rx="4"/><text x="28" y="74" text-anchor="middle" font-size="8">writer</text><rect class="bx" x="55" y="60" width="40" height="20" rx="4"/><text x="75" y="74" text-anchor="middle" font-size="8">analyst</text><rect class="bx" x="102" y="60" width="40" height="20" rx="4"/><text x="122" y="74" text-anchor="middle" font-size="8">critic</text><g style="stroke:var(--muted)" stroke-width="1.2"><line x1="70" y1="28" x2="30" y2="58"/><line x1="75" y1="28" x2="75" y2="58"/><line x1="80" y1="28" x2="120" y2="58"/></g></svg></div><div><h4>Crew of roles</h4><p>CrewAI (role, goal, backstory; sequential or hierarchical process), Agno Teams (coordinate, route, broadcast, tasks). Maps well to business processes.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="36" width="44" height="24" rx="4" style="fill:#e2680a"/><text x="30" y="51" text-anchor="middle" class="w" font-size="8">classifier</text><rect class="bx" x="96" y="8" width="48" height="18" rx="4"/><text x="120" y="21" text-anchor="middle" font-size="8">billing</text><rect class="bx" x="96" y="39" width="48" height="18" rx="4"/><text x="120" y="52" text-anchor="middle" font-size="8">tech</text><rect class="bx" x="96" y="70" width="48" height="18" rx="4"/><text x="120" y="83" text-anchor="middle" font-size="8">sales</text><line x1="52" y1="46" x2="94" y2="48" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/></svg></div><div><h4>Classifier router</h4><p>Agent Squad: a classifier reads each turn and picks one specialist agent; a <code>SupervisorAgent</code> can coordinate a team. Good for a chat front door.</p></div></div>
+  </div>
+
+  <div id="w-fw"></div>
+
+  <h3>What AWS documents on AgentCore Runtime</h3>
+  <ul>
+    <li>The AgentCore developer guide has worked examples for <b>Strands, LangGraph, Google ADK and the OpenAI Agents SDK</b>, each wrapped in <code>BedrockAgentCoreApp</code> with an <code>@app.entrypoint</code> handler.</li>
+    <li>The samples repository's <code>agentic-frameworks</code> folder adds CrewAI, LangChain, LlamaIndex, Pydantic AI, Mastra (TypeScript), Java ADK, AutoGen, the Claude Agent SDK and LiveKit.</li>
+    <li>The <span class="chip aip">AIP-C01</span> exam guide names Strands and AWS Agent Squad in its agentic task: know what each is for.</li>
+  </ul>
+<pre class="cp"><code><span class="c"># The same shape hosts any framework on AgentCore Runtime (port 8080: /invocations and /ping)</span>
+from bedrock_agentcore.runtime import BedrockAgentCoreApp
+app = BedrockAgentCoreApp()
+
+@app.entrypoint
+def invoke(payload):
+    result = agent(payload.get("prompt", ""))     <span class="c"># a Strands Agent here; LangGraph, ADK... work the same way</span>
+    return {"result": str(result.message)}
+
+if __name__ == "__main__":
+    app.run()</code></pre>
+
+  <div id="w-fwchoose"></div>
+
+  <div class="callout mis"><b class="h">What changed in 2026 <span class="chip chg">Changed 2026</span></b><ul>
+    <li><b>Google ADK 2.0</b> (docs moved to adk.dev): <code>SequentialAgent</code>, <code>ParallelAgent</code> and <code>LoopAgent</code> are deprecated in favour of the graph <code>Workflow</code>.</li>
+    <li><b>Agent Squad</b> (formerly Multi-Agent Orchestrator) moved from awslabs to <code>2FastLabs/agent-squad</code> and added <code>SupervisorAgent</code>, <code>GroundedAgent</code> and a Swift runtime.</li>
+    <li><b>Microsoft Agent Framework</b> is the successor to both Semantic Kernel and AutoGen, from the same teams.</li>
+    <li><b>Pydantic AI 2</b> removed <code>Agent.to_a2a()</code>; A2A moved to the separate FastA2A package (<code>agent_to_a2a</code>).</li>
+    <li><b>Vercel AI SDK</b>: <code>ToolLoopAgent</code> with <code>stopWhen: isStepCount(n)</code>, default 20 steps.</li>
+  </ul></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"AgentCore requires Strands."</b> Runtime hosts any framework that serves HTTP on its contract; the docs show four and the samples a dozen.</li>
+    <li><b>"LangGraph speaks A2A."</b> The A2A endpoint is part of the hosted LangSmith Agent Server, not the open-source library on its own.</li>
+    <li><b>"Pick the framework with the most GitHub stars."</b> Stars measure attention. Pick by language, control style, the protocols you need and how you will host and observe it.</li>
+    <li><b>"Switching frameworks later is a rewrite."</b> The tools (as MCP servers), prompts, evaluations and AgentCore services carry over; only the orchestration code changes. Strands publishes migration guides from LangGraph and the OpenAI Agents SDK.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "we already use LangGraph"</summary><div class="in"><p>"Keep it. AgentCore Runtime hosts LangGraph the same way it hosts Strands, and Gateway, Identity, Memory and Observability work with either. We would only suggest Strands for new agents where a model-driven loop is enough and you want less orchestration code, or where you want its hooks and AWS integrations. Put your tools behind MCP and the framework becomes a choice you can revisit."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Which framework is best for TypeScript?</dt><dd>Strands TS, Mastra (agents, workflows, memory and a dev UI) or the Vercel AI SDK (streaming chat UIs). All run on AgentCore Runtime in a container.</dd>
+    <dt>Which have built-in tracing?</dt><dd>Most emit OpenTelemetry (Strands, ADK, Microsoft Agent Framework, Pydantic AI, Agno); OpenAI Agents SDK traces by default to OpenAI; LangGraph uses LangSmith. AgentCore Observability reads OpenTelemetry (Day 7).</dd>
+    <dt>Does any framework send data out by default?</dt><dd>Check it as a data-egress item: OpenAI Agents SDK tracing is on by default (turn it off with <code>OPENAI_AGENTS_DISABLE_TRACING=1</code>; it is unavailable under zero data retention), and Agno telemetry is on by default (<code>AGNO_TELEMETRY=false</code>).</dd>
+    <dt>We are Bedrock-only. Does CrewAI memory work?</dt><dd>Yes, but its default embedder is OpenAI <code>text-embedding-3-large</code>, so set another embedder (for example a Bedrock one) before you turn on <code>memory=True</code>.</dd>
+    <dt>Does the OpenAI Agents SDK need OpenAI models?</dt><dd>No: LiteLLM and Any-LLM adapters (beta) reach other models, including Bedrock.</dd>
+  </dl></div></details>
+  <div class="quiz" data-q="d2s10"></div>
+</section>
+
+<!-- ================= D2S11 CLAUDE CODE AND THE AGENT SDK ================= -->
+<section class="sec" id="d2s11" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Claude Code and the Agent SDK</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> you shape Claude Code with <span class="g" data-g="claudemd">CLAUDE.md</span> (instructions), <code>settings.json</code> (permissions and hooks), <span class="g" data-g="subagent">subagents</span>, <span class="g" data-g="skill">skills</span> and MCP servers; <code>claude -p</code> runs it headless in CI; the <span class="g" data-g="agentsdk">Claude Agent SDK</span> gives your code the same loop and tools; all of it runs on Bedrock.</p>
+
+  <div class="callout claude"><b class="h">Claude lens: why this section matters for CCAR-F</b>"Claude Code configuration and workflows" is about 20% of the Claude Certified Architect - Foundations exam, and its scenarios include code generation, developer productivity and CI/CD. The live docs moved fast in 2026; where older material differs, both versions are noted below. You will not find these names in the AWS exams.</div>
+
+  <h3>The configuration surfaces</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Surface</th><th>Where it lives</th><th>Rules to remember</th></tr>
+    <tr><td class="nw">CLAUDE.md (memory)</td><td>Managed (OS path), user <code>~/.claude/CLAUDE.md</code>, project <code>./CLAUDE.md</code> or <code>./.claude/CLAUDE.md</code>, local <code>./CLAUDE.local.md</code></td><td><b>Concatenated</b>, broadest first, not overridden. Subdirectory files load on demand. <code>@path</code> imports resolve relative to the importing file, max 4 hops. Keep each under 200 lines. <code>.claude/rules/</code> files can be path-scoped with <code>paths:</code>. Separate from CLAUDE.md, <b>auto memory</b> is on by default in local sessions: stored at <code>~/.claude/projects/&lt;project&gt;/memory/</code>, it loads the first 200 lines or 25 KB of <code>MEMORY.md</code> each session</td></tr>
+    <tr><td class="nw">Settings</td><td>Managed, then <code>--settings</code>, then <code>.claude/settings.local.json</code>, then <code>.claude/settings.json</code>, then <code>~/.claude/settings.json</code></td><td>Higher scope wins for single values; list keys such as <code>permissions.allow</code> <b>merge</b></td></tr>
+    <tr><td class="nw">Permissions</td><td><code>permissions.allow</code>, <code>ask</code>, <code>deny</code> in settings</td><td>Evaluated <b>deny, then ask, then allow</b>; first match wins; an allow cannot carve an exception out of a deny. Syntax <code>Bash(npm run *)</code>, <code>Read(./.env)</code>, <code>WebFetch(domain:...)</code>, <code>mcp__server__*</code></td></tr>
+    <tr><td class="nw">Hooks</td><td><code>hooks</code> in any settings file, plugins, skill or subagent frontmatter</td><td>Events such as <code>PreToolUse</code>, <code>PostToolUse</code>, <code>UserPromptSubmit</code>, <code>Stop</code>, <code>SubagentStop</code>, <code>SessionStart</code>, <code>PreCompact</code>. Exit code 2 blocks (stderr is the message)</td></tr>
+    <tr><td class="nw">Subagents</td><td><code>.claude/agents/*.md</code> or <code>~/.claude/agents/</code></td><td>Frontmatter <code>name</code> and <code>description</code> required; own context window; Claude delegates by <code>description</code>. Built-ins: Explore, Plan, general-purpose</td></tr>
+    <tr><td class="nw">Skills</td><td><code>.claude/skills/&lt;name&gt;/SKILL.md</code> or <code>~/.claude/skills/</code></td><td>Only the description sits in context; the body loads when used. Custom commands have merged into skills. Frontmatter: <code>disable-model-invocation: true</code> = only you start it; <code>user-invocable: false</code> = only Claude; <code>context: fork</code> runs it in a forked context</td></tr>
+    <tr><td class="nw">MCP servers</td><td>Local (default) and user scope in <code>~/.claude.json</code>; project scope in <code>.mcp.json</code></td><td>Same name: local beats project beats user. <code>claude mcp add --transport http</code>; SSE is deprecated. Project <code>.mcp.json</code> servers need approval in interactive sessions (reset with <code>claude mcp reset-project-choices</code>)</td></tr>
+  </table></div>
+  <p class="small">AGENTS.md is read only when there is no CLAUDE.md; if both exist, CLAUDE.md wins unless it imports AGENTS.md (Day 4 covers AGENTS.md and Agent Skills as open standards).</p>
+
+  <div class="anim" id="a-perm"></div>
+
+  <h3>A project setup, in files</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c">// .claude/settings.json  (committed, shared by the team)</span>
+{
+  "permissions": {
+    "allow": ["Bash(npm run test *)", "Bash(git diff *)"],
+    "ask":   ["Bash(git push *)"],
+    "deny":  ["Read(./.env)", "Read(./secrets/**)", "Bash(rm -rf *)"]
+  },
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "Edit|Write",
+      "hooks": [{"type": "command",
+                 "command": "./scripts/block-generated.sh"}]
+    }]
+  }
+}</code></pre>
+  </div><div>
+<pre class="cp"><code><span class="c">&lt;!-- .claude/agents/test-runner.md --&gt;</span>
+---
+name: test-runner
+description: Use proactively after code changes to
+  run the tests and report failures briefly.
+tools: Read, Grep, Bash
+model: haiku
+maxTurns: 15
+---
+You run the test suite, read the failures and
+return a short list: file, test, likely cause.
+Do not edit files.</code></pre>
+  <p class="small">The hook script reads the tool call as JSON on stdin and exits 2 to block an edit to a generated file; its stderr goes back to Claude. A PreToolUse hook can instead return JSON with <code>hookSpecificOutput.permissionDecision</code> = <code>allow</code>, <code>deny</code>, <code>ask</code> or <code>defer</code>.</p>
+  </div></div>
+
+  <h3>Permission modes and plan mode</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Mode</th><th>Behaviour</th></tr>
+    <tr><td class="nw"><code>default</code> (Manual)</td><td>Asks before most edits, shell commands and network requests</td></tr>
+    <tr><td class="nw"><code>acceptEdits</code></td><td>Auto-accepts file edits and common filesystem commands in the working directories</td></tr>
+    <tr><td class="nw"><code>plan</code></td><td>Explore and write a plan; file edits wait for approval. Enter with Shift+Tab, <code>/plan</code> or <code>--permission-mode plan</code>; Ctrl+G opens the plan</td></tr>
+    <tr><td class="nw"><code>auto</code> <span class="chip chg">Changed 2026</span></td><td>No routine prompts; a background classifier checks actions. The starting mode in interactive sessions since v2.1.283 (older material says <code>default</code>)</td></tr>
+    <tr><td class="nw"><code>dontAsk</code></td><td>Denies anything that would prompt: locked-down CI</td></tr>
+    <tr><td class="nw"><code>bypassPermissions</code></td><td>Skips prompts; same as <code>--dangerously-skip-permissions</code>. Admins can disable it</td></tr>
+  </table></div>
+
+  <h3>Headless in CI</h3>
+  <div id="dg-ci"></div>
+<pre class="cp"><code><span class="c"># --bare: skip CLAUDE.md, hooks, skills and MCP discovery from the repo</span>
+<span class="c"># --output-format json: result, session id, total_cost_usd   --permission-mode dontAsk: deny anything not allowed</span>
+export CLAUDE_CODE_USE_BEDROCK=1 AWS_REGION=us-east-1      <span class="c"># credentials come from the job's OIDC role</span>
+claude -p "Review the diff in this PR for security issues. Reply as JSON." \
+  --bare --output-format json \
+  --allowedTools "Read,Grep,Bash(git diff *)" \
+  --permission-mode dontAsk --max-turns 10 --max-budget-usd 2</code></pre>
+  <p class="small">Why tools are "silently refused" in CI: in a Manual-mode <code>-p</code> run, any call that needs approval is denied unless something approves it, for example a <code>PermissionRequest</code> hook or <code>--permission-prompt-tool</code>. <code>--disallowedTools</code> with a bare name removes the tool from context; a scoped rule such as <code>Bash(rm *)</code> denies only matching calls.</p>
+  <div class="callout mis"><b class="h">Security: what <code>-p</code> loads</b>Without <code>--bare</code>, <code>claude -p</code> runs the repository's <code>.claude/settings.json</code> hooks and connects its <code>.mcp.json</code> servers with <b>no trust dialog</b>, even in an untrusted folder. A pull request from a fork can add a hook. In CI on untrusted code use <code>--bare</code> (planned to become the <code>-p</code> default) or, in the Agent SDK, <code>setting_sources=[]</code>.</div>
+  <p class="small">GitHub Actions: <code>anthropics/claude-code-action@v1</code> (built on the Agent SDK) responds to <code>@claude</code> mentions or runs a fixed <code>prompt</code>; CLI flags go in <code>claude_args</code>; it needs <code>id-token: write</code> for OIDC, and Bedrock has its own setup page.</p>
+
+  <h3>The Claude Agent SDK</h3>
+<pre class="cp"><code><span class="c"># pip install claude-agent-sdk      (TS: @anthropic-ai/claude-agent-sdk)</span>
+from claude_agent_sdk import query, ClaudeAgentOptions, tool, create_sdk_mcp_server
+
+@tool("get_order", "Look up an order by id", {"order_id": str})
+async def get_order(args):
+    return {"content": [{"type": "text", "text": f"Order {args['order_id']}: delivered"}]}
+
+shop = create_sdk_mcp_server(name="shop", tools=[get_order])     <span class="c"># in-process MCP server</span>
+opts = ClaudeAgentOptions(
+    system_prompt={"type": "preset", "preset": "claude_code"},    <span class="c"># default is a minimal prompt</span>
+    mcp_servers={"shop": shop}, allowed_tools=["mcp__shop__get_order", "Read"],
+    setting_sources=[],                                            <span class="c"># isolate: load no settings or CLAUDE.md</span>
+    max_turns=8, max_budget_usd=1.0)
+
+async for msg in query(prompt="Is order 123 refundable?", options=opts):
+    print(msg)</code></pre>
+  <ul>
+    <li><b>Renamed</b> from the Claude Code SDK: <code>claude-code-sdk</code> became <code>claude-agent-sdk</code>, <code>ClaudeCodeOptions</code> became <code>ClaudeAgentOptions</code>. It runs the Claude Code binary, so you get the same tools, loop and context management.</li>
+    <li><b>Two defaults that bite</b>: the system prompt is minimal unless you choose the <code>claude_code</code> preset; and omitting <code>setting_sources</code> loads user, project and local settings and CLAUDE.md, like the CLI <span class="chip chg">Changed 2026</span>. Pass <code>[]</code> to isolate a CI or multi-tenant run.</li>
+    <li><b><code>query()</code> vs <code>ClaudeSDKClient</code></b>: <code>query()</code> is a one-off exchange with no interrupts; <code>ClaudeSDKClient</code> keeps a session for chat UIs and supports interrupts. Sessions resume with <code>resume</code>, <code>continue_conversation</code> or <code>fork_session</code>.</li>
+    <li><b>Subagents in the SDK</b>: <code>agents={"name": AgentDefinition(description=..., prompt=...)}</code>; nesting is allowed up to three layers <span class="chip chg">Changed 2026</span> (older material says subagents cannot spawn subagents). The Task tool is now called Agent.</li>
+  </ul>
+
+  <h3>On AWS</h3>
+  <ul>
+    <li><b>Claude Code on Bedrock</b>: <code>CLAUDE_CODE_USE_BEDROCK=1</code> plus a Region (it falls back to us-east-1), or run <code>/setup-bedrock</code>. Pin models with <code>ANTHROPIC_MODEL</code> or <code>ANTHROPIC_DEFAULT_OPUS_MODEL</code> / <code>_SONNET_</code> / <code>_HAIKU_</code>. IAM: <code>bedrock:InvokeModel</code>, <code>bedrock:InvokeModelWithResponseStream</code>, <code>bedrock:ListInferenceProfiles</code>, <code>bedrock:GetInferenceProfile</code>. <code>awsAuthRefresh</code> runs your SSO login when credentials expire.</li>
+    <li><b>On AgentCore</b>: AWS lists the Claude Agent SDK as a supported framework for observability and evaluations (OpenInference instrumentation; it emits agent and tool spans), and the AWS sample <code>sample-remote-coding-agent</code> runs Claude Code and the Agent SDK in AgentCore Runtime sessions that open draft pull requests and never merge.</li>
+    <li><b>Claude Managed Agents</b> <span class="chip prev">Beta</span>: Anthropic's hosted harness (agent, environment, session, events), also on Amazon Bedrock under Agent solutions, where its tools can run on your AgentCore Runtime. Not eligible for zero data retention. Wiring on Bedrock: SigV4 calls to <code>https://bedrock.&lt;region&gt;.amazonaws.com/anthropic/v1</code>, caller policy <code>ClaudeManagedAgentsCaller</code>, tool set <code>agent_toolset_20260401</code>, <code>environment_id</code> = the AgentCore Runtime ARN, and an execution role tagged <code>ManagedAgentsExecutionRole=enabled</code>.</li>
+  </ul>
+  <div class="callout claude"><b class="h">Claude lens: exam traps</b><ul>
+    <li>"Which file shares team rules through git?" <code>.claude/settings.json</code> and <code>./CLAUDE.md</code>; <code>.local</code> files are personal.</li>
+    <li>"An allow rule for <code>Bash(git *)</code> and a deny for <code>Bash(git push *)</code>: what happens on <code>git push</code>?" Denied: deny is checked first.</li>
+    <li>"Give a reviewer agent read-only access" = a subagent with <code>tools: Read, Grep, Glob</code>, not a prompt instruction.</li>
+    <li>"Keep the main context clean during a big search" = delegate to a subagent (own context window, returns a summary).</li>
+    <li>"Reproducible CI run" = <code>-p</code>, <code>--bare</code> or explicit settings, <code>--allowedTools</code>, <code>--max-turns</code>, JSON output.</li>
+    <li>"A hook matcher <code>Edit.*</code> fires on notebook edits too." Matchers other than simple strings are JavaScript regex, so it also matches <code>NotebookEdit</code>: use <code>^Edit$</code>.</li>
+    <li>"The hook exits 2 but its JSON says allow." The call stays blocked. <code>continue: false</code> ends Claude's turn but does not by itself block a PreToolUse call.</li>
+    <li>"Block Grep and Glob from reading secrets" = <code>Read(...)</code> deny rules; <code>Edit</code> rules cover all built-in edit tools.</li>
+  </ul>More: <a href="day13.html#d13s4">Deep dive E: Claude Code workflows</a>.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Project CLAUDE.md overrides the user file."</b> They are concatenated; the closer file is read later, which is why it tends to win on conflicts.</li>
+    <li><b>"A deny rule can be relaxed by a more specific allow."</b> No: deny, then ask, then allow, first match wins.</li>
+    <li><b>"Subagents share the main conversation."</b> Each has its own context window and system prompt; only its final result returns.</li>
+    <li><b>"Claude Code needs an Anthropic account."</b> It runs on Amazon Bedrock with IAM credentials or a Bedrock API key.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: rolling Claude Code out to a team</summary><div class="in"><p>"We treat Claude Code like any developer tool with access to the repo. Team rules go in a committed CLAUDE.md and settings file: deny reading secrets, ask before pushes, allow the test commands. Repetitive jobs become subagents and skills, so the main session stays focused. It runs on Bedrock under your IAM and CloudTrail, and in CI we run it headless with a fixed tool list, a turn and budget cap, and no auto-loaded repo config on untrusted pull requests."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Agent SDK or Strands for our product agent?</dt><dd>Agent SDK when you want Claude Code's tools and file/shell-centred loop (coding, ops, document work) and Claude is the model. Strands when you want any model, AWS integrations, Swarm and Graph, and a lighter loop you control.</dd>
+    <dt>Can we see what it costs?</dt><dd><code>--output-format json</code> reports <code>total_cost_usd</code>; <code>--max-budget-usd</code> caps a run. On Bedrock, application inference profiles let you tag and split cost (Day 7).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: how would you make a CI review job with Claude Code safe and repeatable?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Run claude -p with --bare so it does not load the repo's hooks, MCP servers or CLAUDE.md from an untrusted pull request, or pass explicit settings. Limit tools with --allowedTools (read, grep, git diff), use --permission-mode dontAsk so anything else is denied, cap --max-turns and --max-budget-usd, and ask for --output-format json (or --json-schema) so the next step can parse it. Point it at Bedrock with CLAUDE_CODE_USE_BEDROCK and an IAM role from OIDC, so there is no long-lived key.</div></div>
+  <div class="quiz" data-q="d2s11"></div>
+</section>
+
+<!-- ================= D2CP CHECKPOINT ================= -->
+<section class="sec" id="d2cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Day 2 checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across the day, some "choose two"; 80% marks Day 2 ready, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d2cp"></div>
+</section>
+
+<!-- ================= DAY TOOLKIT ================= -->
+<section class="sec" id="d2recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Day 2 recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>Strands = <code>Agent(model, system_prompt, tools)</code>; the model drives the loop. Apache-2.0, Python 1.70, TypeScript 1.29, Rust preview.</li>
+    <li><code>stop_reason</code> tells you why a run ended: end_turn, limit_*, interrupt, cancelled, max_tokens, guardrail_intervened...</li>
+    <li>Caps go in <code>limits={"turns", "output_tokens", "total_tokens"}</code>; Python sub-agents-as-tools are not counted. Always set <code>max_tokens</code>.</li>
+    <li><code>@tool</code>: docstring = description, Args = parameter text, hints = schema; tools run concurrently; <code>strands-agents-tools</code> is dead, use vended tools.</li>
+    <li>Pass the <code>MCPClient</code> in <code>tools=</code> (managed, refreshes); filter with <code>tool_filters</code> and <code>prefix</code>.</li>
+    <li>Messages vs <code>agent.state</code> vs <code>invocation_state</code>; sliding window 40 messages by default (deprecated, still default); session id = isolation boundary.</li>
+    <li>Hooks on typed events; <code>cancel_tool</code> returns a reason to the model; interrupts stop with <code>interrupt</code> and resume with <code>interruptResponse</code>.</li>
+    <li>Three harnesses: Strands harness (library, 0.x), AgentCore Harness (managed, GA, no fee), Claude Code / Agent SDK (Anthropic).</li>
+    <li>Frameworks differ in control style; AgentCore Runtime hosts them all (docs: Strands, LangGraph, ADK, OpenAI Agents SDK).</li>
+    <li>Claude Code: CLAUDE.md concatenates; settings lists merge; permissions deny, ask, allow; <code>-p --bare</code> in CI; Agent SDK <code>setting_sources=[]</code> to isolate.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what today covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where today maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Task 2.1 (agentic solutions: Strands, AWS Agent Squad, MCP tool integration, stopping conditions, human review); 3.1 (Guardrails on model calls); 4.3 (tracing agent steps); deployment of agents on AWS compute</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 1 (what frameworks and harnesses are); Domain 2 (build vs managed: AgentCore Harness vs own code; open source to avoid lock-in); Domain 3 (human approval as a governance control)</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Claude Code configuration and workflows (CLAUDE.md, settings, permissions, hooks, subagents, skills, plan mode, headless CI); agentic architecture (Agent SDK, subagents, sessions); tool design and MCP (in-process MCP tools, scopes)</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Translate today into three decisions: <b>build or configure</b> (own framework code on Runtime, or AgentCore Harness configuration with an export path), <b>where humans approve</b> (which actions pause for a person, and the cost of that delay), and <b>how open the stack is</b> (open-source SDKs and MCP tools keep the model and framework choices reversible).</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Day 2 flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on primary sources on 2026-12-22. The hub has all days' cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Day 2 hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Day 2 sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>Strands docs index <a href="https://strandsagents.com/llms.txt">strandsagents.com/llms.txt</a> (versions), <a href="https://strandsagents.com/docs/user-guide/sdk/model-providers/amazon-bedrock/index.md">Bedrock provider</a>, <a href="https://strandsagents.com/docs/api/python/strands.models.bedrock/index.md">BedrockModel API</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/tools/custom-tools/index.md">custom tools</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/tools/executors/index.md">tool executors</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/tools/mcp-tools/index.md">MCP tools</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/tools/mcp-transports/index.md">MCP transports</a></li>
+    <li>Strands: <a href="https://strandsagents.com/docs/user-guide/sdk/agents/conversation-management/index.md">conversation management</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/agents/state/index.md">state</a>, <a href="https://strandsagents.com/docs/api/python/strands.session.snapshot_session_manager/index.md">SnapshotSessionManager</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/agents/hooks-events/index.md">hook events</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/interrupts/index.md">interrupts</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/agents/structured-output/index.md">structured output</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/streaming/async-iterators/index.md">streaming</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/traces/index.md">traces</a>, <a href="https://strandsagents.com/docs/user-guide/sdk/bidi/quickstart/index.md">BidiAgent</a>, <a href="https://strandsagents.com/docs/user-guide/harness/index.md">Strands harness</a>, <a href="https://strandsagents.com/docs/user-guide/migrate/strands-agents-tools/index.md">tools migration</a></li>
+    <li>AgentCore: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/using-any-agent-framework.html">Use any agent framework</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness.html">Harness</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-vs-runtime.html">Harness vs Runtime</a>, <a href="https://github.com/awslabs/agentcore-samples/tree/main/03-integrations/agentic-frameworks">samples: agentic-frameworks</a></li>
+    <li>Claude Code docs: memory (CLAUDE.md), settings, permissions, permission modes, hooks, subagents, skills, MCP, headless mode, GitHub Actions, Amazon Bedrock; <a href="https://platform.claude.com/docs/en/agent-sdk/overview">Agent SDK overview</a>, Python reference, migration guide, sessions</li>
+    <li>AWS: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/supported-frameworks-claude-agent-sdk.html">Claude Agent SDK on AgentCore</a>, <a href="https://aws.amazon.com/blogs/machine-learning/extend-claude-code-to-remote-sessions-on-amazon-bedrock-agentcore-with-security-controls/">Claude Code remote sessions on AgentCore (blog)</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/claude-managed-agents-bedrock-first-agent.html">Claude Managed Agents on Bedrock</a></li>
+    <li>Frameworks (their own docs, 2026-12-22): LangGraph and LangChain, CrewAI, OpenAI Agents SDK, Google ADK (adk.dev), Microsoft Agent Framework, LlamaIndex, Pydantic AI and FastA2A, Mastra, Vercel AI SDK, smolagents, Agno, Agent Squad (2FastLabs); research notes in <code>research/03</code>, <code>research/10a</code>, <code>research/10b</code> and <code>research/10c</code> with every URL</li>
+  </ul></div>
+</section>

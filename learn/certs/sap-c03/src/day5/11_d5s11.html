@@ -1,0 +1,126 @@
+<!-- ================= D5S11 POLICY AS CODE AND SECRETS ================= -->
+<section class="sec" id="d5s11" data-title="Policy as code and secrets" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Policy as code and secrets in IaC: Guard, CDK aspects, CloudFormation Hooks, Secrets Manager and Parameter Store</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> check templates <b>before</b> deployment (cfn-guard, cdk-nag), block bad resources <b>at</b> deployment (<b>CloudFormation Hooks</b>), catch what slips past <b>after</b> deployment (Config rules), fence everything with <b>SCPs</b>, and never put a secret in a template: use <b>dynamic references</b> or let the service manage the secret.</p>
+  <h3>Why it matters</h3>
+  <p>A policy such as "buckets must use SSE-KMS" must hold for pipelines, laptops, the console and Terraform, and no single tool sees all of these paths. Stems that say <b>"before resources are provisioned"</b>, <b>"fail the build"</b>, <b>"across all accounts"</b>, <b>"no credentials in templates or source control"</b> or <b>"rotate automatically"</b> point here.</p>
+
+  <h3>Four layers, four points in time</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Layer</th><th>Tool</th><th>Sees</th><th>Misses</th></tr>
+    <tr><td><b>Pre-deploy</b> (CI)</td><td><b>cfn-guard</b> on templates; <b>CDK aspects</b> and <b>cdk-nag</b> at synth</td><td>The template or construct tree, in seconds, before any account is touched</td><td>Anyone who skips the pipeline</td></tr>
+    <tr><td><b>Deploy-time</b></td><td><b>CloudFormation Hooks</b> in each account and Region</td><td>Every CloudFormation and Cloud Control API operation, whoever starts it</td><td>Console, CLI, SDK and Terraform calls to service APIs</td></tr>
+    <tr><td><b>Run-time</b></td><td><b>Config rules</b> plus remediation (Day 2, Automated compliance); drift detection</td><td>Every recorded resource, however it was made</td><td>Nothing is blocked: the resource exists before it is flagged</td></tr>
+    <tr><td><b>Guardrail</b></td><td><b>SCPs</b> and RCPs (Day 1)</td><td>Every API call by principals in member accounts</td><td>Rules that need full resource properties when no condition key exists</td></tr>
+  </table></div>
+
+  <h3>Pre-deploy: Guard and CDK</h3>
+  <p><b>AWS CloudFormation Guard</b> is an open-source policy-as-code DSL. The same rule file runs in CI with <code>cfn-guard validate</code>, inside a <b>Guard hook</b>, and as an AWS Config custom policy rule.</p>
+<pre><code># rules/data.guard
+let buckets = Resources.*[ Type == 'AWS::S3::Bucket' ]
+rule s3_sse_kms when %buckets !empty {
+  %buckets.Properties.BucketEncryption exists
+  %buckets.Properties.BucketEncryption.ServerSideEncryptionConfiguration[*].ServerSideEncryptionByDefault.SSEAlgorithm == "aws:kms"
+  &lt;&lt;
+    Violation: S3 buckets must use SSE-KMS.
+    Fix: Set BucketEncryption with SSEAlgorithm aws:kms and a KMSMasterKeyID.
+  &gt;&gt;
+}
+
+# CI step: non-zero exit code fails the build
+cfn-guard validate --rules rules/ --data templates/</code></pre>
+  <p>In CDK, an <b>aspect</b> visits every construct in a scope to validate or change it (tagging is an aspect). <b>cdk-nag</b> runs rule packs as aspects; unsuppressed errors stop <code>cdk deploy</code>.</p>
+  <div data-opt="cdk-nag in practice">
+  <p>cdk-nag ships NagPacks such as AwsSolutions, HIPAA Security, NIST 800-53 and PCI DSS. Rules are warnings or errors; both appear in the console and in a CSV compliance report in <code>cdk.out</code>. A suppression needs a written reason, which the report keeps for auditors.</p>
+<pre><code>Aspects.of(app).add(new AwsSolutionsChecks({ verbose: true }));
+NagSuppressions.addResourceSuppressions(logBucket, [
+  { id: 'AwsSolutions-S1', reason: 'This is the access log bucket itself' },
+]);</code></pre>
+  </div>
+
+  <h3>Deploy-time: CloudFormation Hooks</h3>
+  <p>A <b>hook</b> runs immediately before CloudFormation (or Cloud Control API) creates, updates or deletes something, and returns pass or fail. Day 1 (Control Tower) introduced hooks as the mechanism behind <b>proactive controls</b>.</p>
+  <div class="kv">
+    <b>Hook types</b><span><b>Guard hook</b>: Guard rules stored in S3, no code. <b>Lambda hook</b>: your function decides. <b>Custom hook</b>: built with the CloudFormation CLI. <b>AWS-managed proactive controls</b> from the Control Tower Control Catalog, no code <span class="chip v">2025-09</span>.</span>
+    <b>Targets</b><span><code>RESOURCE</code> (one resource's properties), <code>STACK</code> (the whole template before any resource), <code>CHANGE_SET</code> (when a change set is created), <code>CLOUD_CONTROL</code> (Cloud Control API calls) <span class="chip v">2024-11</span>.</span>
+    <b>Failure mode</b><span><code>FAIL</code> stops the operation; <code>WARN</code> lets it continue with a warning. Start in WARN to see impact, then switch to FAIL.</span>
+    <b>Scope</b><span>Activated per <b>account and Region</b>, so roll hooks out to the organization with a <b>StackSet</b> (d5s10).</span>
+  </div>
+  <div class="callout aws"><b class="h">Data-protection proactive controls <span class="chip new">Nov 2026</span></b>CloudFormation and CDK added 88 AWS-managed controls for data protection and business continuity. Those that check whether a resource is <b>still in use</b> (for example, removing a DynamoDB table that still gets traffic) are <b>on by default in Warn mode</b>: the change set reports a finding and the deployment continues. Set a control to <b>Fail</b> to block, and apply settings organization-wide with StackSets.</div>
+  <div class="anim" id="a-d5s11-layers"></div>
+
+  <div data-opt="Guardrail: an SCP for the same intent">
+  <p>Where a condition key exists, an SCP enforces the rule on every path. RDS documents this one: deny creating databases unless RDS manages the master password in Secrets Manager. RDS notes that a later modify call could still turn the integration off, so add <code>rds:ModifyDBInstance</code> and <code>rds:ModifyDBCluster</code> if that must be blocked too.</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Deny",
+    "Action": ["rds:CreateDBInstance", "rds:CreateDBCluster"],
+    "Resource": "*",
+    "Condition": { "Bool": { "rds:ManageMasterUserPassword": false } }
+  }]
+}</code></pre>
+  </div>
+
+  <h3>Secrets in IaC</h3>
+  <p>A password in a template lands in Git history, in CloudFormation's stored template and in pipeline logs. <code>NoEcho</code> masks describe calls but not <code>Metadata</code> or <code>Outputs</code>; AWS recommends <b>dynamic references</b>.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Option</th><th>Syntax or setting</th><th>Notes</th></tr>
+    <tr><td><b>Service-managed secret</b> (best for RDS, Aurora)</td><td><code>ManageMasterUserPassword: true</code></td><td>RDS generates the password, stores it in Secrets Manager and rotates it every 7 days by default. Not supported with RDS Blue/Green Deployments, RDS Custom, or when creating read replicas (most engines).</td></tr>
+    <tr><td><b>Secrets Manager reference</b></td><td><code>{{resolve:secretsmanager:MySecret:SecretString:password}}</code></td><td>Works in all resource properties. Use it <b>versionless</b> so rotation works. Another account's secret needs the full ARN.</td></tr>
+    <tr><td><b>Parameter Store SecureString</b></td><td><code>{{resolve:ssm-secure:/app/db/password:3}}</code></td><td>Only properties that support it (RDS master password, IAM user login profile, ElastiCache AuthToken and a few more). <b>Same account only.</b></td></tr>
+    <tr><td><b>Plain parameter</b> (not secret)</td><td><code>{{resolve:ssm:/app/ami-id}}</code></td><td>Configuration values, AMI IDs.</td></tr>
+  </table></div>
+  <ul>
+    <li>CloudFormation stores only the <b>reference string</b>; change sets compare the strings.</li>
+    <li>It reads the value only when it <b>creates or updates the resource</b> holding the reference, so a changed secret does not reach the database; rotation does.</li>
+    <li>Secure references are <b>not supported in custom resources</b>, and hooks do not see resolved secret values.</li>
+  </ul>
+
+  <h3>Secrets Manager or Parameter Store</h3>
+  <div class="cmp">
+    <div><h4>Secrets Manager</h4><ul>
+      <li><b>Rotation</b>: <b>managed rotation</b> by the owning service (RDS, Aurora, Redshift, DocumentDB, Cognito app client secrets) with no Lambda, or <b>rotation by Lambda function</b> for anything else. As often as every 4 hours.</li>
+      <li><b>Multi-Region replication</b>: replicas follow the primary's rotation; a replica can be promoted to a standalone secret for DR.</li>
+      <li><b>Cross-account replication</b> <span class="chip new">Nov 2026</span>: a replica in another account in the same Region, encrypted with that account's customer managed key and updated on every change, including rotations.</li>
+      <li>Cross-account reads without replication need a <b>customer managed KMS key</b> (not <code>aws/secretsmanager</code>) plus a resource policy.</li>
+      <li>0.40 USD per secret per month and 0.05 USD per 10,000 API calls; rotation versions are free.</li>
+    </ul></div>
+    <div><h4>Parameter Store</h4><ul>
+      <li><b>SecureString</b> parameters are encrypted with KMS. No built-in rotation.</li>
+      <li><b>Standard</b> tier: 10,000 parameters per account and Region, 4 KB values, <b>no additional charge</b>, no parameter policies, no sharing.</li>
+      <li><b>Advanced</b> tier: 100,000 parameters, 8 KB values, parameter policies (for example expiration), <b>sharing with other accounts</b>, charged per parameter and per API interaction. You can upgrade but <b>never downgrade</b>.</li>
+    </ul></div>
+  </div>
+  <div data-opt="Deep dive: rotation strategies and what applications must do">
+    <p>A rotation Lambda function runs four steps on a new secret version: create the new value, set it in the database, test it, then move the <code>AWSCURRENT</code> label to it (the old version becomes <code>AWSPREVIOUS</code>). Managed rotation does the same work inside the owning service and typically completes within a minute; during rotation, new connections may still get the previous credentials.</p>
+    <ul>
+      <li><b>Single user</b> strategy: one user's password changes in place. Simple, but a client still holding the old password fails at its next login until it reads the secret again.</li>
+      <li><b>Alternating users</b> strategy: two users take turns, so the previous credentials stay valid until the next rotation. AWS recommends it for application users for highest availability.</li>
+      <li>Applications should fetch the secret at connection time (or cache with a short TTL) and retry with a fresh read on an authentication error. Never copy the value into an environment variable at deploy time.</li>
+      <li>Use the master user only for administration; give the application its own least-privilege database user with its own secret.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Write each rule once in Guard and run it in three places: <b>cfn-guard in CI</b>, a <b>Guard hook in FAIL mode</b> in every account (deployed by StackSets), and a <b>Config custom policy rule</b> for resources made outside CloudFormation. Add an SCP where a condition key exists. For databases, prefer <b>ManageMasterUserPassword</b>; otherwise create the secret in the template with a generated password and reference it versionless.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"A hook stops console-created resources." Hooks run only on CloudFormation and Cloud Control API operations.</li>
+    <li>"NoEcho makes a password parameter safe." It masks describe output only.</li>
+    <li>"Updating a secret updates the database that references it." Only a resource update or rotation does.</li>
+    <li>"ssm-secure works across accounts." It does not; cross-account secrets need Secrets Manager.</li>
+    <li>"Parameter Store rotates SecureStrings." It has no rotation; that is Secrets Manager.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "before resources are provisioned" = hook in FAIL mode. "Fail the build", "feedback before deployment" = cfn-guard or cdk-nag in CI. "Created outside IaC" = Config rule. "Rotate automatically" = Secrets Manager. "Configuration values, low cost" = Parameter Store standard; "share with other accounts" = advanced.</li>
+    <li><b>Usual distractors:</b> a Config rule where the stem says prevent; a hook for console-made resources; NoEcho parameters; ssm-secure across accounts; Parameter Store for rotating credentials; Lambda rotation where managed rotation exists.</li>
+    <li><b>Deciding detail:</b> the path the resource takes picks the layer; whether the value must rotate picks Secrets Manager.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Why both CI checks and hooks with the same rules?</dt><dd>CI fails in seconds; the hook still enforces the rule when someone deploys from a laptop.</dd>
+    <dt>Can a hook read my secret to check password strength?</dt><dd>No. Hooks and proactive controls evaluate the strings CloudFormation passes in, and secure values are not resolved for them. Check that the property uses a dynamic reference or ManageMasterUserPassword instead.</dd>
+    <dt>Secret replication across Regions or across accounts for DR?</dt><dd>Multi-Region for a Regional failover; cross-account for a live copy in an isolated recovery account.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how you stop an unencrypted bucket and a hard-coded database password from reaching production in 200 accounts, including resources made outside pipelines.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>I write the rules once in Guard: buckets use SSE-KMS; databases set ManageMasterUserPassword and have no MasterUserPassword. CI runs cfn-guard validate (and cdk-nag for CDK apps), so developers fail fast. A StackSet activates a Guard hook with the same rules in FAIL mode in every account and Region, so any CloudFormation deployment that breaks them stops before the resource exists. Console or Terraform resources are caught by a Config custom policy rule with remediation, and an SCP denies RDS creation when rds:ManageMasterUserPassword is false. A committed password counts as leaked and is rotated; other secrets live in Secrets Manager with rotation, referenced versionless.</div></div>
+  <div class="quiz" data-q="d5s11"></div>
+</section>

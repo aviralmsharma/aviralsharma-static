@@ -1,0 +1,65 @@
+# 11 - Day 5 verification notes (AgentCore I: platform, Harness, Runtime, tools)
+
+Checked 2026-12-22 on primary sources with a fetch tool. Only facts that research/01, 03, 09, 10a and 10c did not already cover, or covered as [V*] / [U], are listed here. Tags: [V] read today on the page named.
+
+DG = https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/
+
+## Pricing (https://aws.amazon.com/bedrock/agentcore/pricing/)
+The rate table still renders by script and was not readable. The "key details" and worked examples were read in full.
+- [V] Runtime example (customer support agent): 1M sessions a month, 10 minutes each, 90% I/O wait, 1 vCPU during active processing. Memory 1 GB at start, 2 GB during RAG, 2.5 GB peak; memory reclaimed when unused for 120 s. CPU: 60 s x 1 vCPU x ($0.1276/3600) = $0.002127. Memory: 300 s x 1 GB + 150 s x 2 GB + 150 s x 2.5 GB at $0.0169/GB-h = $0.004576. Total $0.006703 per session, $6,703 a month. (The calculator on the page reproduces it with an average of 1.625 GB over 600 s.)
+- [V] microVM billing "spans from microVM ready, initialization, active processing, idle periods, until session termination"; billing includes system overhead; 1-second minimum; 128 MB minimum memory billing; "Idle memory is reclaimed automatically in Runtime v2 after 120 seconds"; committed baseline gives "a discounted rate" (amount not stated).
+- [V] Instances: management fee is a percentage of the public EC2 On-Demand price; ~1-minute minimum; Savings Plans, RIs and ODCRs apply to the EC2 compute, not to the fee; EBS billed while a session is stopped. Example c7g.2xlarge 3 h x $0.289 = $0.867 + 12% = $0.97104; G-series (incl. gr6) fee 7.8%.
+- [V] Browser example uses $0.0895/vCPU-h and $0.00945/GB-h (100K sessions, 10 min, 80% I/O wait, 2 vCPU, 4 GB: $0.012267 per session). Code Interpreter example: 30K executions, 2 min, 60% I/O wait, 2 vCPU, 4 GB: $0.003647 each, $109.40.
+- [V] Browser and Code Interpreter memory is billed on "the peak memory consumed up to that second". Agentic workloads "typically spend 30-70% of time in I/O wait" (AWS wording).
+- [V] Identity is included at no additional cost when used through Runtime or Gateway; otherwise $0.010 per 1,000 token or API key requests.
+
+## Harness
+- [V] DG harness-get-started.html: poll `get-harness` until `"status": "READY"`. If no model is set, the harness uses the AgentCore recommended model; in commercial Regions that is Claude Opus 5 on Bedrock (`global.anthropic.claude-opus-5`). `agentcore create --name X` makes a harness project (default) and sets Claude Sonnet 5.5 (`global.anthropic.claude-sonnet-5-5`). `runtimeSessionId` must be 33+ characters. `agentcore invoke --harness NAME --session-id "$(uuidgen)" --prompt '...'`. `--user-id` is separate from session id and does not replace inbound auth.
+- [V] Same page, stream events: messageStart, contentBlockStart, contentBlockDelta, contentBlockStop, messageStop (stopReason), metadata (tokens, latency, cache counts), hookEvent, runtimeClientError. Stop reasons: end_turn, tool_use, tool_result, max_tokens, max_iterations_exceeded, timeout_exceeded, max_output_tokens_exceeded, hook_stopped.
+- [V] Same page: "Managed defaults can change" - set `model`, `systemPrompt` and individual `allowedTools` to keep behaviour fixed.
+- [V] DG harness-operations.html: no charge for the harness itself; Runtime, model, Memory (on by default), Browser/Code Interpreter, Gateway/Web Search, CloudWatch and storage bill. Tool definitions add model input tokens even when not called. Limits: maxIterations 75, timeoutSeconds 3600, maxTokens N/A, idleRuntimeSessionTimeout 900 (60-28800), maxLifetime 28800 (60-28800). Override per call in `invoke_harness`. `--truncation` strategy: sliding_window, summarization, none. Tags from CreateHarness are copied to the managed Runtime, DEFAULT endpoint and Memory only at creation. CloudTrail resource type `AWS::BedrockAgentCore::Runtime`; data events appear as InvokeAgentRuntime. `agentcore deploy` turns on CloudWatch Transaction Search (opt out: `agentcore config transactionSearch false`).
+- [V] DG harness-security.html: the harness rejects a `toolUse` block in the final message of InvokeHarness (callers cannot dispatch a tool directly); `toolResult` is accepted for inline functions. `model.additionalParams` is passed to the provider unchanged: a caller can redirect the endpoint (LiteLLM `aws_bedrock_runtime_endpoint`), override headers (OpenAI `extra_headers`), attempt role assumption (LiteLLM `aws_role_name`) or change `modelId` / `apiBase`. Skills can be overridden per call and are treated as trusted. Mitigations: strip or allowlist `model`, `additionalParams`, `apiBase`, `modelId`, `skills`; deny `sts:AssumeRole` on the execution role; VPC security groups. VPC mode needs ECR (dkr, api) interface endpoints, an S3 gateway endpoint, and bedrock-runtime if Bedrock is used.
+- [V] DG runtime-security-best-practices.html: "The managed harness is built on AgentCore Runtime. It does not add a security layer between the caller and the microVM."
+- [V] https://raw.githubusercontent.com/aws/agentcore-cli/main/README.md: `export harness` writes a deployable Strands Python agent under `app/` with `EXPORT_NOTES.md`; `add tool --harness`, `add skill --harness --path/--s3/--git`.
+- [V] https://raw.githubusercontent.com/aws/agentcore-cli/main/docs/commands.md: `agentcore create --type import --agent-id ... --agent-alias-id ... --framework Strands` imports a Bedrock Agents (classic) agent.
+
+## Runtime
+- [V] https://aws.amazon.com/about-aws/whats-new/2026/11/new-agentcore-runtime-default/: new runtimes use the next-generation runtime by default; each session runs in its own hardware-isolated Firecracker microVM; sessions scale to 8 vCPU / 32 GB; images up to 10 GB; on a 2 GB image sessions start in under 2 s at P75, down from 29.7 s; "up to 68% less billed memory per session" for multi-turn agents; existing runtimes stay until moved (`platformVersion` V2 or V1); default in 19 listed Regions.
+- [V] https://aws.amazon.com/about-aws/whats-new/2026/08/aws-bedrock-agentcore-runtime-instances-generally-available/: capacity provider with chosen EC2 types (GPU, memory- and compute-optimized); sessions up to 14 days; AgentCore handles provisioning, patching, scaling and lifecycle; 9 Regions at launch; management fee plus EC2 cost.
+- [V] https://aws.amazon.com/about-aws/whats-new/2025/10/amazon-bedrock-agentcore-available/: GA in 9 Regions; all services support VPC, PrivateLink, CloudFormation and tagging; Runtime added A2A at GA; works with CrewAI, LangGraph, LlamaIndex, Google ADK, OpenAI Agents SDK and any model in or outside Bedrock.
+- [V] https://aws.amazon.com/about-aws/whats-new/2025/07/amazon-bedrock-agentcore-preview/: preview of Runtime (8-hour workloads, session isolation), Memory, Gateway, Browser, Code Interpreter, Observability, Identity in us-east-1, us-west-2, ap-southeast-2, eu-central-1.
+- [V] DG runtime-how-it-works.html: session states Active, Idle, Terminated (15 min inactivity, 8 h max lifetime, or unhealthy); `runtimeSessionId` comes from your app, or from the Runtime on the first call if left empty; V1 warm pool is best effort, create/update reach READY in seconds; V2 restores a snapshot per instance.
+- [V] DG agent-runtime-versioning.html and https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_UpdateAgentRuntimeEndpoint.html: versions are immutable; DEFAULT follows the latest; custom endpoints must be updated explicitly (control-plane `UpdateAgentRuntimeEndpoint`, `agentRuntimeVersion` is a number string such as "3"); response has `liveVersion` and `targetVersion`; statuses CREATING, CREATE_FAILED, UPDATING, UPDATE_FAILED, READY, DELETING, DELETE_FAILED; errors include 402 ServiceQuotaExceededException and 409 ConflictException.
+- [V] DG runtime-long-run.html: /ping returns `{"status": "Healthy"}` or `{"status": "HealthyBusy"}`; optional `time_of_last_update` must change only on a real status change; a Healthy session idle for 15 minutes is terminated; Python SDK `app.add_async_task(name)` / `app.complete_async_task(task_id)` and a custom `@app.ping` handler returning `PingStatus.HEALTHY_BUSY` or `PingStatus.HEALTHY`; the entrypoint must not block (it can block /ping).
+- [V] DG runtime-oauth.html: invoke URL `https://bedrock-agentcore.<region>.amazonaws.com/runtimes/<url-encoded ARN>/invocations?qualifier=DEFAULT` with `Authorization: Bearer`, `X-Amzn-Bedrock-AgentCore-Runtime-Session-Id`; missing token gives 401 with `WWW-Authenticate: Bearer resource_metadata=...` (RFC 9728 protected resource metadata).
+- [V] DG runtime-security-best-practices.html:
+  - V1 and Instances do not enforce session-to-user mapping; V2 microVMs pin sessions created with a user identity.
+  - MMDS gives execution-role credentials to any code in the microVM; MMDSv2 required from 2026-06-30 (`metadataConfiguration.requireMMDSV2 = true`), otherwise invocations return ValidationException.
+  - CLI-created execution role allows model invocation for all foundation models and inference profiles; review `agentcore/cdk/cdk.out/` after `agentcore build`, pass a least-privilege role with `--role-arn`.
+  - Trust policy with `aws:SourceAccount` and `aws:SourceArn` for confused-deputy prevention.
+  - Validate that `prompt` is a string and strip `toolUse` blocks: Runtime (non-harness) has no server-side protection.
+  - One inbound auth method per runtime version (SigV4 or JWT); prefer the JWT path over the opaque User-Id header; deny `InvokeAgentRuntimeForUser` where not needed.
+  - Front with Gateway and restrict direct calls (`aws:SourceArn` / resource policy for SigV4, `allowedWorkloadConfiguration` for JWT).
+  - Public subnets give no internet access; use private subnets with NAT; VPC endpoints for ECR, S3 (gateway) and CloudWatch Logs.
+  - TLS 1.2+ in transit; AWS owned KMS keys at rest by default. Custom headers: 10 KB per value, 20 per runtime.
+  - Use AgentCore Identity for third-party credentials; never hardcode tokens; run containers as non-root.
+- [V] DG agentcore-get-started-cli.html: clean-up is `agentcore remove all --yes` followed by `agentcore deploy --yes` (the deploy tears down the stack).
+- [V] DG runtime-get-started-cli.html: `agentcore create --name MyProject --template agent-python-strands` creates a Python CodeZip runtime named `agent` plus a Memory resource; `agentcore dev --mode browser` opens the Agent Inspector; `agentcore build`, `agentcore deploy`, `agentcore status`.
+- [V] https://raw.githubusercontent.com/aws/agentcore-cli/main/docs/commands.md: `agentcore invoke --prompt "..." --stream`, `--session-id`, `--user-id` (default `default-user`); `agentcore add runtime-endpoint --runtime NAME --endpoint prod --version 3`; `--authorizer-type AWS_IAM | CUSTOM_JWT` with `--discovery-url`, `--allowed-audience`, `--allowed-clients`, `--allowed-scopes`; `--protocol HTTP | MCP | A2A | AGUI`; `--build CodeZip | Container`; dev ports 8080, MCP 8000, A2A from 9000.
+- [V] https://raw.githubusercontent.com/aws/agentcore-cli/main/docs/configuration.md: project-level `tags` in `agentcore/agentcore.json` apply to all deployed resources; per-resource tags override.
+- [V] https://raw.githubusercontent.com/aws/agentcore-cli/main/README.md: Node.js 20.x or later, uv for Python agents; uninstall `bedrock-agentcore-starter-toolkit` because both CLIs use the `agentcore` command.
+
+## Code Interpreter and Browser
+- [V] DG code-interpreter-tool.html: Python, JavaScript, TypeScript; 100 MB inline upload, 5 GB through S3 with terminal commands; default execution time 15 minutes, up to 8 hours; CSV, Excel, JSON; use the `code_session` context manager and close sessions.
+- [V] DG code-interpreter-building-agents.html: `from bedrock_agentcore.tools.code_interpreter_client import code_session`; `code_client.invoke("executeCode", {"code": ..., "language": "python", "clearContext": False})`; result streamed in `response["stream"]`.
+- [V] DG browser-tool.html: AWS managed browser `aws.browser.v1` or a custom browser (recording, custom network settings, IAM execution role); session timeout default 15 minutes, max 8 hours; Automation endpoint and Live View endpoint over WebSocket streams; Strands, Nova Act or Playwright; recording to your S3 bucket with replay in the console; ephemeral sessions.
+
+## Videos (all already Y [V] in research/07)
+usFIb9aEd1U (6:57), ZxpImQiOzrw (4:46), I9ejALS6GQQ (4:21), xVtjlBuWXOY (5:15), Q-tYIAuv9WI (22:32).
+
+## Left out or labelled
+- The live per-Region price table (script-rendered): only the example rates above are used, labelled as examples.
+- The committed-baseline discount size, the V1 vs V2 consumption rates, and the Instances fee for non-G families other than the 12% example: not stated, left out.
+- Harness intermediate status names before READY: not read, not shown.
+- Browser session API names and Web Bot Auth current status: not shown as facts.
+- Code Interpreter VPC network mode name: only Sandbox and Public are shown.

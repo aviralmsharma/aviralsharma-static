@@ -1,0 +1,184 @@
+<!-- ================= D2S07 KMS IN DEPTH ================= -->
+<section class="sec" id="d2s07" data-title="KMS in depth" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>KMS in depth: key types, envelope encryption and who may use a key</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a KMS key never leaves AWS KMS unencrypted, so you use it to wrap <b>data keys</b> (envelope encryption), and every use is authorized by the <b>key policy</b> first, then by <b>IAM policies</b> (only if the key policy enables them) and <b>grants</b>, narrowed with <b>encryption context</b> and <b>kms:ViaService</b>; across accounts both the key policy and the caller's IAM policy must allow it.</p>
+
+  <h3>Why it matters</h3>
+  <p>Almost every "encrypt at rest" requirement on AWS ends in KMS: S3, EBS, RDS, DynamoDB and Secrets Manager call it for you. Skill 2.2.1 asks you to design key management across accounts. Stems hide the deciding detail in the key: "AWS managed key", "another account", "DR Region", "rotate every 180 days", "throttling".</p>
+
+  <h3>Three kinds of KMS key, by who owns them</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Customer managed key</th><th>AWS managed key</th><th>AWS owned key</th></tr>
+    <tr><td>Where it lives</td><td>Your account; you create it</td><td>Your account; a service creates it (alias <code>aws/ebs</code>, <code>aws/s3</code>, ...)</td><td>An AWS service account; you never see it</td></tr>
+    <tr><td>Key policy</td><td><b>You write it</b></td><td>Set by the service; you can only read it</td><td>Not visible</td></tr>
+    <tr><td>Use</td><td>Directly (API) or through services; can be shared with other accounts</td><td>Only through the service that created it, only by principals in your account. <b>Resources encrypted with it cannot be shared with other accounts.</b></td><td>The service uses it for you</td></tr>
+    <tr><td>Rotation</td><td>Optional: automatic, on demand or manual</td><td>Every year, fixed</td><td>Decided by the service</td></tr>
+    <tr><td>CloudTrail</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+    <tr><td>Cost</td><td>1 USD per month (prorated hourly) plus requests</td><td>No monthly fee; requests are charged (some services pay)</td><td>Free</td></tr>
+  </table></div>
+  <p class="small">Since 2021 new AWS services use AWS owned keys instead of creating AWS managed keys. RCPs do not apply to AWS managed keys. The exam rule: <b>control, your own key policy or cross-account sharing all need a customer managed key.</b></p>
+
+  <h3>Key specs: symmetric, asymmetric, HMAC</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="20" y="22" width="110" height="52" rx="8"/><rect x="55" y="34" width="40" height="28" rx="5" fill="#DD344C"/><text class="w" x="75" y="53" text-anchor="middle" font-size="11">AES</text><text class="m" x="75" y="90" text-anchor="middle" font-size="10">stays inside KMS</text></svg></div><div><h4>Symmetric encryption (default)</h4><p><code>SYMMETRIC_DEFAULT</code>: a 256-bit AES-GCM key that never leaves KMS unencrypted. What integrated services use. Supports encryption context.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="14" y="30" width="52" height="34" rx="6" fill="#DD344C"/><text class="w" x="40" y="51" text-anchor="middle" font-size="10">private</text><rect x="84" y="30" width="52" height="34" rx="6" fill="#7AA116"/><text class="w" x="110" y="51" text-anchor="middle" font-size="10">public</text><text class="m" x="40" y="84" text-anchor="middle" font-size="10">in KMS</text><text class="m" x="110" y="84" text-anchor="middle" font-size="10">downloadable</text></svg></div><div><h4>Asymmetric</h4><p>RSA or elliptic curve key pairs for <b>sign and verify</b> (or RSA encrypt). <code>GetPublicKey</code> lets parties outside AWS verify or encrypt. No encryption context.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="18" y="26" width="64" height="40" rx="6"/><text class="m" x="50" y="50" text-anchor="middle" font-size="10">message</text><path class="ln" d="M84,46 L104,46" marker-end="url(#va)"/><rect x="106" y="32" width="34" height="28" rx="5" fill="#DD344C"/><text class="w" x="123" y="50" text-anchor="middle" font-size="10">tag</text></svg></div><div><h4>HMAC</h4><p>Symmetric key for <code>GenerateMac</code> and <code>VerifyMac</code> only: proves a message, such as a token, was not changed.</p></div></div>
+  </div>
+  <p>You choose the key spec and the <b>key usage</b> (<code>ENCRYPT_DECRYPT</code>, <code>SIGN_VERIFY</code>, <code>GENERATE_VERIFY_MAC</code>) at creation and cannot change them. Post-quantum ML-DSA signing keys and ML-KEM keys <span class="chip chg">New Oct 2026</span> are covered in Day 2, Post-quantum cryptography.</p>
+
+  <h3>Envelope encryption: why KMS hands you a data key</h3>
+  <p><code>Encrypt</code> accepts at most <b>4,096 bytes</b> with a symmetric key: enough for a password, not a file. So KMS works one level up:</p>
+  <ol>
+    <li><code>GenerateDataKey</code> (KMS key ID, <code>KeySpec=AES_256</code>, optional encryption context) returns two copies of a fresh data key: <b>Plaintext</b> and <b>CiphertextBlob</b> (the same key encrypted under your KMS key).</li>
+    <li>Your code encrypts the data <b>locally</b> with the plaintext data key, then deletes the plaintext key from memory.</li>
+    <li>You store the <b>encrypted data key next to the ciphertext</b>. It is useless without KMS.</li>
+    <li>To read: send the CiphertextBlob and the same encryption context to <code>Decrypt</code> (the key ID is inside the blob). KMS checks permissions and returns the plaintext data key.</li>
+  </ol>
+  <p><b>Why it is the standard:</b> bulk data never travels to KMS, there is one KMS call per object instead of per block, and access to all the data comes down to access to one key policy, logged in CloudTrail. The AWS Encryption SDK does all of this for you.</p>
+  <div class="anim" id="a-d2s07-envelope"></div>
+
+  <h3>Who may use a key: key policy, IAM policies, grants</h3>
+  <p>Unlike other resource policies, a <b>key policy is required</b> and is the primary control. No principal, not even the account root user, has access unless the key policy (directly or by delegation) allows it. The default statement every key starts with:</p>
+<pre><code>{
+  "Sid": "Enable IAM User Permissions",
+  "Effect": "Allow",
+  "Principal": {"AWS": "arn:aws:iam::111122223333:root"},
+  "Action": "kms:*",
+  "Resource": "*"
+}</code></pre>
+  <p><b>What it really means:</b> the <b>account principal</b> (<code>:root</code>) gives no user or role access by itself. It lets the account <b>delegate access through IAM policies</b>. Without it, IAM policies that allow the key have <b>no effect</b> (IAM Deny still works). It also keeps the key manageable: name only one role, delete that role, and only AWS Support can recover the key.</p>
+  <div class="arch"><svg viewBox="0 0 900 230" role="img" aria-label="Three ways to be allowed to use a KMS key">
+    <rect x="20" y="85" width="160" height="60" rx="8" fill="#ED7100"/><text class="w" x="100" y="111" text-anchor="middle">Caller</text><text class="w" x="100" y="129" text-anchor="middle">role AppRole</text>
+    <rect x="300" y="14" width="300" height="56" rx="8" fill="#DD344C"/><text class="w" x="450" y="38" text-anchor="middle">1 Key policy names AppRole</text><text class="w" x="450" y="56" text-anchor="middle">enough on its own (same account)</text>
+    <rect x="300" y="86" width="300" height="56" rx="8" fill="#DD344C"/><text class="w" x="450" y="110" text-anchor="middle">2 Key policy allows the account (:root)</text><text class="w" x="450" y="128" text-anchor="middle">AND an IAM policy allows AppRole</text>
+    <rect x="300" y="158" width="300" height="56" rx="8" fill="#DD344C"/><text class="w" x="450" y="182" text-anchor="middle">3 A grant names AppRole</text><text class="w" x="450" y="200" text-anchor="middle">(crypto operations, no policy edit)</text>
+    <rect x="720" y="85" width="160" height="60" rx="8" fill="#7AA116"/><text class="w" x="800" y="111" text-anchor="middle">KMS key</text><text class="w" x="800" y="129" text-anchor="middle">Decrypt allowed</text>
+    <path class="ln" d="M180,108 L298,44" marker-end="url(#va)"/><path class="ln" d="M180,115 L298,114" marker-end="url(#va)"/><path class="ln" d="M180,122 L298,184" marker-end="url(#va)"/>
+    <path class="ln" d="M600,44 L718,106" marker-end="url(#va)"/><path class="ln" d="M600,114 L718,114" marker-end="url(#va)"/><path class="ln" d="M600,184 L718,124" marker-end="url(#va)"/>
+  </svg><div class="cap2">Any one path allows the call. An explicit Deny in the key policy, an IAM policy, an SCP or an RCP still wins over all of them (Day 1, IAM policy evaluation logic).</div></div>
+  <p><b>Grants</b> allow (never deny) one grantee to use one key for listed operations, without editing any policy. Services such as EBS create a grant when they need the key for a volume and retire it when done.</p>
+  <div data-opt="Deep dive: grants, key administrators and the lockout check">
+    <ul>
+      <li><b>Grants</b> cover cryptographic operations, <code>DescribeKey</code> and grant management only. They are <b>eventually consistent</b>; a <b>grant token</b> makes a new grant usable at once. Constraints can tie a grant to an encryption context or a source ARN. Up to 50,000 grants per key.</li>
+      <li><b>Key administrators vs key users:</b> the console splits the policy into administrators (manage, no crypto) and users (crypto). Admins can still edit the policy and create grants, so treat them as able to give themselves access.</li>
+      <li><b>Policy lockout safety check:</b> KMS rejects a new key policy that would stop the caller from calling <code>PutKeyPolicy</code> later, unless <code>BypassPolicyLockoutSafetyCheck</code> is true. Deny that flag with an IAM policy.</li>
+    </ul>
+  </div>
+
+  <h3>Encryption context and kms:ViaService: narrowing the allow</h3>
+  <p>An <b>encryption context</b> is a set of non-secret key-value pairs sent with a symmetric encrypt call (EBS sends <code>"aws:ebs:id": "vol-..."</code>). KMS binds it to the ciphertext as additional authenticated data: <code>Decrypt</code> must send the <b>exact same pairs</b>, or it fails with <code>InvalidCiphertextException</code>. It is logged in plaintext in CloudTrail, showing <i>which</i> data was decrypted. Policies can require it:</p>
+<pre><code>{
+  "Effect": "Allow",
+  "Principal": {"AWS": "arn:aws:iam::111122223333:role/RoleForExampleApp"},
+  "Action": "kms:Decrypt",
+  "Resource": "*",
+  "Condition": {"StringEquals": {"kms:EncryptionContext:AppName": "ExampleApp"}}
+}</code></pre>
+  <p><code>kms:ViaService</code> allows the key only when an integrated service calls KMS on the principal's behalf, for example <code>"kms:ViaService": "s3.us-east-1.amazonaws.com"</code>: the role reads SSE-KMS objects through S3 but cannot call <code>Decrypt</code> from a laptop. Every AWS managed key policy uses it; <code>aws/ebs</code> adds <code>kms:CallerAccount</code>, so it works only through EBS in your own account.</p>
+
+  <h3>Cross-account use: two policies, two accounts</h3>
+  <p>To let a role in account B use a key in account A, <b>both</b> must allow it. The key policy decides who <i>can</i> have access; the IAM policy decides who <i>does</i>.</p>
+  <div class="two"><div><p class="small"><b>Key policy statement in account A (111122223333)</b></p>
+<pre><code>{
+  "Sid": "AllowAccountB",
+  "Effect": "Allow",
+  "Principal": {"AWS": "arn:aws:iam::444455556666:root"},
+  "Action": ["kms:Decrypt", "kms:DescribeKey"],
+  "Resource": "*"
+}</code></pre></div><div><p class="small"><b>IAM policy statement on the role in account B (444455556666)</b></p>
+<pre><code>{
+  "Effect": "Allow",
+  "Action": ["kms:Decrypt", "kms:DescribeKey"],
+  "Resource": "arn:aws:kms:us-west-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+}</code></pre></div></div>
+  <ul>
+    <li>Naming B's root lets B's admins delegate to any role; naming a role ARN is tighter. IAM in B can delegate <b>only what the key policy allows</b>.</li>
+    <li>Only cryptographic operations, <code>DescribeKey</code>, <code>GetPublicKey</code>, <code>GetKeyRotationStatus</code> and grant operations work across accounts; management calls never do.</li>
+    <li>Call with the <b>key ARN or alias ARN</b>; a bare key ID or alias name is looked up in the caller's account.</li>
+    <li>The <b>calling account</b> pays and is throttled against <b>its</b> quota. Both accounts log the call in CloudTrail.</li>
+  </ul>
+  <div data-opt="Deep dive: AWS services in account B using a key in account A">
+    <p>When a service in B (an EBS volume or an S3 bucket in B using A's key) needs the key, the console adds a second statement for the external account: it allows <code>kms:CreateGrant</code>, <code>kms:ListGrants</code> and <code>kms:RevokeGrant</code> only when the request comes from an integrated AWS service (<code>"Bool": {"kms:GrantIsForAWSResource": true}</code>). Check the encryption topic of each service for the exact permissions it needs on a customer managed key.</p>
+    <p>Be careful in the other direction too: AWS warns against using an unfamiliar KMS key from another account: a malicious owner might give you access to its key to learn about you or your account.</p>
+  </div>
+  <p><span class="chip chg">New Nov 2026</span> Since 16 Nov 2026 you can also share a customer managed key through <b>AWS RAM</b> with accounts, your organization or specific roles. RAM keeps a second key policy, <code>AWS_RAM</code>, beside your untouched <code>default</code> policy; the other account still needs IAM permissions.</p>
+  <div class="anim" id="a-d2s07-xacct"></div>
+
+  <h3>Rotation</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Type</th><th>Works for</th><th>How</th></tr>
+    <tr><td>Automatic</td><td>Symmetric customer managed keys with KMS-generated material (<code>AWS_KMS</code> origin)</td><td><code>EnableKeyRotation</code> with <code>RotationPeriodInDays</code> from <b>90 to 2,560</b>, default <b>365</b>. AWS managed keys: every year, fixed.</td></tr>
+    <tr><td>On demand</td><td>Symmetric keys, <code>AWS_KMS</code> origin and, since Jun 2025, imported material (<code>EXTERNAL</code>)</td><td><code>RotateKeyOnDemand</code>: immediate, does not change the automatic schedule. Up to <b>25</b> per key (older documentation said 10).</td></tr>
+    <tr><td>Manual</td><td>Asymmetric, HMAC and custom key store keys</td><td>Create a new key and point the <b>alias</b> at it; keep the old key to decrypt old data.</td></tr>
+  </table></div>
+  <p>Rotation keeps the <b>same key ID and ARN</b> and every old version of the key material, so old ciphertext still decrypts and nothing is re-encrypted. Data keys already issued are not rotated. The first two rotations each add 1 USD per month to the key.</p>
+
+  <h3>Multi-Region keys</h3>
+  <ul>
+    <li>A <b>primary</b> key and <b>replicas</b> in other Regions of the same partition share the <b>same key ID and key material</b>, so data encrypted in one Region decrypts in another <b>without re-encryption or a cross-Region call</b>.</li>
+    <li>Each replica is an <b>independent</b> key: its own key policy, grants, aliases, tags and enabled state. Rotation is set only on the primary and synchronized.</li>
+    <li>Use cases: DR for <b>client-side</b> encrypted data, active-active apps, global signing. Most services still treat them as single-Region keys: S3 Replication re-encrypts under the destination key anyway.</li>
+    <li>You cannot convert an existing single-Region key. Each replica is billed as a key.</li>
+  </ul>
+
+  <h3>Custom key stores and imported material</h3>
+  <p>Two key stores keep KMS integrations but move the key material: a <b>CloudHSM key store</b> (HSMs you own in your VPC) and an <b>external key store (XKS)</b> (a key manager outside AWS; disconnect it and AWS loses all access to the data). <b>Imported key material</b> (origin <code>EXTERNAL</code>) is the lighter option: you generate the key, KMS uses it, and you can set an expiry or delete the material at any time.</p>
+  <div data-opt="Deep dive: CloudHSM key store vs external key store">
+  <div class="cmp"><div><h4>AWS CloudHSM key store</h4><ul>
+    <li>Key material lives in <b>your CloudHSM cluster</b> (single-tenant HSMs in your VPC); KMS integrations work unchanged.</li>
+    <li>Needs at least <b>2 active HSMs in different Availability Zones</b>; you pay for the HSMs.</li>
+    <li>For "dedicated HSM under our control" requirements (Day 2, Certificates, TLS and HSMs).</li>
+  </ul></div><div><h4>External key store (XKS)</h4><ul>
+    <li>Key material stays in <b>your key manager outside AWS</b>, reached only through an <b>XKS proxy</b> you run.</li>
+    <li><b>Double encryption:</b> KMS encrypts with its own key material, then your external key encrypts again.</li>
+    <li>Disconnect the store or the proxy and AWS loses all access to the data: you own availability, latency and durability.</li>
+  </ul></div></div>
+  <p>Both stores are limited to <b>1,800 cryptographic requests per second per store</b> (not adjustable), their keys support only manual rotation, and multi-Region keys cannot be created in them.</p>
+  </div>
+
+  <h3>Disable vs schedule deletion</h3>
+  <div class="cmp"><div><h4>DisableKey</h4><ul>
+    <li>Takes effect at once; every cryptographic call fails.</li>
+    <li><code>EnableKey</code> restores it. <b>Fully reversible</b>, the right first move in an incident.</li>
+  </ul></div><div><h4>ScheduleKeyDeletion</h4><ul>
+    <li>Waiting period <b>7 to 30 days, default 30</b>. The key is <i>pending deletion</i> and cannot be used; <code>CancelKeyDeletion</code> undoes it.</li>
+    <li>After the period the material is gone and <b>all data under it is unrecoverable</b>. No key charge while pending.</li>
+  </ul></div></div>
+  <p>Restrict <code>ScheduleKeyDeletion</code> and force the longest window with <code>kms:ScheduleKeyDeletionPendingWindowInDays</code>.</p>
+
+  <h3>Request quotas and S3 Bucket Keys</h3>
+  <ul>
+    <li>Symmetric cryptographic operations share <b>one quota per account and Region</b>: 10,000, 20,000 or 100,000 requests per second by Region (adjustable). Calls services make for you count too. Above it: <code>ThrottlingException</code>.</li>
+    <li>Requests cost 0.03 USD per 10,000 (symmetric), after a free tier of 20,000 requests per month.</li>
+    <li>With SSE-KMS and no Bucket Key, S3 calls KMS for every object upload and read. An <b>S3 Bucket Key</b> is a short-lived bucket-level key from KMS that S3 caches to make per-object data keys: AWS states up to <b>99%</b> lower KMS request cost. It applies to new objects (copy old ones) and not to DSSE-KMS.</li>
+    <li>In your own code, the Encryption SDK's <b>data key caching</b> cuts <code>GenerateDataKey</code> calls.</li>
+  </ul>
+
+  <div data-opt="Deep dive: what happens inside KMS">
+    <p>A KMS key is a logical container. Inside it, each version of the key material is an <b>HSM backing key</b>, generated on an HSM and never exported in plaintext; it is stored only wrapped under HSM <b>domain keys</b>, which are held in HSM memory and rotated daily. For each encrypt call the HSM <b>derives</b> a one-time AES-GCM key from the backing key, so even the backing key is not used directly on your data.</p>
+    <p>Rotation adds a new backing key and marks it active. Decrypt picks the version recorded in the ciphertext, which is why you never name a version and never re-encrypt. The KMS HSMs are FIPS 140-3 Security Level 3 validated.</p>
+    <p>Why rotate at all? Data keys that encrypt huge volumes can wear out; KMS keys only wrap data keys, so they are far less exposed. AWS's advice: rotate when a rule requires it, prefer automatic rotation with a custom period, use on-demand for unplanned rotations, and manual rotation only where the other two are not supported.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Create <b>customer managed keys per data classification and per account or workload</b> with IaC and a reviewed key policy: an admin role, workload roles (often with <code>kms:ViaService</code>) and the root statement. Turn on automatic rotation and Bucket Keys, and protect <code>ScheduleKeyDeletion</code>, <code>PutKeyPolicy</code> and <code>DisableKey</code> with an SCP.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"The root statement gives every user and role in the account access." It lets the <b>account</b> delegate through IAM; each user or role still needs an IAM policy that allows the key.</li>
+    <li>"An IAM policy with kms:Decrypt is enough." Only if the key policy enables IAM (the root statement) or names the role.</li>
+    <li>"I can share an aws/rds-encrypted snapshot with another account." Resources under an AWS managed key cannot be shared; re-encrypt with a customer managed key.</li>
+    <li>"Rotation re-encrypts my data" or "changes the key ARN." Neither: same ARN, old material kept.</li>
+    <li>"Multi-Region keys replicate my data or keep policies in sync." They share key material only; policies, grants and aliases are per Region.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "share encrypted snapshots or AMIs with another account" &rarr; customer managed key plus key policy for that account. "Only through S3 / RDS" &rarr; kms:ViaService. "Decrypt in another Region during an outage, no re-encryption" &rarr; multi-Region keys. "Keys must stay outside AWS" or "ability to cut off AWS access" &rarr; XKS. "Dedicated HSM, keep KMS integrations" &rarr; CloudHSM key store. "ThrottlingException, high KMS cost on S3" &rarr; S3 Bucket Keys or data key caching. "Rotate every N days" &rarr; automatic rotation with RotationPeriodInDays.</li>
+    <li><b>Usual distractors:</b> editing an AWS managed key policy (impossible); exporting KMS key material (impossible); only one of the two cross-account policies; Encrypt on large files; scheduling deletion when the stem says "temporarily".</li>
+    <li><b>Deciding detail:</b> who owns the key (customer managed or AWS managed) and whether the key policy enables IAM. Those two facts settle most KMS access questions.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>One central key for the whole organization, or keys per account?</dt><dd>Per account or workload is the usual answer: a smaller blast radius, quotas and costs that stay with the workload, and simpler key policies. A central key in a security account works for a shared data set but every call then crosses accounts and policy changes touch everyone.</dd>
+    <dt>Should the key policy name roles or the account root?</dt><dd>The root statement plus IAM policies is easier to operate. Naming roles directly (and dropping the root statement) is stricter but must still leave a key administrator, or the lockout check rejects the policy and the key can become unmanageable.</dd>
+    <dt>When do I need grants rather than policies?</dt><dd>When access is temporary or programmatic, such as a service acting on one resource. Grants add and remove access without editing policies, but they are eventually consistent and can only allow.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain envelope encryption and how a role in another account gets permission to decrypt, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Encrypt takes only 4 KB, so the app calls GenerateDataKey and gets a data key twice: in plaintext and encrypted under the KMS key. It encrypts the data locally, discards the plaintext key and stores the encrypted key with the data. To read, it sends that encrypted key with the same encryption context to Decrypt. For a role in account B to decrypt with a key in account A, the key policy in A must allow account B or the role, and an IAM policy in B must allow kms:Decrypt on the key ARN. Neither alone is enough, and it works only with a customer managed key, because AWS managed key policies cannot be changed.</div></div>
+  <div class="quiz" data-q="d2s07"></div>
+</section>

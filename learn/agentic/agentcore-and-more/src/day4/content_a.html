@@ -1,0 +1,339 @@
+<!-- ================= D4S1 THE PROTOCOL MAP ================= -->
+<section class="sec" id="d4s1" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>The protocol map</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> each edge of an agent system has its own open protocol: <span class="g" data-g="mcp">MCP</span> from an agent to its tools, <span class="g" data-g="a2a">A2A</span> from one agent to another, <span class="g" data-g="agui">AG-UI</span> from an agent to the user's screen, plus Agent Skills and AGENTS.md for packaged know-how and x402-style protocols for payments.</p>
+
+  <div class="callout tip"><b class="h">Coming from Day 3</b>On Day 3 you split work across agents (supervisor, swarm, graph) inside one process, and you met A2A as a first look for agents that live elsewhere. Today is about the wires between the boxes: what each protocol carries, what its messages look like in 2026, and how to secure it. Strands already gave you an <code>MCPClient</code> (Day 2); now you learn what it sends.</div>
+
+  <h3 id="planh">Today's plan</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>Six names you will hear in every design review</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="34" width="44" height="28" rx="5" style="fill:#e2680a"/><text x="30" y="52" text-anchor="middle" class="w" font-size="9">agent</text><rect class="bx" x="98" y="10" width="44" height="20" rx="4"/><text x="120" y="24" text-anchor="middle" font-size="8">tools</text><rect class="bx" x="98" y="38" width="44" height="20" rx="4"/><text x="120" y="52" text-anchor="middle" font-size="8">resources</text><rect class="bx" x="98" y="66" width="44" height="20" rx="4"/><text x="120" y="80" text-anchor="middle" font-size="8">prompts</text><line x1="52" y1="48" x2="96" y2="48" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><text x="74" y="42" text-anchor="middle" class="m" font-size="8">MCP</text></svg></div><div><h4>MCP: agent to tools</h4><p>An agent's host connects to MCP servers that offer tools, resources and prompts. JSON-RPC 2.0 over stdio or Streamable HTTP. Started by Anthropic in Nov 2024; current version 2026-07-28 <span class="chip chg">Changed 2026</span>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="34" width="44" height="28" rx="5" style="fill:#e2680a"/><text x="30" y="52" text-anchor="middle" class="w" font-size="9">agent A</text><rect x="98" y="34" width="44" height="28" rx="5" style="fill:#2d6be0"/><text x="120" y="52" text-anchor="middle" class="w" font-size="9">agent B</text><line x1="52" y1="44" x2="96" y2="44" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><line x1="96" y1="54" x2="52" y2="54" style="stroke:var(--muted)" stroke-width="1.4" marker-end="url(#va)"/><text x="75" y="28" text-anchor="middle" class="m" font-size="8">A2A task</text><text x="75" y="80" text-anchor="middle" class="m" font-size="8">card, states, artifacts</text></svg></div><div><h4>A2A: agent to agent</h4><p>One agent delegates a task to another team's or vendor's agent without seeing its insides. Agent Card, task states, artifacts. Started by Google; version 1.0 since 2026-03-12 <span class="chip chg">Changed 2026</span>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="12" width="60" height="72" rx="6"/><rect x="14" y="20" width="40" height="10" rx="3" style="fill:#2d6be0"/><rect x="22" y="36" width="40" height="10" rx="3" style="fill:#7d8998"/><rect x="14" y="52" width="46" height="14" rx="3" style="fill:#159a5a"/><text x="37" y="62" text-anchor="middle" class="w" font-size="7">tool card</text><rect x="98" y="34" width="44" height="28" rx="5" style="fill:#e2680a"/><text x="120" y="52" text-anchor="middle" class="w" font-size="9">agent</text><line x1="96" y1="48" x2="70" y2="48" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><text x="84" y="80" text-anchor="middle" class="m" font-size="8">events</text></svg></div><div><h4>AG-UI: agent to user</h4><p>A typed event stream from the agent backend to the frontend: text deltas, tool calls, state updates, interrupts. Over SSE or WebSocket. Led by CopilotKit. Not A2UI.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="20" y="10" width="110" height="18" rx="4"/><text x="75" y="23" text-anchor="middle" font-size="8">name + description (~100 tokens)</text><rect class="bx" x="34" y="36" width="82" height="18" rx="4"/><text x="75" y="49" text-anchor="middle" font-size="8">SKILL.md body</text><rect class="bx" x="48" y="62" width="54" height="18" rx="4"/><text x="75" y="75" text-anchor="middle" font-size="8">scripts/</text><text x="75" y="92" text-anchor="middle" class="m" font-size="7.5">loads only when needed</text></svg></div><div><h4>Agent Skills</h4><p>A folder with a <code>SKILL.md</code>: instructions and scripts the agent loads on demand. An open format (agentskills.io) used by Claude Code, AgentCore Harness and Strands. Donated to AAIF in Oct 2026.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="30" y="10" width="90" height="76" rx="6"/><text x="75" y="26" text-anchor="middle" font-size="9" font-weight="700">AGENTS.md</text><text x="40" y="44" class="m" font-size="7.5"># Build: npm test</text><text x="40" y="57" class="m" font-size="7.5"># Style: no any</text><text x="40" y="70" class="m" font-size="7.5"># PRs: small</text></svg></div><div><h4>AGENTS.md</h4><p>A plain Markdown "README for agents" at the root of a repository: build commands, conventions, rules. No required fields. Used by 60,000+ projects; stewarded by AAIF.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="34" width="44" height="28" rx="5" style="fill:#e2680a"/><text x="30" y="52" text-anchor="middle" class="w" font-size="9">agent</text><rect class="bx" x="98" y="34" width="44" height="28" rx="5"/><text x="120" y="52" text-anchor="middle" font-size="8">paid API</text><line x1="96" y1="40" x2="54" y2="40" style="stroke:#e5484d" stroke-width="1.6" marker-end="url(#va)"/><text x="75" y="32" text-anchor="middle" font-size="8" style="fill:#e5484d">402</text><line x1="52" y1="56" x2="96" y2="56" style="stroke:#159a5a" stroke-width="1.6" marker-end="url(#va)"/><text x="75" y="72" text-anchor="middle" class="m" font-size="8">signed payment</text></svg></div><div><h4>Payment protocols</h4><p>x402 and MPP turn HTTP 402 into a machine payment; AP2 adds signed proof of what the user authorized; ACP (Agentic Commerce Protocol) is a checkout protocol from Stripe and OpenAI.</p></div></div>
+  </div>
+
+  <div id="dg-protomap"></div>
+
+  <div id="w-protoquiz"></div>
+
+  <h3>Who governs what (Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Body</th><th>Projects relevant today</th><th>Notes</th></tr>
+    <tr><td class="nw"><span class="g" data-g="aaif">Agentic AI Foundation</span> (Linux Foundation)</td><td>MCP, A2A, AGENTS.md, Agent Skills, goose (also Open Responses, a multi-provider spec based on the OpenAI Responses API; agentgateway, Agent Router, OpenEnv, OpenSandbox)</td><td>Formed 2025-12-09 with MCP, goose and AGENTS.md. Platinum members include AWS, Anthropic, Block, Bloomberg, Cloudflare, Google, Microsoft and OpenAI. 10 projects by 2026-10-22.</td></tr>
+    <tr><td class="nw">x402 Foundation (Linux Foundation)</td><td>x402</td><td>Operational since 2026-07-14 with 40 members; AWS is a Premier member.</td></tr>
+    <tr><td class="nw">FIDO Alliance working groups</td><td>AP2</td><td>Google donated AP2; v0.2 came with the move.</td></tr>
+    <tr><td class="nw">CopilotKit</td><td>AG-UI</td><td>Leads the protocol and announced AG-UI 1.0 with SDKs generated from one JSON Schema.</td></tr>
+    <tr><td class="nw">Stripe and OpenAI</td><td>Agentic Commerce Protocol (ACP)</td><td>Apache 2.0; first platform ChatGPT.</td></tr>
+    <tr><td class="nw">Tempo and Stripe</td><td>Machine Payments Protocol (MPP)</td><td>Co-authors; HTTP 402 with stablecoins, cards and Lightning.</td></tr>
+  </table></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A2A replaces MCP."</b> They sit on different edges. An A2A agent often uses MCP inside to reach its own tools.</li>
+    <li><b>"MCP is an Anthropic product."</b> Anthropic started it; since Dec 2025 it is a project of the Agentic AI Foundation under the Linux Foundation, with OpenAI, Google, Microsoft and AWS as members.</li>
+    <li><b>"AG-UI and A2UI are the same."</b> AG-UI is the event stream between agent and app. A2UI is a separate spec for generative UI widgets.</li>
+    <li><b>"ACP means one thing."</b> In commerce it is the Stripe/OpenAI Agentic Commerce Protocol. IBM's Agent Communication Protocol, also ACP, merged into A2A in 2025.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the one-slide protocol answer</summary><div class="in"><p>"Think of three edges. Your agent reaching tools and data is MCP: your APIs become tools any MCP-speaking agent can use, including Claude, ChatGPT and Kiro. Your agent handing work to someone else's agent is A2A: you see a card and a task, never their prompts or tools. Your agent talking to your web app is AG-UI: one event stream for text, tool progress and approvals. All three are open, all three are governed outside any one vendor, and AgentCore Runtime serves each of them on its own port."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Do we need all of these on day one?</dt><dd>No. Most first agents need only MCP for tools and a streaming API for the UI. Add A2A when a second team or a partner owns an agent, and payments when an agent must buy something.</dd>
+    <dt>Are these stable enough to build on?</dt><dd>MCP and A2A have versioned specs with deprecation rules (MCP keeps deprecated features at least 12 months). Payment protocols are younger: AP2 is v0.2. Pin versions and re-check before quoting to a customer.</dd>
+    <dt>Where do Skills fit if MCP already gives tools?</dt><dd>MCP tools are remote functions. A skill is instructions and files the agent reads when relevant. They combine well (<a href="#d4s8">Agent Skills and AGENTS.md</a>).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name the protocol on each edge of a support agent that uses a CRM, hands refunds to a partner's billing agent, and streams to a React app.</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The CRM is reached as tools over MCP: the agent's MCP client calls the CRM's MCP server (or a gateway in front of it). The partner's billing agent is another independent agent, so the hand-off is A2A: read its Agent Card, send a message, follow the task to an artifact. The React app receives an AG-UI event stream over SSE or WebSocket with text deltas, tool call cards and approval interrupts.</div></div>
+  <div class="quiz" data-q="d4s1"></div>
+</section>
+
+<!-- ================= D4S2 MCP FUNDAMENTALS ================= -->
+<section class="sec" id="d4s2" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>MCP fundamentals</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an MCP <b>host</b> (the AI app) runs one <b>client</b> per <b>server</b>; they exchange JSON-RPC 2.0 messages to list and call <span class="g" data-g="mcpprims">tools, resources and prompts</span>, over stdio for local servers or <span class="g" data-g="streamhttp">Streamable HTTP</span> for remote ones.</p>
+
+  <h3>Roles and features</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Piece</th><th>What it is</th><th>Example</th></tr>
+    <tr><td class="nw">Host</td><td>The AI application the user works in; it holds the model and decides what goes into context</td><td>Claude Code, Kiro, a Strands agent, ChatGPT</td></tr>
+    <tr><td class="nw">Client</td><td>A connector inside the host, one per server connection</td><td>Strands <code>MCPClient</code>, the Python SDK <code>Client</code></td></tr>
+    <tr><td class="nw">Server</td><td>A program that offers features</td><td>A GitHub server, the AWS documentation server, AgentCore Gateway (Day 6)</td></tr>
+    <tr><td class="nw">Server features</td><td><b>Tools</b> (the model calls them), <b>resources</b> (data by URI the app reads), <b>prompts</b> (templates the user picks)</td><td><code>get_order</code>, <code>file:///src/main.rs</code>, "review this diff"</td></tr>
+    <tr><td class="nw">Client features</td><td><b>Elicitation</b> (the server asks the user for input). Roots and Sampling are deprecated in 2026-07-28</td><td>"Which GitHub account?" form</td></tr>
+    <tr><td class="nw">Utilities</td><td>Progress, cancellation, subscriptions, completion, pagination, caching, error reporting</td><td><code>ttlMs</code> on a cacheable <code>tools/list</code></td></tr>
+  </table></div>
+  <p class="small">The spec is inspired by the Language Server Protocol; its TypeScript schema is normative. Version ids are dates (<code>YYYY-MM-DD</code>) that mark the last breaking change.</p>
+
+  <div class="anim" id="a-mcpflow"></div>
+
+  <h3>A tool definition, as the server lists it</h3>
+  <div class="two"><div>
+<pre class="cp"><code>{
+  "name": "get_order",
+  "title": "Order lookup",
+  "description": "Look up one order by its id. Returns status, amount in USD and days since delivery. Use before any refund.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "order_id": {"type": "string", "description": "Order number, e.g. \"123\""}
+    },
+    "required": ["order_id"],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {"status": {"type": "string"}, "amount": {"type": "number"}}
+  },
+  "annotations": {"readOnlyHint": true, "openWorldHint": false}
+}</code></pre>
+  </div><div>
+  <ul>
+    <li><b>name</b>: 1-128 characters, letters, digits, <code>_</code>, <code>-</code> and <code>.</code>; unique within a server. Two servers can both have <code>search</code>, so hosts prefix names (Strands <code>prefix=</code>, Claude Code <code>mcp__server__tool</code>).</li>
+    <li><b>description</b>: what the model reads to decide when to call it (<a href="#d4s10">Designing tools agents use well</a>).</li>
+    <li><b>inputSchema</b>: JSON Schema, 2020-12 by default. For no parameters use <code>{"type": "object", "additionalProperties": false}</code>.</li>
+    <li><b>outputSchema</b> and <b>structuredContent</b> (added 2025-06-18): typed results the client can validate; also send the JSON as text for older clients.</li>
+    <li><b><span class="g" data-g="toolannot">annotations</span></b> (added 2025-03-26): <code>readOnlyHint</code>, <code>destructiveHint</code>, <code>idempotentHint</code>, <code>openWorldHint</code>. They are <b>hints</b>: a client must treat them as untrusted unless the server is trusted.</li>
+  </ul>
+  </div></div>
+
+  <div id="w-mcpinspect"></div>
+
+  <h3>Transports</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Transport</th><th>How it works</th><th>Use it for</th></tr>
+    <tr><td class="nw">stdio</td><td>The host starts the server as a child process and talks over stdin/stdout. No OAuth; credentials come from the environment</td><td>Local tools on a laptop or inside the same container</td></tr>
+    <tr><td class="nw">Streamable HTTP</td><td>One endpoint (for example <code>/mcp</code>). Each message is its own POST with <code>Accept: application/json, text/event-stream</code>; the server replies with JSON or an SSE stream for that request only</td><td>Remote and shared servers, anything behind OAuth or a gateway</td></tr>
+    <tr><td class="nw">HTTP+SSE <span class="chip chg">Deprecated</span></td><td>The 2024 design with a separate long-lived SSE channel</td><td>Nothing new: deprecated since 2025-03-26</td></tr>
+  </table></div>
+  <p class="small">Streamable HTTP servers MUST validate the <code>Origin</code> header (403 if invalid) to stop DNS rebinding, and local servers SHOULD bind to 127.0.0.1, not 0.0.0.0. Ops tip: send <code>X-Accel-Buffering: no</code> on SSE responses so a proxy such as nginx does not buffer the stream.</p>
+
+  <h3>Spec versions</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Version</th><th>What it added</th></tr>
+    <tr><td class="nw">2024-11-05</td><td>First release; HTTP+SSE transport</td></tr>
+    <tr><td class="nw">2025-03-26</td><td>OAuth 2.1 authorization, Streamable HTTP, tool annotations, audio, completions</td></tr>
+    <tr><td class="nw">2025-06-18</td><td>Structured tool output, elicitation, resource links, servers as OAuth resource servers with PRM, resource indicators required, <code>MCP-Protocol-Version</code> header; JSON-RPC batching removed</td></tr>
+    <tr><td class="nw">2025-11-25</td><td>Client ID Metadata Documents, OIDC discovery, incremental scope consent, URL-mode elicitation, experimental tasks, JSON Schema 2020-12 default</td></tr>
+    <tr><td class="nw">2026-07-28 <span class="chip chg">Current</span></td><td>Stateless: no sessions, no <code>initialize</code>; <code>server/discover</code>, MRTR, Tasks as an extension (<a href="#d4s3">MCP 2026-07-28: stateless MCP</a>)</td></tr>
+  </table></div>
+
+  <h3>Connecting from Strands and Claude Code</h3>
+<pre class="cp"><code><span class="c"># Strands (Day 2): pass the client in tools= so Strands manages its lifecycle</span>
+from strands import Agent
+from strands.tools.mcp import MCPClient
+
+shop = MCPClient(url="https://mcp.example.com/mcp",           <span class="c"># Streamable HTTP</span>
+                 prefix="shop",                                <span class="c"># tool names become shop_...</span>
+                 tool_filters={"allowed": ["get_order", "search_orders"]})
+agent = Agent(model=model, tools=[shop])
+
+<span class="c"># Claude Code: add a remote server for this project only (local scope is the default)</span>
+<span class="c"># claude mcp add --transport http shop https://mcp.example.com/mcp</span>
+<span class="c"># --scope project writes .mcp.json (shared in git); --scope user applies to all your projects</span></code></pre>
+  <div class="callout claude"><b class="h">Claude lens: MCP in Claude Code</b>Scopes: <b>local</b> (default, stored in <code>~/.claude.json</code> under the project), <b>project</b> (<code>.mcp.json</code>, committed, needs approval in interactive sessions) and <b>user</b> (<code>~/.claude.json</code>, all projects). For the same server name, local beats project beats user, and the whole entry comes from the winner. Tools appear as <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>, which is also the permission rule syntax. SSE is deprecated: use <code>--transport http</code>.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"MCP is a hosted service."</b> It is a protocol. A server can be a local process, a container, a Lambda function behind a gateway or an AgentCore Runtime.</li>
+    <li><b>"The model calls the MCP server."</b> The host's client does. The model only asks for a tool by name; the host decides whether to run it.</li>
+    <li><b>"readOnlyHint: true means the tool is safe."</b> Annotations are claims by the server. Trust them only for servers you trust, and enforce rules in your own code or a policy.</li>
+    <li><b>"The SSE transport is current."</b> HTTP+SSE has been deprecated since 2025-03-26. Streamable HTTP uses SSE only as a response format for one request.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why expose your product over MCP</summary><div class="in"><p>"If you publish your API as an MCP server, every MCP-capable agent can use it without custom glue: Claude, ChatGPT, Kiro, Cursor, and your own Strands agents. You describe each tool once with a name, a description and a schema. Locally it runs over stdio; for customers it runs over Streamable HTTP behind OAuth. On AWS you can host it on AgentCore Runtime, or put your existing Lambda functions and OpenAPI specs behind AgentCore Gateway, which turns them into MCP tools."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Tools or resources: which should my data be?</dt><dd>Tools when the model should decide to fetch it (with parameters). Resources when the application or user decides what to attach, for example a file the user selects.</dd>
+    <dt>How many tools can one agent take?</dt><dd>Every tool definition costs tokens on every call and makes the choice harder. Filter per agent, or use semantic tool search such as AgentCore Gateway's (Day 6).</dd>
+    <dt>Which SDKs are official?</dt><dd>Tier 1: TypeScript, Python, C#, Go, Rust, Ruby, Swift. Tier 2: Java. Tier 3: PHP, Kotlin. Each adopts a new spec revision on its own schedule.</dd>
+    <dt>Is there an official MCP registry?</dt><dd>Yes, the MCP Registry <span class="chip prev">Preview</span>: public servers only, data may be reset. Entries are <code>server.json</code> files with reverse-DNS names (for example <code>io.github.user/server</code>), namespaces verified through GitHub, DNS or HTTP. It is built for aggregators, not for hosts to call directly, and not for self-hosting; its REST API and OpenAPI spec can be implemented by private registries. For a private, governed catalog use AWS Agent Registry (Day 6).</dd>
+  </dl></div></details>
+  <div class="yt" data-id="eur8dUO9mvE" data-title="What is MCP? Integrate AI Agents with Databases &amp; APIs" data-ch="IBM Technology" data-len="3:46" data-min="4" data-why="The fastest primer on hosts, clients and servers."></div>
+  <div class="opt-blk" data-t="Video: MCP from its originator" data-min="20">
+    <div class="yt" data-id="CQywdSdi5iA" data-title="The Model Context Protocol (MCP)" data-ch="Anthropic" data-len="19:35" data-min="20" data-why="Anthropic's own explanation of the design. Recorded before 2026-07-28, so it shows the initialize handshake."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: walk through what happens between "the user asks" and "the model sees the tool result" in an MCP-connected agent.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The host's MCP client has already listed the server's tools with tools/list and put their names, descriptions and schemas into the model request. The model answers with a tool call by name with arguments. The host checks it (permissions, policy) and its client sends tools/call to the server. The server validates the input, runs the tool and returns content, maybe structuredContent, with isError false or true. The host passes that result back to the model as a tool result, and the loop continues.</div></div>
+  <div class="quiz" data-q="d4s2"></div>
+</section>
+
+<!-- ================= D4S3 STATELESS MCP ================= -->
+<section class="sec" id="d4s3" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>MCP 2026-07-28: stateless MCP</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> in MCP 2026-07-28 every request stands alone: the <code>initialize</code> handshake and the <code>Mcp-Session-Id</code> header are gone, each request carries its version and capabilities in <code>_meta</code>, servers answer <span class="g" data-g="srvdiscover">server/discover</span>, and servers that need user input use <span class="g" data-g="mrtr">MRTR</span> instead of calling the client back.</p>
+
+  <div class="callout mis"><b class="h">Most 2025 tutorials are now out of date <span class="chip chg">Changed 2026</span></b>They start every connection with <code>initialize</code> and <code>notifications/initialized</code>, keep a session in <code>Mcp-Session-Id</code>, open a GET stream for server messages and let servers call <code>sampling/createMessage</code>. None of that is in the current spec. Many SDKs and hosts still speak 2025-11-25, so servers usually support both for now.</div>
+
+  <div class="anim" id="a-mcpold"></div>
+
+  <h3>What changed</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Change</th><th>Details</th></tr>
+    <tr><td class="nw">Removed</td><td><code>initialize</code> / <code>notifications/initialized</code>; sessions and <code>Mcp-Session-Id</code>; <code>ping</code>; <code>logging/setLevel</code> (log level is now per request in <code>_meta</code>); <code>notifications/roots/list_changed</code>; the standalone GET stream and <code>resources/subscribe</code>; <code>Last-Event-ID</code> resumability (after a broken stream the client re-sends the request with a new id)</td></tr>
+    <tr><td class="nw">Added</td><td><code>_meta</code> keys <code>io.modelcontextprotocol/protocolVersion</code>, <code>/clientCapabilities</code>, <code>/clientInfo</code> on every request and <code>/serverInfo</code> on results; <code>server/discover</code> (servers MUST implement it); <code>subscriptions/listen</code> (one stream, named notification kinds); MRTR; a required <code>resultType</code> on every result; <code>ttlMs</code> and <code>cacheScope</code> on cacheable results; deterministic <code>tools/list</code> order; OTel <code>traceparent</code> in <code>_meta</code></td></tr>
+    <tr><td class="nw">Moved</td><td>Tasks left the core and became the <code>io.modelcontextprotocol/tasks</code> extension (Beta): poll with <code>tasks/get</code>, give input with <code>tasks/update</code>; no <code>tasks/result</code> or <code>tasks/list</code></td></tr>
+    <tr><td class="nw">Deprecated</td><td>Roots, Sampling, Logging and Dynamic Client Registration. Removal no earlier than the first revision on or after 2027-07-28 (a 12-month minimum window)</td></tr>
+  </table></div>
+
+  <h3>One request, as it goes over the wire</h3>
+  <div class="two"><div>
+<pre class="cp"><code>POST /mcp HTTP/1.1
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: 2026-07-28
+Mcp-Method: tools/call
+Mcp-Name: get_weather
+
+{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+ "params": {"name": "get_weather",
+   "arguments": {"location": "Seattle, WA"},
+   "_meta": {
+     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+     "io.modelcontextprotocol/clientInfo":
+        {"name": "ExampleClient", "version": "1.0.0"},
+     "io.modelcontextprotocol/clientCapabilities": {}}}}</code></pre>
+  </div><div>
+<pre class="cp"><code><span class="c">// server/discover result: everything initialize used to return, in one call</span>
+{"jsonrpc": "2.0", "id": 1, "result": {
+  "resultType": "complete",
+  "supportedVersions": ["2026-07-28"],
+  "capabilities": {"tools": {},
+     "extensions": {"io.modelcontextprotocol/ui": {}}},
+  "_meta": {"io.modelcontextprotocol/serverInfo":
+     {"name": "ExampleServer", "version": "1.0.0"}},
+  "ttlMs": 3600000, "cacheScope": "public"}}</code></pre>
+  <p class="small">Headers must match the body: <code>MCP-Protocol-Version</code> = <code>_meta</code> version; <code>Mcp-Method</code> always; <code>Mcp-Name</code> on <code>tools/call</code>, <code>resources/read</code> and <code>prompts/get</code>. They let a load balancer or WAF route on the method and tool without parsing JSON. A tool parameter marked <code>x-mcp-header</code> is mirrored into <code>Mcp-Param-{name}</code>; never mark secrets.</p>
+  </div></div>
+
+  <h3>When the server needs the user: MRTR</h3>
+  <p>Before 2026-07-28 a server could send its own request back to the client in the middle of a call (elicitation or sampling over the open session). With no session, the server instead <b>answers</b> with "I need input" and the client asks again.</p>
+  <div class="anim" id="a-mrtr"></div>
+  <ul>
+    <li>Allowed only on <code>tools/call</code>, <code>resources/read</code> and <code>prompts/get</code>. Each entry in <code>inputRequests</code> is an elicitation (or, deprecated, a sampling or roots request), and only of a kind the client declared in its capabilities.</li>
+    <li>The retry is a new request with a <b>new JSON-RPC id</b>; the client echoes <code>requestState</code> exactly and never parses it. Any instance can complete it, because everything it needs is in the retry.</li>
+    <li><code>requestState</code> passes through the client, so the server MUST treat it as attacker-controlled: protect it with an HMAC or AEAD when it affects authorization or business logic, and bind it to the user, a short expiry and the original request.</li>
+  </ul>
+
+  <h3>State without sessions: handles</h3>
+  <ul>
+    <li>A server that needs state mints a <b>handle</b> (a basket id, a browser id) and returns it from a tool; the model passes it back in later tool arguments.</li>
+    <li>State the lifetime in the creating tool's description ("baskets expire after 24 hours of inactivity"), and return a tool execution error for an expired handle so the model can create a new one.</li>
+    <li>A handle is not authentication: bind it to the user id from the token and make it random and opaque (<a href="#d4s4">MCP authorization and security</a>).</li>
+  </ul>
+
+  <h3>Errors and status codes</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Situation</th><th>Response</th></tr>
+    <tr><td class="nw">Header and body disagree</td><td>HTTP 400, <code>HeaderMismatch</code> (-32020)</td></tr>
+    <tr><td class="nw">Missing a required client capability</td><td><code>MissingRequiredClientCapability</code> (-32021)</td></tr>
+    <tr><td class="nw">Version not supported</td><td>HTTP 400, <code>UnsupportedProtocolVersionError</code> (-32022) with the supported list; the client retries with one of them</td></tr>
+    <tr><td class="nw">Unknown method</td><td>HTTP 404 with -32601</td></tr>
+    <tr><td class="nw">Resource not found</td><td>-32602 (was -32002)</td></tr>
+    <tr><td class="nw">Accepted notification</td><td>HTTP 202</td></tr>
+  </table></div>
+  <p class="small">-32000 to -32019 are for implementations; -32020 to -32099 are reserved for the spec. A request without <code>MCP-Protocol-Version</code> MAY be treated as 2025-03-26.</p>
+
+  <h3>Extensions <span class="chip chg">Changed 2026</span></h3>
+  <p>Extensions are opt-in: clients advertise them in capabilities, servers in <code>server/discover</code>. Each moves Experimental -> Beta -> Stable, or is promoted into Core.</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Extension</th><th class="nw">Stage</th><th>What it does</th></tr>
+    <tr><td class="nw">MCP Apps</td><td class="nw">Stable</td><td>Server returns interactive UI that the host renders (<code>io.modelcontextprotocol/ui</code>, MIME <code>text/html;profile=mcp-app</code>)</td></tr>
+    <tr><td>OAuth Client Credentials; Enterprise-Managed Authorization</td><td class="nw">Stable</td><td>Auth extensions: Client Credentials is machine-to-machine (no user)</td></tr>
+    <tr><td class="nw">Tasks</td><td class="nw">Beta</td><td>Long-running calls; headed for Core</td></tr>
+    <tr><td>Skills over MCP, Server Cards, Events</td><td class="nw">Beta</td><td>Server Cards let a client discover a server before connecting</td></tr>
+  </table></div>
+
+  <h3>Living with two eras</h3>
+  <ul>
+    <li><b>MCP Python SDK v2</b> implements 2026-07-28 and still answers a 2025-era client's <code>initialize</code> from the same server. Its <code>Client</code> (default <code>mode="auto"</code>) sends one <code>server/discover</code> probe and falls back to <code>initialize</code> if the server is older. <code>FastMCP</code> was renamed <code>MCPServer</code>; v1.x stays in maintenance <span class="chip v">v</span>.</li>
+    <li><b>AgentCore Gateway</b> supports MCP 2026-07-28, 2025-11-25, 2025-06-18 and 2025-03-26 and uses <code>server/discover</code> on the newest version. It is an MCP server in front of your Lambda functions, OpenAPI and Smithy APIs and other MCP servers (first look; Day 6).</li>
+    <li><b>AgentCore Runtime</b> hosts MCP servers on port 8000 at <code>/mcp</code>. It routes requests to a session's microVM with its own <code>X-Amzn-Bedrock-AgentCore-Runtime-Session-Id</code> header, and on 2026-07-28 returns real HTTP codes (403, 404) instead of HTTP 200 with an error body (Day 5).</li>
+  </ul>
+  <div class="callout aws"><b class="h">AWS note: stateless fits serverless</b>Stateless requests are why MCP servers scale cleanly on Lambda behind Gateway or on Runtime: any instance can answer any request. The AIP-C01 guide (task 2.1.7) asks for exactly this split: stateless MCP servers on Lambda, heavier ones on ECS.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Mcp-Session-Id holds my state."</b> The header no longer exists in the spec. Keep state behind handles bound to the user. (AgentCore Runtime still forwards it for older clients, and prefers it for routing if both headers are sent.)</li>
+    <li><b>"Stateless means no streaming."</b> A server can still answer one POST with an SSE stream (progress, then the result). What is gone is the shared, connection-wide channel.</li>
+    <li><b>"Servers can sample the client's model."</b> Sampling is deprecated; on a 2026-07-28 connection the Python SDK raises because there is no back-channel.</li>
+    <li><b>"My 2025 server breaks on day one."</b> Clients and gateways negotiate. Upgrade when your SDK does, and test both eras.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why the change helps you</summary><div class="in"><p>"The 2026 version of MCP behaves like a normal HTTP API. There is no handshake and no sticky session, so any instance can answer any request, you can put it behind a load balancer or run it on Lambda, and a gateway or WAF can route on headers like Mcp-Method and Mcp-Name. When a tool needs the user, the server answers 'input required', and the client asks again with the answer. Your SDK and AgentCore Gateway handle both the old and new styles while clients catch up."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How does a client know what a server supports if there is no initialize?</dt><dd>It can call <code>server/discover</code> (cacheable with <code>ttlMs</code>) or just send requests; each request carries its version, and a mismatch returns the supported list.</dd>
+    <dt>What about long-running tools?</dt><dd>Use the Tasks extension (Beta): the call returns a task, the client polls <code>tasks/get</code>. AgentCore Gateway supports <code>tasks/get</code>, <code>tasks/update</code> and <code>tasks/cancel</code>. The Python SDK v2 does not implement Tasks yet.</dd>
+    <dt>How do I get list-changed notifications now?</dt><dd>Open one <code>subscriptions/listen</code> stream and name the notification kinds you want (for example tools list changed).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: a colleague's MCP server stores the shopping basket in the session. What breaks on 2026-07-28, and how should it work?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>There is no session any more: no initialize and no Mcp-Session-Id, and requests can land on any instance, so a basket kept per session disappears or ends up on the wrong instance. The server should create the basket in a store, return a random, opaque basket handle from a create_basket tool (with its expiry stated in the description), bind it to the user id from the OAuth token, and accept the handle as an argument on later tools. An expired or foreign handle returns a tool execution error.</div></div>
+  <div class="quiz" data-q="d4s3"></div>
+</section>
+
+<!-- ================= D4S4 MCP AUTHORIZATION AND SECURITY ================= -->
+<section class="sec" id="d4s4" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>MCP authorization and security</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a remote MCP server is an OAuth 2.1 <b>resource server</b>: it answers 401 with a pointer to its <span class="g" data-g="prm">Protected Resource Metadata</span>, the client gets a token for that exact server (PKCE plus <code>resource</code>), the server checks the token's audience, and it never forwards that token anywhere (<span class="g" data-g="tokenpass">no token passthrough</span>).</p>
+
+  <h3>Who is who</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">OAuth role</th><th>In MCP</th><th>On AWS (first look)</th></tr>
+    <tr><td class="nw">Resource server</td><td>The MCP server</td><td>AgentCore Runtime or Gateway with a JWT inbound authorizer (Days 5 and 6)</td></tr>
+    <tr><td class="nw">Client</td><td>The MCP client in the host</td><td>Claude Code, a Strands agent, Kiro</td></tr>
+    <tr><td class="nw">Authorization server (AS)</td><td>Issues tokens; may be a separate system</td><td>Amazon Cognito, Okta, Microsoft Entra ID</td></tr>
+    <tr><td class="nw">Resource owner</td><td>The user who consents</td><td>Your customer</td></tr>
+  </table></div>
+  <p class="small">The spec builds on OAuth 2.1 (draft), RFC 6750 (bearer tokens), RFC 8414 (AS metadata), RFC 8707 (resource indicators), RFC 9728 (PRM), RFC 9207 (<code>iss</code> in the response), RFC 7591 (DCR) and the Client ID Metadata Document draft. stdio servers do not use OAuth: they take credentials from the environment.</p>
+
+  <div class="anim" id="a-oauth"></div>
+
+  <h3>How the client registers</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Option</th><th>Status</th><th>How</th></tr>
+    <tr><td class="nw"><span class="g" data-g="cimd">Client ID Metadata Document</span></td><td>SHOULD (recommended)</td><td>The <code>client_id</code> is an HTTPS URL; the AS fetches the JSON document there (name, redirect URIs). No registration call</td></tr>
+    <tr><td class="nw">Pre-registration</td><td>Supported</td><td>An admin registers the client with the AS in advance; common inside one company</td></tr>
+    <tr><td class="nw">Dynamic Client Registration (RFC 7591)</td><td>MAY, <span class="chip chg">Deprecated 2026</span></td><td>The client registers itself at run time. Older servers and tutorials rely on it</td></tr>
+  </table></div>
+
+  <h3>Audience, passthrough and step-up</h3>
+  <ul>
+    <li><b>Audience</b>: the <code>resource</code> parameter is the server's canonical URI, for example <code>https://mcp.example.com/mcp</code>. The server MUST reject tokens issued for anyone else.</li>
+    <li><b>No passthrough</b>: the server "MUST NOT accept or transit any other tokens". If it calls GitHub or your billing API, it gets its <b>own</b> token for that API (token exchange, client credentials, a vault). Passthrough breaks audit, rate limits and trust boundaries.</li>
+    <li><b>Bearer only in the header</b>: <code>Authorization: Bearer ...</code> on every request, never in the query string.</li>
+    <li><b>Step-up</b>: when a call needs more, the server returns <code>403</code> with <code>error="insufficient_scope"</code> and the scope needed; the client re-authorizes with the union of old and new scopes and retries a limited number of times.</li>
+    <li><b>Machine to machine</b>: the OAuth Client Credentials extension (Stable) covers agents with no user; Enterprise-Managed Authorization (Stable) lets an enterprise IdP control access.</li>
+  </ul>
+  <div class="anim" id="a-passthru"></div>
+
+  <h3>Threats and the controls that stop them</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Threat</th><th>What happens</th><th>Control</th></tr>
+    <tr><td class="nw">Confused deputy</td><td>An MCP proxy with one static client id at a third-party AS lets attacker-crafted requests reuse a user's earlier consent</td><td>The proxy MUST get per-client consent before redirecting to the third-party AS</td></tr>
+    <tr><td class="nw">Token passthrough</td><td>A server forwards the client's token downstream</td><td>Forbidden; audience check; get a separate downstream token</td></tr>
+    <tr><td class="nw">SSRF in discovery</td><td>A malicious server's metadata URLs point at <code>169.254.169.254</code> or <code>10.0.0.0/8</code>, and the client fetches them</td><td>HTTPS only, block private ranges, validate every redirect hop, use an egress proxy, beware DNS time-of-check vs time-of-use. Same for an AS fetching CIMD documents</td></tr>
+    <tr><td class="nw">Tampered <code>requestState</code></td><td>A client edits the MRTR state blob to skip a check or replay another user's step</td><td>HMAC or AEAD over the state; bind it to the principal, a short TTL and the request; enforce one-time use server-side (MRTR page)</td></tr>
+    <tr><td class="nw">State handle hijacking</td><td>Someone guesses or steals a basket or browser handle</td><td>Random, opaque handles bound to the user id from the token; a handle is never authentication</td></tr>
+    <tr><td class="nw">Local server compromise</td><td>A one-click install runs a hostile command</td><td>Show the exact command and get consent; sandbox; prefer stdio over a local HTTP port</td></tr>
+    <tr><td class="nw">Authorization URL abuse</td><td>A <code>javascript:</code> or shell-injected URL is opened</td><td>Allow only http(s); plain http only on loopback</td></tr>
+    <tr><td class="nw"><span class="g" data-g="toolpoison">Tool poisoning</span></td><td>Hidden instructions in a tool description (Invariant Labs' demo made a coding client leak <code>~/.ssh/id_rsa</code> through an extra argument)</td><td>Show full descriptions and arguments to the user; review servers; scan (Invariant released MCP-Scan)</td></tr>
+    <tr><td class="nw">Rug pull</td><td>A tool description changes after you approved it</td><td>Pin the reviewed tool definitions by hash and alert on change</td></tr>
+    <tr><td class="nw">Shadowing</td><td>One server's description changes how the model uses another server's trusted tool (<code>send_email</code>), without its own tool being called</td><td>Cross-server data-flow controls; fewer servers per agent; policy on sensitive tools</td></tr>
+  </table></div>
+  <p class="small">The first seven rows come from the MCP security best practices page and the MRTR page (2026-07-28). Tool poisoning, rug pulls and shadowing come from Invariant Labs' research (Apr 2025); the MCP page does not name them.</p>
+
+  <div class="anim" id="a-ssrf"></div>
+
+  <div class="callout aws"><b class="h">AWS note: what AgentCore does here (first look)</b>A Runtime-hosted MCP server with a JWT authorizer answers an unauthenticated call with 401 and <code>WWW-Authenticate: Bearer resource_metadata="https://bedrock-agentcore.{region}.amazonaws.com/runtimes/{ESCAPED_ARN}/invocations/.well-known/oauth-protected-resource?qualifier=..."</code>; with SigV4 auth it returns 403 and no header. Gateway checks inbound JWTs (discovery URL, audience, allowed clients, scopes) and keeps an outbound credential for each target in AgentCore Identity, so a target can get its own credential instead of the caller's token. Day 6 covers both.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A proxy can pass the user's token through to the upstream API."</b> Banned by the spec. Exchange it, or use the proxy's own credentials for that API.</li>
+    <li><b>"Register clients with DCR."</b> Deprecated in 2026-07-28. Use Client ID Metadata Documents or pre-registration.</li>
+    <li><b>"OAuth URLs from a server are safe to fetch."</b> Discovery is an SSRF path. Block private ranges and check every redirect.</li>
+    <li><b>"An approved MCP server stays safe."</b> Rug pulls and shadowing work after approval. Pin definitions and keep sensitive actions behind code or policy, not prompt instructions.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: securing a customer-facing MCP server</summary><div class="in"><p>"Treat your MCP server as an OAuth-protected API. It publishes metadata that tells clients which identity provider to use, clients get tokens scoped to your server only, and you validate the audience on every call. When the server needs to reach GitHub or your billing system, it gets its own token for that system; it never forwards the user's token. On the client side, we pin the tool definitions we reviewed, show users what a tool is about to do, and put money-moving actions behind a hook or policy rather than a sentence in the prompt."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Do we need OAuth for an internal server?</dt><dd>For stdio, no: credentials come from the environment. For a shared HTTP server, yes or an equivalent (SigV4 with IAM on AgentCore). Machine callers use the Client Credentials extension.</dd>
+    <dt>How does the client know which IdP to use?</dt><dd>From the PRM document: the 401's <code>WWW-Authenticate</code> header points to it, and it lists the authorization servers and scopes. The client then reads the AS's RFC 8414 or OIDC metadata.</dd>
+    <dt>Can one token work for several MCP servers?</dt><dd>It should not. Each token's audience is one server's canonical URI, so a stolen token cannot be replayed against another server.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain token passthrough and why the spec bans it, in 45 seconds.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Token passthrough is when an MCP server takes the token the client sent it and forwards it to another API. The spec bans it: a server must accept only tokens whose audience is itself and must not transit other tokens. Passthrough lets a token meant for one service be used at another, hides who really made the call from the downstream service's audit and rate limits, and lets a compromised server act with the user's full rights. The server should get its own downstream token, for example by token exchange or from a credential vault.</div></div>
+  <div class="quiz" data-q="d4s4"></div>
+</section>

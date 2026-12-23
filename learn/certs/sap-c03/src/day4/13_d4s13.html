@@ -1,0 +1,162 @@
+<!-- ================= D4S13 DATA TRANSFER AND NETWORK COST ================= -->
+<section class="sec" id="d4s13" data-title="Data transfer and network cost" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Data transfer and network cost: what is billed per GB and per hour, and how to design around it</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> data coming <b>in</b> is free and data that stays <b>in one AZ</b> on private IPs is free, but every <b>AZ crossing</b>, <b>Region crossing</b> and <b>internet exit</b> is billed per GB, and every managed hop that <b>processes</b> traffic (NAT gateway, Transit Gateway, interface endpoint) adds its own hourly and per-GB fee on top, so the cheapest design picks the <b>path</b> with the fewest crossings and the fewest processing hops.</p>
+  <h3>Why it matters</h3>
+  <p>Network cost hides in line items nobody designed on purpose: a NAT gateway carrying S3 traffic, one NAT gateway serving three AZs, two VPCs talking through a Transit Gateway. Skills 3.2.1 to 3.2.4 test whether you can see the path and price it. Stems say "unexpected NAT gateway charges", "inter-AZ data transfer", "reduce data transfer costs" or "MOST cost-effectively".</p>
+  <p class="small">All prices below are the <b>us-east-1 list price (or the US East example on the pricing page), read Dec 2026</b>. They change; the exam tests the <b>shape</b> of the bill (which component exists, who pays, in which direction), not the cents.</p>
+
+  <h3>Three rules that explain most network bills</h3>
+  <ol>
+    <li><b>Direction:</b> transfer <b>in</b> from the internet is free. Transfer <b>out</b> to the internet, to another Region and over Direct Connect is charged at the sending side.</li>
+    <li><b>Crossings:</b> traffic that crosses AZs is charged <b>on both sides</b>: $0.01 per GB out of the sender and $0.01 per GB into the receiver, so <b>$0.02 per GB crossing</b>. Same AZ, private IP: free.</li>
+    <li><b>Processing:</b> a managed hop in the path bills for itself, <b>in addition</b> to the transfer: per hour (per AZ or per attachment) and per GB it touches. Removing a hop removes both.</li>
+  </ol>
+
+  <h3>The data transfer map</h3>
+  <div class="arch"><svg viewBox="0 0 900 380" role="img" aria-label="Data transfer charges by path">
+    <rect class="bx" x="20" y="30" width="140" height="50" rx="8"/><text x="90" y="52" text-anchor="middle">Internet users</text><text class="m" x="90" y="70" text-anchor="middle" font-size="11">viewers, clients</text>
+    <rect x="300" y="20" width="160" height="46" rx="8" fill="#8C4FFF"/><text class="w" x="380" y="48" text-anchor="middle">Amazon CloudFront</text>
+    <rect class="bx" x="20" y="300" width="140" height="50" rx="8"/><text x="90" y="322" text-anchor="middle">On-premises</text><text class="m" x="90" y="340" text-anchor="middle" font-size="11">data center</text>
+    <rect x="200" y="100" width="500" height="265" rx="10" style="fill:none;stroke:var(--muted);stroke-dasharray:6 4"/><text class="m" x="212" y="118" font-size="11">Region us-east-1</text>
+    <rect x="215" y="128" width="220" height="150" rx="8" style="fill:none;stroke:var(--line2);stroke-dasharray:4 3"/><text class="m" x="225" y="146" font-size="11">AZ a</text>
+    <rect x="455" y="128" width="230" height="150" rx="8" style="fill:none;stroke:var(--line2);stroke-dasharray:4 3"/><text class="m" x="465" y="146" font-size="11">AZ b</text>
+    <rect x="230" y="175" width="85" height="44" rx="6" fill="#ED7100"/><text class="w" x="272" y="202" text-anchor="middle">EC2</text>
+    <rect x="335" y="175" width="85" height="44" rx="6" fill="#ED7100"/><text class="w" x="377" y="202" text-anchor="middle">EC2</text>
+    <rect x="530" y="175" width="100" height="44" rx="6" fill="#ED7100"/><text class="w" x="580" y="202" text-anchor="middle">EC2 / ALB</text>
+    <rect x="380" y="300" width="140" height="44" rx="6" fill="#7AA116"/><text class="w" x="450" y="327" text-anchor="middle">Amazon S3</text>
+    <rect x="740" y="150" width="145" height="110" rx="10" style="fill:none;stroke:var(--muted);stroke-dasharray:6 4"/><text class="m" x="752" y="168" font-size="11">Region us-west-2</text>
+    <rect x="765" y="190" width="95" height="44" rx="6" fill="#7AA116"/><text class="w" x="812" y="217" text-anchor="middle">Replica</text>
+    <path class="ln" d="M160,50 L250,172" marker-end="url(#va)"/>
+    <path class="ln" d="M236,175 L120,82" marker-end="url(#va)"/>
+    <path class="ln" d="M575,173 L440,68" marker-end="url(#va)"/>
+    <path class="ln" d="M300,40 L163,45" marker-end="url(#va)"/>
+    <path class="ln" d="M315,190 L333,190" marker-end="url(#va)"/>
+    <path class="ln" d="M420,205 L528,205" marker-end="url(#va)"/>
+    <path class="ln" d="M470,298 L560,222" marker-end="url(#va)"/>
+    <path class="ln" d="M630,197 L763,210" marker-end="url(#va)"/>
+    <path class="ln" d="M160,325 L378,322" marker-end="url(#va)"/>
+    <g font-size="11"><circle cx="212" cy="100" r="10" style="fill:var(--accent)"/><text class="w" x="212" y="104" text-anchor="middle">1</text>
+    <circle cx="160" cy="132" r="10" style="fill:var(--accent)"/><text class="w" x="160" y="136" text-anchor="middle">2</text>
+    <circle cx="515" cy="112" r="10" style="fill:var(--accent)"/><text class="w" x="515" y="116" text-anchor="middle">3</text>
+    <circle cx="232" cy="28" r="10" style="fill:var(--accent)"/><text class="w" x="232" y="32" text-anchor="middle">4</text>
+    <circle cx="324" cy="236" r="10" style="fill:var(--accent)"/><text class="w" x="324" y="240" text-anchor="middle">5</text>
+    <circle cx="474" cy="190" r="10" style="fill:var(--accent)"/><text class="w" x="474" y="194" text-anchor="middle">6</text>
+    <circle cx="530" cy="270" r="10" style="fill:var(--accent)"/><text class="w" x="530" y="274" text-anchor="middle">7</text>
+    <circle cx="700" cy="186" r="10" style="fill:var(--accent)"/><text class="w" x="700" y="190" text-anchor="middle">8</text>
+    <circle cx="270" cy="310" r="10" style="fill:var(--accent)"/><text class="w" x="270" y="314" text-anchor="middle">9</text></g>
+  </svg><div class="cap2">Numbered paths, priced in the table below. The cheapest paths (1, 3, 5, 7) are free; the expensive ones leave the AZ, the Region or AWS.</div></div>
+  <div class="tw"><table class="t">
+    <tr><th>#</th><th>Path</th><th>Charge (us-east-1 list price or US East example, read Dec 2026)</th></tr>
+    <tr><td>1</td><td>Internet to AWS (inbound)</td><td>Free</td></tr>
+    <tr><td>2</td><td>AWS to internet (egress)</td><td>$0.09 per GB first tier. <b>100 GB a month free</b>, aggregated across services and Regions</td></tr>
+    <tr><td>3</td><td>AWS origin (S3, EC2, ELB) to CloudFront</td><td><b>Free</b> origin fetch</td></tr>
+    <tr><td>4</td><td>CloudFront to viewers</td><td>CloudFront rates; always-free tier of <b>1 TB out and 10 million requests</b> a month</td></tr>
+    <tr><td>5</td><td>Same AZ, private IP</td><td>Free (also across accounts over VPC peering)</td></tr>
+    <tr><td>6</td><td>Across AZs in one Region</td><td><b>$0.01 per GB in each direction</b>: sender side and receiver side</td></tr>
+    <tr><td>7</td><td>S3 to an AWS service in the same Region</td><td>Free (also to another account in the same Region)</td></tr>
+    <tr><td>8</td><td>To another Region</td><td>$0.02 per GB out (us-east-1 to us-west-2); inbound free</td></tr>
+    <tr><td>9</td><td>Direct Connect</td><td>Port-hours plus data transfer out ($0.02 per GB illustrative, contiguous-US location); data in free</td></tr>
+  </table></div>
+
+  <h3>Leaving a private subnet: NAT gateway or endpoints</h3>
+  <p>You know the routing from Day 1, VPC building blocks. Here is what each option bills:</p>
+  <div class="tw"><table class="t">
+    <tr><th>Option</th><th>Hourly</th><th>Per GB processed</th><th>Watch for</th></tr>
+    <tr><td>Zonal NAT gateway</td><td>$0.045 per NAT gateway-hour</td><td>$0.045, whatever the destination, <b>plus</b> normal transfer</td><td>Subnets in other AZs using it pay inter-AZ transfer too</td></tr>
+    <tr><td>Regional NAT gateway <span class="chip v">Nov 2025</span></td><td>$0.045 per <b>active AZ</b>-hour</td><td>$0.045</td><td>One gateway that expands and contracts across AZs with your workloads</td></tr>
+    <tr><td>Gateway endpoint (S3, DynamoDB)</td><td>None</td><td>None</td><td>Same Region only; not reachable from on-premises</td></tr>
+    <tr><td>Interface endpoint (PrivateLink)</td><td>About $0.01 per hour <b>per AZ</b> (one ENI each)</td><td>$0.01 for the first petabyte, then $0.006, then $0.004, tiered over all interface endpoints in the Region</td><td>Cost grows with endpoints x AZs x VPCs</td></tr>
+  </table></div>
+  <p><b>The mechanism:</b> the NAT gateway charges per GB for <b>every byte it translates</b>, including bytes to S3 in the same Region, which would otherwise be free (path 7). A gateway endpoint removes the NAT hop for S3 and DynamoDB at no cost. For other AWS services (SQS, CloudWatch Logs, ECR API, STS), an interface endpoint trades $0.045 per GB for $0.01 per GB plus per-AZ hours. Partial hours bill as full hours for both NAT and interface endpoints.</p>
+  <div class="anim" id="a-d4s13-calc"></div>
+
+  <h3>VPC to VPC: Transit Gateway, peering, PrivateLink</h3>
+  <div class="cmp"><div><h4>Transit Gateway</h4><ul>
+    <li><b>$0.05 per attachment-hour</b> (pricing example) for each VPC attachment.</li>
+    <li><b>$0.02 per GB processed</b>, billed to the VPC owner that <b>sends</b> the traffic, so replies are processed too.</li>
+    <li>No processing charge for data <b>arriving</b> over a TGW peering attachment. Multipath Resilience on peering and managed 1:1 NAT are paid add-ons.</li>
+    <li>Pays for itself with <b>many</b> VPCs, transitive routing and central inspection (Day 1, Connecting VPCs).</li>
+  </ul></div><div><h4>VPC peering</h4><ul>
+    <li><b>No</b> setup fee, <b>no</b> hourly fee, <b>no</b> per-GB processing.</li>
+    <li>Traffic that stays <b>in one AZ is free</b>, even across accounts (since May 2021). Cross-AZ pays the normal $0.01 each way; inter-Region pays outbound rates.</li>
+    <li>Non-transitive, one connection per pair: fine for a <b>few high-volume pairs</b>.</li>
+  </ul></div><div><h4>PrivateLink</h4><ul>
+    <li>Consumer pays interface endpoint hours per AZ plus tiered per-GB processing.</li>
+    <li><b>Resource endpoints</b>: $0.02 per resource-hour plus the same processing.</li>
+    <li><b>Cross-Region</b> interface endpoints: the provider pays $0.05 per hour per active remote Region; the consumer pays endpoint hours, processing and inter-Region transfer.</li>
+    <li>For exposing <b>one service</b> to many consumers, often with overlapping CIDRs.</li>
+  </ul></div></div>
+  <p>A common SAP pattern is <b>both</b>: keep the Transit Gateway for the many-to-many mesh, and add a peering connection with a route for the one pair that moves tens of terabytes. At 200 TB a month that pair pays 200,000 GB x $0.02 = <b>$4,000 a month</b> of TGW processing in each sending direction, which peering removes.</p>
+  <div data-opt="Deep dive: centralizing interface endpoints, the arithmetic">
+    <p>Interface endpoints cost per endpoint, per AZ, per VPC. Ten VPCs x three AZs x five endpoints = 150 ENIs x $0.01 x 730 hours = <b>$1,095 a month</b> before any data. Putting the five endpoints once in a shared services VPC needs 15 ENIs (<b>$109.50</b>), and spokes reach them over the Transit Gateway they already have, sharing the DNS names through private hosted zones.</p>
+    <p>The catch: every GB to those endpoints now also pays TGW processing ($0.02) in each direction. Saving about $985 a month covers roughly 49,000 GB of TGW processing. So <b>central endpoints win for many VPCs with light AWS API traffic</b>; a VPC that pushes terabytes to one service (for example logs) should keep its own endpoint. For S3 and DynamoDB, the answer is always a free gateway endpoint in each VPC.</p>
+  </div>
+
+  <h3>Public IPv4 addresses and Direct Connect</h3>
+  <ul>
+    <li>Since 1 Feb 2024 every public IPv4 address costs <b>$0.005 per hour</b>, in use or idle (EC2, RDS, Elastic IPs, Global Accelerator, VPN tunnels). BYOIP addresses are not charged. IPAM <b>Public IP Insights</b> finds them. The cost lever is fewer public IPs: private subnets behind load balancers, endpoints, IPv6 (Day 1, IPv6 and dual-stack migration).</li>
+    <li>Direct Connect (Day 2, Direct Connect) bills port-hours plus data transfer out; inbound is free. <span class="chip chg">New Sep 2026</span> <b>Flat-rate pricing</b> for 10 and 100 Gbps <b>dedicated</b> connections charges one fixed price per connection that includes DTO to the Regions in the chosen geographic tier (five tiers, same metro to global), with an optional standby <b>port-pair</b> at no extra charge. You can switch billing mode at any time.</li>
+  </ul>
+
+  <h3>Serving users: CloudFront, Origin Shield, Global Accelerator</h3>
+  <p>CloudFront basics are in Day 2, Global traffic routing. The cost mechanics:</p>
+  <ul>
+    <li><b>Origin fetch from AWS origins is free.</b> Every request served from the cache never reaches the origin, so the origin pays neither egress nor compute for it. A higher <b>cache hit ratio</b> (longer TTLs, fewer cache-key values) is the main egress lever.</li>
+    <li><b>Origin Shield</b> is an extra cache layer in <b>one Region</b> in front of the origin. Misses from all regional edge caches collapse into <b>one origin fetch</b>, which cuts origin load and helps when several CDNs share one origin. It is charged per 10,000 requests where it is an incremental layer (dynamic requests and cacheable misses from regional edge caches in other Regions). Enable it in the Region closest to the origin.</li>
+    <li><span class="chip v">Nov 2025</span> <b>Flat-rate plans</b>: Free $0, Pro $15, Business $200 and Premium $1,000 a month. Each bundles CDN, WAF, DDoS protection, Route 53 DNS, CloudWatch Logs ingestion, edge compute and S3 credits with <b>no overage charges</b>. They cannot be combined with other discounts. Choose them when a <b>predictable bill</b> matters more than the lowest unit price.</li>
+    <li><b>Global Accelerator</b> charges a fixed fee per accelerator-hour ($18 for a 30-day month in the pricing example) plus <b>DT-Premium</b> per GB in the <b>dominant direction</b>, which depends on the source Region and destination edge (example: North America to Europe $0.015 per GB, to Asia Pacific $0.035 per GB). DT-Premium is <b>in addition to</b> standard data transfer. It buys static anycast IPs, TCP/UDP acceleration and fast failover, not caching, so it never lowers egress.</li>
+  </ul>
+
+  <h3>AZ-aware design: keep chatty traffic in one AZ</h3>
+  <p>Multi-AZ is right for resilience, but a request that wanders between AZs pays $0.02 per GB at each crossing. A client in AZ a that reaches a load balancer node in AZ b, which then picks a target in AZ a, crosses <b>twice</b>: $0.04 per GB in each direction.</p>
+  <div class="anim" id="a-d4s13-az"></div>
+  <ul>
+    <li><b>One NAT gateway per AZ</b> (or a Regional NAT gateway), each private route table pointing at its own AZ.</li>
+    <li><b>NLB zonal DNS affinity</b> set to 100% keeps clients on the NLB node in their own AZ; with <b>cross-zone load balancing off</b>, that node only uses targets in its AZ. Keep capacity balanced per AZ, because traffic is no longer spread across zones.</li>
+    <li><span class="chip chg">New Nov 2026</span> <b>Route 53 AZ-affinity routing</b> answers DNS queries from your VPCs with the record for the client's own AZ (by AZ ID), falling back to zone group, Region, then global. It works in public and private hosted zones and supports health checks.</li>
+    <li>Interface endpoints and caches in <b>every AZ the clients use</b>; replicas and readers in the client's AZ where the service supports it.</li>
+  </ul>
+
+  <h3>Cost-aware multi-Region replication</h3>
+  <div class="cmp"><div><h4>S3 Cross-Region Replication</h4><ul>
+    <li>You pay: <b>destination storage</b>, <b>replication PUT requests</b>, IA retrieval fees if the source is in an IA class, and <b>inter-Region transfer</b> priced at the source Region ($0.02 per GB us-east-1 to us-west-2).</li>
+    <li><b>Replication Time Control</b> adds an RTC data transfer fee (same in every Region) and replication metrics billed as CloudWatch custom metrics. In return: a <b>15-minute</b> replication SLA.</li>
+    <li>Cut cost by replicating only the prefixes or tags DR needs and choosing a cheaper destination storage class (Day 2, S3 at scale).</li>
+  </ul></div><div><h4>DynamoDB global tables</h4><ul>
+    <li>Since 1 Nov 2024 <b>replicated writes cost the same as single-Region writes</b> (on-demand replicated writes down 67%, provisioned down 33%).</li>
+    <li>Replicated write units (rWRU on-demand, rWCU provisioned) are billed in <b>every replica Region</b>; GSI updates bill as normal writes.</li>
+    <li>Current docs list <b>no cross-Region data transfer fee</b> for replication. Adding a replica bills as a table restore ($0.15 per GB, us-east-1 example).</li>
+    <li>MRSC bills the same replicated writes; a <b>witness</b> Region has no write, storage or transfer charges (Day 3, NoSQL at global scale).</li>
+  </ul></div></div>
+  <p>The cost rule for both: <b>every replica Region multiplies storage and writes</b>. Add a Region for a stated RPO, latency or residency need, not by default.</p>
+
+  <div data-opt="Deep dive: reading a Global Accelerator bill">
+    <p>The pricing example: one accelerator for an application in North American Regions, running 30 days ($18 fixed). 10,000 GB pass through it, 60% outbound to users and 40% inbound. Only the <b>dominant direction</b> is charged each hour, so 6,000 GB count. 5,000 GB go to edge locations in Europe at $0.015 ($75) and 1,000 GB to Asia Pacific at $0.035 ($35). DT-Premium is $110 and the total is $128, on top of the normal data transfer out and public IPv4 charges for the accelerator's addresses.</p>
+    <p>Compare it with CloudFront for the same users: CloudFront fetches from an AWS origin for free and serves repeat requests from cache, so for cacheable content it removes most origin egress. Global Accelerator forwards every byte to the origin. Pick Global Accelerator for <b>non-HTTP</b> protocols, <b>static IPs</b> or <b>fast Regional failover</b>, never to save transfer cost.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Draw the path before you price it. For each flow, count the <b>crossings</b> (AZ, Region, internet) and the <b>processing hops</b> (NAT, TGW, endpoint, accelerator). Then apply the standard fixes: gateway endpoints for S3 and DynamoDB in every VPC, one NAT gateway per AZ, peering for the few heavy pairs, CloudFront in front of anything users download, and AZ-local routing for chatty east-west traffic.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Traffic to S3 in the same Region is free, so the NAT path is free." The transfer is free; the <b>NAT gateway processing</b> ($0.045 per GB) is not.</li>
+    <li>"Cross-AZ costs $0.01 per GB." It is $0.01 <b>each direction</b>, charged to both sides, so $0.02 per GB crossing.</li>
+    <li>"Transit Gateway only charges for attachments." The <b>$0.02 per GB processing</b> is usually the bigger line at high volume.</li>
+    <li>"Global Accelerator reduces data transfer cost." It <b>adds</b> DT-Premium on top of standard transfer; CloudFront is the egress reducer.</li>
+    <li>"Interface endpoints are free like gateway endpoints." They bill per AZ-hour and per GB.</li>
+    <li>"Global tables pay inter-Region transfer for replication." Current docs list no such fee; the cost is replicated writes and storage in every Region.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "NAT gateway charges are high" with S3 or DynamoDB traffic &rarr; gateway endpoints. "Heavy calls to SQS, CloudWatch, ECR from private subnets" &rarr; interface endpoints. "Inter-AZ data transfer charges" &rarr; same-AZ NAT, zonal affinity, AZ-local design. "Two VPCs exchange large volumes over the Transit Gateway" &rarr; add VPC peering for that pair. "Global users, static content, reduce egress and origin load" &rarr; CloudFront, plus Origin Shield for many regional caches. "Predictable monthly CDN bill" &rarr; CloudFront flat-rate plan.</li>
+    <li><b>Usual distractors:</b> Global Accelerator to cut cost; an interface endpoint for S3 when a free gateway endpoint works; a single shared NAT gateway "to save hours"; putting everything in one AZ (breaks resilience); S3 Transfer Acceleration or extra replica Regions when caching solves it.</li>
+    <li><b>Deciding detail:</b> which hop <b>processes</b> the bytes and whether the path <b>crosses an AZ</b>. Removing a per-GB processing hop beats every hourly saving at high volume.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>How do I find which flows cost the most?</dt><dd>Group Cost Explorer or CUR data by service and usage type to see which network line grows: NAT gateway, Transit Gateway, inter-AZ or internet transfer (Day 4, Cost visibility and allocation). VPC Flow Logs then show which ENIs and destinations produce the bytes.</dd>
+    <dt>Is one NAT gateway per AZ really cheaper than one shared NAT?</dt><dd>Each extra NAT gateway adds $0.045 x 730 hours = about $32.85 a month, and removes $0.02 per GB of inter-AZ transfer for that AZ plus a single point of failure. The break-even is about 1,600 GB a month of NAT traffic from that AZ ($32.85 / $0.02); above it, per-AZ is also cheaper, and below it you still buy resilience. A Regional NAT gateway gives the same per-AZ behaviour as one resource.</dd>
+    <dt>Should I give up multi-AZ to avoid inter-AZ charges?</dt><dd>No. Keep every tier in at least two AZs, and make <b>requests</b> AZ-local: same-AZ endpoints, zonal affinity, AZ-aware routing. You pay crossing costs only for replication and failover traffic, which is what buys the resilience.</dd>
+    <dt>When is CRR with RTC worth the extra fee?</dt><dd>When a compliance or DR requirement needs a provable replication time (the 15-minute SLA and metrics). For best-effort DR copies, plain CRR is enough.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain why an EC2 instance uploading to S3 in the same Region can still produce a large network bill, and the two cheapest fixes for private subnets, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Data from EC2 to S3 in the same Region has no transfer charge, but from a private subnet the default route sends it through a NAT gateway, and the NAT gateway bills about $0.045 per GB processed plus its hourly fee. If the NAT gateway sits in another AZ, every GB also pays $0.01 out and $0.01 in for the AZ crossing. The fix is an S3 gateway endpoint in every private route table: it has no hourly or per-GB charge and its prefix-list route wins over 0.0.0.0/0. For the remaining internet traffic, put a NAT gateway in each AZ (or use a Regional NAT gateway) so nothing crosses AZs. For other AWS services with heavy traffic, interface endpoints cut processing to about $0.01 per GB.</div></div>
+  <div class="quiz" data-q="d4s13"></div>
+</section>

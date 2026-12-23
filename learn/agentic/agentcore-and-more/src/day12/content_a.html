@@ -1,0 +1,212 @@
+<!-- ================= D12S1 WHY A MODEL GATEWAY ================= -->
+<section class="sec" id="d12s1" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>Why a model gateway</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <span class="g" data-g="modelgw">model gateway</span> is one endpoint between your apps and every model provider that owns sign-in, provider keys, budgets, routing, fallback, caching, guardrails and logging, so each team stops rebuilding them; it is the third layer next to the agent registry (what exists) and the tool gateway (which tools an agent calls).</p>
+
+  <div class="callout tip"><b class="h">Builds on</b>This deep dive extends four earlier sections: model IDs, profiles and quotas (<a href="day1.html#d1s5">Day 1</a>), prompt caching basics (<a href="day1.html#d1s9">Day 1</a>), AgentCore Gateway (<a href="day6.html#d6s1">Day 6</a>) and cost engineering with observability (<a href="day7.html#d7s7">Day 7</a>, <a href="day7.html#d7s1">Day 7</a>). Those pages explain the basics once; this one compares the options side by side and goes one level deeper on caching, cost control and telemetry.</div>
+
+  <h3 id="planh">Plan for this deep dive</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>The jobs a gateway takes off every app</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="14" width="34" height="20" rx="4"/><rect class="bx" x="8" y="40" width="34" height="20" rx="4"/><rect class="bx" x="8" y="66" width="34" height="20" rx="4"/><rect x="60" y="30" width="30" height="36" rx="5" style="fill:#ff9900"/><text x="75" y="52" text-anchor="middle" font-size="8" font-weight="700">GW</text><rect class="bx" x="108" y="14" width="34" height="20" rx="4"/><rect class="bx" x="108" y="40" width="34" height="20" rx="4"/><rect class="bx" x="108" y="66" width="34" height="20" rx="4"/><path d="M42,24 L60,44 M42,50 L60,48 M42,76 L60,52 M90,44 L108,24 M90,48 L108,50 M90,52 L108,76" style="stroke:#888" fill="none"/><text x="25" y="8" text-anchor="middle" class="m" font-size="7">apps</text><text x="125" y="8" text-anchor="middle" class="m" font-size="7">providers</text></svg></div><div><h4>One endpoint</h4><p>Apps call one URL in one API dialect (OpenAI, Anthropic or Bedrock). Switching models means changing the <code>model</code> string, not the SDK.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="30" width="46" height="36" rx="5"/><text x="33" y="52" text-anchor="middle" font-size="8">app token</text><rect x="94" y="30" width="46" height="36" rx="5" style="fill:#2d6be0"/><text x="117" y="52" text-anchor="middle" class="w" font-size="8">provider key</text><path d="M56,48 L94,48" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><text x="75" y="84" text-anchor="middle" class="m" font-size="7.5">keys stay in the gateway</text></svg></div><div><h4>Auth and keys</h4><p>Users and services sign in to the gateway (OIDC, IAM or a virtual key); the gateway holds the provider keys or IAM role. One place to rotate, one place to revoke.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="20" y="20" width="110" height="16" rx="4"/><rect x="20" y="20" width="84" height="16" rx="4" style="fill:#e2680a"/><text x="75" y="31" text-anchor="middle" class="w" font-size="8">team A $760 / $1,000</text><rect class="bx" x="20" y="50" width="110" height="16" rx="4"/><rect x="20" y="50" width="110" height="16" rx="4" style="fill:#c0392b"/><text x="75" y="61" text-anchor="middle" class="w" font-size="8">team B at limit: 429</text><text x="75" y="86" text-anchor="middle" class="m" font-size="7.5">stop before the model call</text></svg></div><div><h4>Budgets and limits</h4><p>Per key, user, team or tenant: requests per minute, tokens per minute and, in some products, dollars. Only a dollar budget checked before the call stops spend in real time.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="38" width="36" height="20" rx="4"/><text x="26" y="51" text-anchor="middle" font-size="7.5">request</text><path d="M44,48 L66,48" style="stroke:#888"/><circle cx="74" cy="48" r="8" style="fill:#ff9900"/><path d="M82,44 L106,22 M82,52 L106,74" style="stroke:#888" fill="none"/><rect class="bx" x="106" y="12" width="38" height="20" rx="4"/><text x="125" y="25" text-anchor="middle" font-size="7.5">large</text><rect class="bx" x="106" y="64" width="38" height="20" rx="4"/><text x="125" y="77" text-anchor="middle" font-size="7.5">small</text></svg></div><div><h4>Routing and fallback</h4><p>Pick a model per request (by name, rule or a router model) and fall back to another target on errors, throttles or a slow first byte.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="30" width="80" height="20" rx="4" style="fill:#159a5a"/><text x="50" y="43" text-anchor="middle" class="w" font-size="8">cached prefix</text><rect class="bx" x="92" y="30" width="48" height="20" rx="4"/><text x="116" y="43" text-anchor="middle" font-size="8">new</text><rect class="bx" x="10" y="62" width="130" height="18" rx="4"/><text x="75" y="74" text-anchor="middle" font-size="7.5">guardrail check in / out</text></svg></div><div><h4>Caching and guardrails</h4><p>Some gateways add a response cache (exact or semantic) on top of the provider's prompt cache, and run content checks on every prompt and answer, whichever model serves it.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="14" width="130" height="14" rx="3"/><text x="16" y="24" font-size="7">user=ana model=sonnet in=6144 out=380 $</text><rect class="bx" x="10" y="34" width="130" height="14" rx="3"/><text x="16" y="44" font-size="7">user=raj model=haiku in=900 out=120 $</text><rect class="bx" x="10" y="54" width="130" height="14" rx="3"/><text x="16" y="64" font-size="7">tenant=t7 model=nova in=2200 out=90 $</text><text x="75" y="86" text-anchor="middle" class="m" font-size="7.5">one log for every provider</text></svg></div><div><h4>Logging and attribution</h4><p>Every call is recorded once with who, which model, tokens, latency and cost, which is what finance and incident response need.</p></div></div>
+  </div>
+
+  <div id="dg-d12gateway"></div>
+
+  <h3>Three layers that people confuse</h3>
+  <p>Day 6 introduced this split (<a href="day6.html#d6s7">AWS Agent Registry</a>). Here it is from the model side.</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Layer</th><th>Question it answers</th><th>On the request path?</th><th>AWS examples</th><th>Elsewhere</th></tr>
+    <tr><td class="nw">Agent and tool registry</td><td>What agents, tools and MCP servers exist, who owns them, are they approved?</td><td>No: it is a catalog you query</td><td><span class="g" data-g="agentregistry">AWS Agent Registry</span></td><td>Internal catalogs, MCP registries</td></tr>
+    <tr><td class="nw">Tool gateway</td><td>Which tools may this agent call, with which credentials and policy?</td><td>Yes, for tool calls</td><td>AgentCore Gateway MCP and HTTP targets</td><td>Agent Router and agentgateway MCP routing, Kong MCP</td></tr>
+    <tr><td class="nw">Model gateway</td><td>Which model answers, who pays, is the request allowed?</td><td>Yes, for model calls</td><td>AgentCore Gateway inference targets, Amazon Bedrock Gateway <span class="chip prev">Gated preview</span></td><td>LiteLLM, Portkey, OpenRouter, Kong AI Gateway, Agent Router, Claude Apps Gateway</td></tr>
+  </table></div>
+  <p class="small">One product can fill two layers: AgentCore Gateway is both a tool gateway and (with inference targets) a model gateway; Agent Router, agentgateway and Kong also cover both. The registry never sits on the request path.</p>
+
+  <h3>When you do not need one yet</h3>
+  <ul>
+    <li><b>One app, one provider, one team.</b> Bedrock alone already gives IAM auth, CloudWatch metrics, invocation logs, <span class="g" data-g="cris">CRIS</span> and tagged <span class="g" data-g="aip_prof">application inference profiles</span>. A gateway adds a hop and a component to run.</li>
+    <li><b>You need one feature only.</b> Fallback lives in the SDK or the agent framework (Strands routing, Day 2); attribution lives in profiles and IAM principal tags (<a href="#d12s7">Cost control and attribution</a>).</li>
+    <li><b>The gateway is where the pain is shared.</b> Several teams, several providers, coding agents on developer laptops, per-user budgets, or a central audit requirement: that is when a gateway pays for its hop.</li>
+  </ul>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A model gateway is the same thing as AgentCore Gateway."</b> AgentCore Gateway started as a tool gateway and added inference targets in June 2026. Amazon Bedrock Gateway is a different product (dollar budgets per user and group, gated preview). Many third-party gateways do only models.</li>
+    <li><b>"A gateway makes the model cheaper."</b> It makes spend visible and enforceable and can route to cheaper models. The token price is set by the provider; some hosted gateways add fees.</li>
+    <li><b>"Putting a gateway in front means data stays in AWS."</b> Only if the gateway and the model both run in your AWS account. A hosted gateway is one more company that sees every prompt (<a href="#d12s3">LiteLLM, OpenRouter, Portkey and others</a>).</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why a platform team builds a model gateway</summary><div class="in"><p>"Every team that ships an AI feature ends up writing the same five things: provider keys, retries and fallback, a usage log, a cost report and some content checks. A model gateway does those once. Apps call one endpoint, people sign in with the identity they already have, and the platform team sets which models each group may use and how much they may spend. It is the model-side twin of the tool gateway you already know from AgentCore."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Does a gateway add latency?</dt><dd>One network hop plus its own processing. Self-hosted proxies publish overhead from microseconds (Bifrost's own benchmark) to milliseconds; a hosted gateway adds internet round trips. Measure time to first token with and without it.</dd>
+    <dt>Where should it run?</dt><dd>Close to the callers and the model: in the same Region and VPC as the apps for a self-hosted proxy, or as a managed AWS service so traffic stays on AWS.</dd>
+    <dt>Can the gateway become a single point of failure?</dt><dd>Yes. Run it highly available, give it health checks, and decide whether it fails open or closed when its budget store is down (Claude Apps Gateway fails open by default).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name the jobs a model gateway does, and say how it differs from a registry and a tool gateway.</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>A model gateway is one endpoint in front of all model providers. It signs callers in and holds provider keys, applies per-user or per-team limits and budgets, routes each request to a model and falls back on failure, can add caching and guardrails, and logs every call with tokens and cost. A registry is a catalog of agents and tools and is not on the request path. A tool gateway controls which tools an agent calls. AgentCore Gateway can be both a tool gateway and a model gateway.</div></div>
+  <div class="quiz" data-q="d12s1"></div>
+</section>
+
+<!-- ================= D12S2 AWS GATEWAYS AND ROUTING ================= -->
+<section class="sec" id="d12s2" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>AWS gateways and routing</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> on AWS, AgentCore Gateway inference targets give one endpoint with model-based routing, fallback and token limits across Bedrock, OpenAI and Anthropic; Amazon Bedrock Gateway adds sign-in and dollar budgets per user and group; smart routing and <span class="g" data-g="ipr">Intelligent Prompt Routing</span> choose the model; CRIS and application inference profiles decide where it runs and who is billed.</p>
+
+  <h3>Six AWS pieces and the job of each (Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Piece</th><th>What it decides</th><th>Key facts</th><th class="nw">Status</th></tr>
+    <tr><td class="nw"><span class="g" data-g="acgateway">AgentCore Gateway</span> inference targets</td><td>Which provider serves a <code>model</code> name; fallback; tokens per minute per caller</td><td>Connector (zero-config) or Provider (endpoint, model mappings, operations) targets; OpenAI and Anthropic SDKs and the Bedrock <code>InvokeModel</code> wire format, with dialect translation; Bedrock Guardrails and AgentCore Policy across all LLM calls; aggregated model list</td><td class="nw">GA (Jun 2026; fallback Oct 2026)</td></tr>
+    <tr><td class="nw"><span class="g" data-g="bedrockgw">Amazon Bedrock Gateway</span></td><td>Who may use which model, and how many dollars</td><td>Okta, Entra ID or IAM sign-in; per-user and per-group model access and dollar budgets that stop requests before the model; CloudTrail for budget changes; one gateway across accounts; AWS-managed</td><td class="nw"><span class="chip prev">Gated preview</span></td></tr>
+    <tr><td class="nw"><span class="g" data-g="smartroute">Smart routing in Bedrock</span></td><td>Which model in a family answers this request</td><td>Weighs task complexity and your cost and quality goals; AWS reports 40-50% lower cost at comparable quality, Monday.com 57% on its own benchmark; shadow mode; Anthropic and OpenAI models</td><td class="nw"><span class="chip prev">Gated preview</span></td></tr>
+    <tr><td class="nw">Intelligent Prompt Routing</td><td>Which of two models of one family</td><td>Predicted quality difference against a fallback model; English only; Nova and Llama pairs; no Claude model</td><td class="nw">GA, narrow</td></tr>
+    <tr><td class="nw">CRIS profiles</td><td>Which Region runs the request</td><td>Geographic (<code>us.</code>, <code>eu.</code> ...) at standard price; <code>global.</code> about 10% cheaper; only way to raise the ceiling beyond one Region's quota; some new models are CRIS-only</td><td class="nw">GA</td></tr>
+    <tr><td class="nw">Application inference profiles</td><td>Which cost line the request lands on</td><td><code>CreateInferenceProfile</code> with a name, a <code>modelSource</code> (a model or a system profile) and <code>tags</code>; call it by its ARN</td><td class="nw">GA</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d12route"></div>
+
+  <h3>AgentCore Gateway as a model gateway</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c"># Clients authenticate to the gateway (JWT or IAM); the gateway holds provider credentials.</span>
+from openai import OpenAI
+client = OpenAI(base_url="https://&lt;gateway-id&gt;.gateway.bedrock-agentcore.us-east-1.amazonaws.com/v1",
+                api_key=jwt_from_your_idp)             <span class="c"># inbound auth = the gateway's authorizer</span>
+r = client.chat.completions.create(
+        model="claude-sonnet",                         <span class="c"># a name the gateway maps to a target</span>
+        messages=[{"role": "user", "content": "Summarize ticket 4411"}],
+        max_tokens=800)
+<span class="c"># Switching to an OpenAI or Nova model = changing the model string.</span>
+<span class="c"># Check the gateway URL format and paths in your gateway's details page.</span></code></pre>
+  </div><div>
+  <ul>
+    <li><b>Routing</b> is by the <code>model</code> field: each target maps names to a provider endpoint and model.</li>
+    <li><b>Fallback rules</b> (<span class="g" data-g="inffallback">inference fallback</span>): <code>matchModels</code>, an ordered <code>routeToTarget</code> list, a first-byte timeout and a circuit breaker on by default.</li>
+    <li><b>Limits</b> (<span class="g" data-g="gwratelimit">rate limits</span>): RPS or RPM, TPM on inference targets, concurrent connections; keyed on a JWT claim, IAM principal, target, tool or model. They are not dollars.</li>
+    <li><b>Price</b>: inference passes through at the provider's price; Gateway charges per call (Day 7 has the unit prices).</li>
+  </ul>
+  </div></div>
+
+  <h3>Which router to use</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">You want</th><th>Use</th><th>Not this</th></tr>
+    <tr><td class="nw">Cheaper model for easy requests, Claude or OpenAI</td><td>Smart routing <span class="chip prev">Gated preview</span>, or your own rule or classifier (Strands routing, a small model)</td><td>IPR: it has no Claude pairs</td></tr>
+    <tr><td class="nw">Two Nova or Llama sizes by predicted quality</td><td>IPR</td><td>Smart routing (preview scope is Anthropic and OpenAI)</td></tr>
+    <tr><td class="nw">Survive throttling or a provider outage</td><td>CRIS first; then fallback rules in AgentCore Gateway or your gateway</td><td>A router: routing picks a model, it does not add capacity</td></tr>
+    <tr><td class="nw">Name a model per team and change it centrally</td><td>Gateway model mapping, or an application inference profile per team</td><td>Hard-coded model IDs in each app</td></tr>
+    <tr><td class="nw">Stop a team at $X this month</td><td>Bedrock Gateway budgets <span class="chip prev">Gated preview</span>; account-level AI cost budget with blocking (<a href="#d12s7">Cost control and attribution</a>)</td><td>Gateway rate limits (tokens, not dollars)</td></tr>
+  </table></div>
+
+  <div class="callout aws"><b class="h">Same name, different products</b><b>AgentCore Gateway</b> = tools, agents and (inference targets) models behind one endpoint, with rate limits. <b>Amazon Bedrock Gateway</b> = identity, model allow-lists and dollar budgets for model use. <b>Smart routing</b> = model choice per request. <b>IPR</b> = the older two-model router. Expect exam distractors that swap them.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"IPR routes Claude Haiku and Sonnet."</b> Not in December 2026: the Claude 3.x pairs are end of life and no Claude model is supported.</li>
+    <li><b>"Smart routing raises my quota."</b> It chooses a model. Only CRIS raises the ceiling beyond one Region, and quota increases come through Service Quotas.</li>
+    <li><b>"Rate limit TPM = budget."</b> A TPM limit caps speed. A caller can stay under it all month and still spend far more than planned.</li>
+    <li><b>"Fallback to another provider is free of side effects."</b> The fallback model may answer differently, have a different context limit and cache, and process data under a different provider's terms. Test it and record which model answered.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the AWS-native gateway story</summary><div class="in"><p>"If you are already on AgentCore, the gateway you use for tools can also be your model endpoint: apps send OpenAI- or Anthropic-style requests with a model name, the gateway routes to Bedrock, OpenAI or Anthropic, falls back on errors, and limits tokens per caller. For dollar budgets per person, the new Bedrock Gateway is in gated preview, and smart routing can send easy requests to cheaper models. CRIS keeps you up under load, and tagged inference profiles tell finance which team spent what."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can Claude Code use AgentCore Gateway as its endpoint?</dt><dd>The gateway accepts the Anthropic SDK dialect and the Bedrock InvokeModel format. Test the exact client, streaming and headers you use before rolling it out; Claude Apps Gateway and LiteLLM document Claude Code directly (<a href="#d12s4">Enterprise gateways: Kong, Envoy, Claude Apps Gateway</a>).</dd>
+    <dt>Is smart routing the same as the "Bedrock Smart Router" on GitHub?</dt><dd>No. The GitHub repo is a third-party Python SDK with its own strategies. Smart routing is the AWS feature in gated preview.</dd>
+    <dt>Do routing features change cache behaviour?</dt><dd>Yes. A request routed to a different model or Region does not read another model's cache. Routing per request can lower cache hit rates; measure both effects.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: a customer asks "which AWS thing caps spend, which picks the model, and which keeps us up under load?"</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Spend caps per user or group: Amazon Bedrock Gateway budgets (gated preview); at account level an AWS Budgets AI cost budget can block Bedrock through an SCP. AgentCore Gateway rate limits cap requests and tokens per minute, not dollars. Model choice: smart routing in Bedrock (gated preview, Anthropic and OpenAI) or IPR for two Nova or Llama models; or your own routing rules. Availability: CRIS profiles spread load across Regions, and AgentCore Gateway fallback rules switch targets on errors or a slow first byte.</div></div>
+  <div class="quiz" data-q="d12s2"></div>
+</section>
+
+<!-- ================= D12S3 LITELLM OPENROUTER PORTKEY ================= -->
+<section class="sec" id="d12s3" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>LiteLLM, OpenRouter, Portkey and others</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> third-party gateways split into self-hosted proxies you run in your VPC (<span class="g" data-g="litellm">LiteLLM</span>, Bifrost, Portkey's gateway) and hosted services you send traffic to (<span class="g" data-g="openrouter">OpenRouter</span>, Vercel, Cloudflare, Helicone); the first question is not features but who becomes a <span class="g" data-g="dataproc">data processor</span> and whether prompts leave AWS.</p>
+
+  <h3>Self-hosted or hosted: the question to ask first</h3>
+  <div class="two"><div>
+    <h4>Self-hosted proxy in your account</h4>
+    <ul>
+      <li>Runs on ECS, EKS or EC2 next to your apps; calls Bedrock with an IAM role.</li>
+      <li>Prompts stay on AWS when the model is on Bedrock. You run, patch and scale the proxy and its database.</li>
+      <li>If the proxy calls the Anthropic API or OpenAI directly, that provider becomes a processor and the traffic leaves AWS.</li>
+    </ul>
+  </div><div>
+    <h4>Hosted gateway</h4>
+    <ul>
+      <li>Nothing to run; one key reaches hundreds of models.</li>
+      <li>Every prompt goes over the internet to the gateway company and then to a provider it picks: two more parties under your data agreements, and egress from your VPC.</li>
+      <li>Your Bedrock quotas, CloudTrail and AWS billing do not apply unless you bring your own key for Bedrock.</li>
+    </ul>
+  </div></div>
+
+  <div id="w-d12gwmatrix"></div>
+
+  <h3>The products (as of Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Product</th><th class="nw">Runs</th><th>Strengths</th><th>Watch</th></tr>
+    <tr><td class="nw">LiteLLM proxy</td><td class="nw">Self-hosted (open source; Enterprise license)</td><td>100+ providers incl. Bedrock; native Anthropic <code>/v1/messages</code> so Claude Code works via <code>ANTHROPIC_BASE_URL</code>; virtual keys; <code>max_budget</code> and <code>budget_duration</code> per key, user or team &#8594; HTTP 429 "Budget has been exceeded"; fallbacks</td><td>Spend writes are batched (about 60 s in production guidance), so a small overshoot is possible; JWT auth and admin SSO need the Enterprise license</td></tr>
+    <tr><td class="nw">Portkey</td><td class="nw">Hosted, or self-hosted gateway</td><td>20+ deterministic guardrails plus LLM-based ones (<code>input_guardrails</code>, <code>output_guardrails</code>); <code>strategy.mode: fallback</code>; USD or token caps on keys and workspaces that expire the key</td><td>Hosted mode makes Portkey a processor</td></tr>
+    <tr><td class="nw">Bifrost</td><td class="nw">Self-hosted (open source)</td><td>Very low overhead (vendor benchmark about 11 microseconds; README also says under 100); guardrail plugins; four budget tiers: customer, team, virtual key, provider</td><td>Benchmarks are the vendor's own</td></tr>
+    <tr><td class="nw">OpenRouter</td><td class="nw">Hosted</td><td>One key, hundreds of models; provider routing with <code>provider.data_collection: "deny"</code> and <code>zdr: true</code>; EU in-region endpoint for enterprise; org SSO and SCIM; <code>:nitro</code>, <code>:batch</code>, <code>:free</code> variants</td><td>No markup on inference, but a 5.5% fee (USD 0.80 minimum) on card credit purchases, 5% on crypto; BYOK free up to USD 25,000 a month then 5% (FAQ, 2026-12-22). Traffic never touches your Bedrock account</td></tr>
+    <tr><td class="nw">Vercel AI Gateway</td><td class="nw">Hosted</td><td>Callable from any cloud; OpenAI Chat Completions and Responses, Anthropic Messages; fallback, budgets, access policies, BYOK; logs every routing attempt and cost</td><td>"Zero markup" on token prices, including BYOK (docs, 2026-12-16); a Vercel account holds keys and billing</td></tr>
+    <tr><td class="nw">Cloudflare AI Gateway</td><td class="nw">Hosted (on all plans)</td><td>Analytics, logging, response caching from Cloudflare's cache, rate limiting, retries, model fallback, aliases and dynamic routes</td><td>Its cache returns a stored response: a different thing from provider prompt caching</td></tr>
+    <tr><td class="nw">Helicone AI Gateway</td><td class="nw">Hosted (open source)</td><td>OpenAI-SDK format to 100+ providers; fallbacks; observability by session and user; "0% markup" on credits</td><td>Its comparison page calls OpenRouter's fee a markup; OpenRouter's FAQ says it is a credit-purchase fee</td></tr>
+  </table></div>
+  <p class="small">Sources: vendors' own docs read on 2026-12-22, or the seed notes verified Sep-Dec 2026. Hosted gateways compete on fees; re-check before quoting.</p>
+
+  <h3>Pure routers (choose the model, not the endpoint)</h3>
+  <ul>
+    <li><b>RouteLLM</b> (LMSYS, open source): a router trained on preference data to send each query to a strong or a weak model; the paper reports about 85% cost reduction at about 95% of GPT-4 quality on MT-Bench.</li>
+    <li><b>Not Diamond</b> (hosted router), <b>Arch-Router</b> (katanemo, a 1.5B routing model). Benchmarks to compare routers: RouterBench, LLMRouterBench.</li>
+    <li>A router needs a gateway or SDK around it to call the chosen model. Smart routing in Bedrock bundles both, in preview.</li>
+  </ul>
+
+  <div class="callout aws"><b class="h">Data processor and egress checklist</b><ol>
+    <li>Draw the path: app &#8594; gateway &#8594; model host. Every box that sees plaintext prompts is a processor under your contracts and privacy notices.</li>
+    <li>Model on Bedrock: AWS processes the data. Claude Platform on AWS or the Anthropic API: Anthropic does. A hosted gateway adds itself.</li>
+    <li>Leaving the VPC means NAT or egress cost, firewall rules and (for regulated data) a review. A self-hosted proxy with VPC endpoints to Bedrock keeps traffic on AWS.</li>
+    <li>Ask for zero-data-retention settings in writing and set them per request where supported (OpenRouter <code>zdr: true</code>).</li>
+  </ol></div>
+
+  <div class="opt-blk" data-t="Lab: LiteLLM in front of Bedrock with a team budget" data-min="25">
+    <p class="small">Copy-paste only; run in a sandbox account. IAM: a role with <code>bedrock:InvokeModel</code> and <code>bedrock:InvokeModelWithResponseStream</code> on the models you list, nothing else. Keep the proxy on <code>127.0.0.1</code> on your laptop; do not publish its port. Cleanup: stop the container and delete the virtual keys.</p>
+<pre class="cp"><code><span class="c"># config.yaml - one Bedrock model under a friendly name</span>
+model_list:
+  - model_name: sonnet
+    litellm_params:
+      model: bedrock/global.anthropic.claude-sonnet-5-5   <span class="c"># check list-inference-profiles in your Region</span>
+      aws_region_name: us-east-1
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY               <span class="c"># from your secret store, never in the file</span>
+  database_url: os.environ/DATABASE_URL                   <span class="c"># Postgres is needed for keys and spend</span>
+
+<span class="c"># run locally only (binds to loopback)</span>
+docker run --rm -p 127.0.0.1:4000:4000 -v %CD%\config.yaml:/app/config.yaml ^
+  -e LITELLM_MASTER_KEY -e DATABASE_URL -e AWS_PROFILE ghcr.io/berriai/litellm:main-stable --config /app/config.yaml
+
+<span class="c"># a team key with a 5 USD daily budget (pin the image tag you tested)</span>
+curl -s http://127.0.0.1:4000/key/generate -H "Authorization: Bearer %LITELLM_MASTER_KEY%" ^
+  -H "Content-Type: application/json" -d "{\"max_budget\": 5, \"budget_duration\": \"1d\", \"models\": [\"sonnet\"]}"
+<span class="c"># call with the returned key until the budget trips: expect HTTP 429 "Budget has been exceeded"</span></code></pre>
+    <p class="small">What to notice: the spend counter lags by the write batch interval, so a burst can overshoot slightly; the CloudWatch <code>InputTokenCount</code> for the model still shows every call, because the proxy calls Bedrock with its own role.</p>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"OpenRouter with an Anthropic model is the same as Claude on Bedrock."</b> Different processor, different quotas, no CloudTrail or AWS billing, and OpenRouter may pick among several hosts unless you pin the provider.</li>
+    <li><b>"A gateway response cache is prompt caching."</b> A response cache (Cloudflare, Kong semantic cache) returns a stored answer without calling the model. Prompt caching still calls the model and reuses the processed prefix (<a href="#d12s5">Prompt caching in depth</a>).</li>
+    <li><b>"Budget in the gateway = hard stop to the cent."</b> Most gateways update spend asynchronously; expect a small overshoot window and test it.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: picking a third-party gateway</summary><div class="in"><p>"Start with where your data may go. If prompts must stay on AWS, run a proxy like LiteLLM or Bifrost in your VPC and point it at Bedrock with an IAM role. If you want one key for every model on the market and your data rules allow it, a hosted gateway like OpenRouter or Vercel gets you there in minutes, but it is one more processor and the traffic leaves AWS. Then compare budgets, guardrails and SSO, which is where the open-source and enterprise editions differ."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can I use LiteLLM and AgentCore Gateway together?</dt><dd>Yes, but pick one place for budgets and fallback, or you will debug two layers of retries. A common split: AgentCore Gateway for tools, LiteLLM for models, or AgentCore Gateway for both.</dd>
+    <dt>Does Strands work with these?</dt><dd>Strands ships LiteLLM and OpenRouter providers, and any OpenAI-compatible gateway works through the OpenAI provider with a <code>base_url</code>. Set <code>model_info</code> for aliases so Strands knows the context window.</dd>
+    <dt>What about Langfuse or LangSmith?</dt><dd>Those are observability and evaluation tools, not gateways; several gateways export to them (<a href="#d12s8">OpenTelemetry and CloudWatch for model traffic</a>).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: what changes for data handling when you move from Bedrock to a hosted gateway?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>With Bedrock in your account, AWS processes the prompts, traffic can stay on the AWS network, and IAM, CloudTrail, quotas and AWS billing apply. With a hosted gateway, prompts leave your VPC over the internet to the gateway company, which becomes a processor, and then to a model host it chooses, which may be another processor. You need data agreements with both, zero-retention settings where offered, egress paths and firewall rules, and you lose Bedrock quotas and CloudTrail for that traffic unless you bring your own Bedrock key.</div></div>
+  <div class="quiz" data-q="d12s3"></div>
+</section>

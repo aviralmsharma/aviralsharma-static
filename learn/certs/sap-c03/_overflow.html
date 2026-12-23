@@ -1,0 +1,31 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>
+<!-- helper for src/tools/overflow.ps1: iframes a page at many widths and lists elements that stick out -->
+<pre id="out">running</pre>
+<script>
+var PAGE = new URLSearchParams(location.search).get('page') || 'day-1.html';
+var widths = [1400, 1250, 1150, 1100, 1050, 980, 900, 876, 845, 800, 768, 700, 640, 600, 520, 480, 430, 390, 360];
+var res = [], i = 0;
+function next(){
+  if (i >= widths.length) { document.getElementById('out').textContent = PAGE + '\n' + res.join('\n') + '\nEND'; return; }
+  var W = widths[i++], f = document.createElement('iframe');
+  f.style.cssText = 'border:0;position:absolute;left:0;top:0'; f.width = W; f.height = 900; f.src = PAGE;
+  f.onload = function(){ setTimeout(function(){
+    var d = f.contentDocument, de = d.documentElement, cw = de.clientWidth, sw = de.scrollWidth, off = {};
+    if (sw > cw) {
+      d.querySelectorAll('main *, #topbar *').forEach(function(el){
+        var r = el.getBoundingClientRect(); if (r.width === 0 || r.right <= cw + 1) return;
+        var p = el.parentElement, clipped = false;
+        while (p && p !== d.body) { var ov = getComputedStyle(p).overflowX; if (ov === 'auto' || ov === 'hidden' || ov === 'scroll') { clipped = true; break; } p = p.parentElement; }
+        if (clipped) return;
+        var sec = el.closest('section.sec'), key = (sec ? sec.id + ' ' : '') + el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : '');
+        if (!off[key]) off[key] = Math.round(r.right - cw);
+      });
+    }
+    var keys = Object.keys(off).sort(function(a, b){ return off[b] - off[a]; }).slice(0, 8);
+    res.push(W + ': client ' + cw + ' scroll ' + sw + (sw > cw ? ' OVERFLOW ' + keys.map(function(k){ return k + ' +' + off[k]; }).join(' | ') : ' ok'));
+    f.remove(); next();
+  }, 700); };
+  document.body.appendChild(f);
+}
+next();
+</script></body></html>

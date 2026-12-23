@@ -1,0 +1,88 @@
+<!-- ================= D5S15 MULTI-ACCOUNT OBSERVABILITY ================= -->
+<section class="sec" id="d5s15" data-title="Multi-account observability" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Multi-account observability: query in place, copy to a central account, or stream to an archive</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> with <b>CloudWatch cross-account observability</b> a <b>monitoring account</b> owns a <b>sink</b> per Region and source accounts create <b>links</b> to it, so one console can search metrics, logs and traces of every account <b>without copying</b>; when logs must physically live in one account, use <b>Logs centralization rules</b>; when they must flow to another tool or a long-term <b>S3 archive</b>, use <b>cross-account subscription filters</b> to Kinesis or Firehose.</p>
+
+  <h3>Why it matters</h3>
+  <p>A request crosses a network account, three workload accounts and a shared data account. Signing in to each one during an incident wastes the first hour. Exam stems separate three needs: <b>see</b> everything from one place, <b>own a central copy</b> (retention, compliance, one place to query), and <b>stream</b> to a SIEM or archive. Each has a different AWS feature.</p>
+
+  <div class="anim" id="a-d5s15-org"></div>
+
+  <h3>Cross-account observability (Observability Access Manager)</h3>
+  <ul>
+    <li>The <b>monitoring account</b> creates a <b>sink</b>: one per Region, an attachment point. Its sink policy says which accounts or which organization may link, and which telemetry types it accepts.</li>
+    <li>Each <b>source account</b> creates a <b>link</b> to the sink and chooses what to share: <b>metrics</b> (all or some namespaces), <b>log groups</b> (all or filtered), <b>X-Ray traces</b>, Application Signals services and SLOs, and a few more. Only types selected on both sides are shared. Links are managed, and removed, from the source side.</li>
+    <li><b>Data stays in the source account.</b> The monitoring account queries it in place: Logs Insights across accounts, metric graphs and alarms on source metrics, and <b>cross-account traces</b>, where one trace map shows a request crossing several accounts.</li>
+    <li><b>Organization-wide setup:</b> download the organization template from the monitoring account and deploy it with <b>CloudFormation StackSets</b> from the management account to the organization or chosen OUs and Regions. AWS recommends this because <b>new accounts are onboarded automatically</b>.</li>
+    <li><b>Limits:</b> a monitoring account can have up to <b>100,000</b> source accounts; a source account can link to up to <b>5</b> monitoring accounts. Scope is <b>one Region</b>: deploy the sink and links in every Region you use.</li>
+  </ul>
+
+  <h3>Logs centralization rules <span class="chip new">C03 new</span></h3>
+  <ul>
+    <li><span class="chip v">Sep 2025</span> A <b>centralization rule</b>, built on Organizations, copies log data from the whole organization, chosen OUs or accounts, in many <b>Regions</b>, into <b>one destination account and Region</b>, with an optional <b>backup Region</b>.</li>
+    <li>Each copied event gets <code>@aws.account</code> and <code>@aws.region</code> fields, so you can still filter by origin; log groups with the same name are <b>merged</b> in the destination.</li>
+    <li>Only <b>new</b> log data after the rule is created is copied, not history.</li>
+  </ul>
+  <div class="cmp"><div><h4>Cross-account observability (OAM)</h4><ul>
+    <li>Query in place; nothing copied.</li>
+    <li>Retention and cost stay in each source account.</li>
+    <li>Metrics, logs, traces, SLOs.</li>
+    <li>Fits: one operations view across accounts.</li>
+  </ul></div><div><h4>Logs centralization rules</h4><ul>
+    <li>A real copy in a central account (and backup Region).</li>
+    <li>Central retention, KMS and access control; survives deletion in the source.</li>
+    <li>Logs only, across Regions too.</li>
+    <li>Fits: compliance copy, central log analytics.</li>
+  </ul></div></div>
+
+  <h3>Subscription filters to a central destination and archive</h3>
+  <ul>
+    <li>A <b>subscription filter</b> streams matching events as they arrive. Up to <b>5 per log group</b>, or one <b>account-level</b> filter per Region that covers many log groups at once.</li>
+    <li><b>Cross-account:</b> the receiving account creates a logical <b>destination</b> (<code>PutDestination</code>) in front of a Kinesis data stream or Firehose stream, with a destination policy that allows the sender accounts or the whole organization. Senders point their filters at the destination ARN. The destination must be in the <b>same Region as the log group</b>; the stream behind it can be in another Region.</li>
+    <li><b>Archive:</b> Firehose batches events into the central <b>S3 bucket</b>; an S3 Lifecycle rule moves objects to <b>Glacier Flexible Retrieval or Glacier Deep Archive</b> and expires them at the end of retention. Add S3 Object Lock if the archive must be immutable (Day 5, Backup governance and ransomware protection).</li>
+    <li>Essentials log groups support <b>no</b> subscription filters, so they never reach the archive this way; they do support cross-account sharing and export to S3.</li>
+  </ul>
+
+  <div data-opt="Deep dive: the destination policy for an organization">
+<pre><code>{"Version":"2012-10-17","Statement":[{
+  "Effect":"Allow",
+  "Principal":"*",
+  "Action":"logs:PutSubscriptionFilter",
+  "Resource":"arn:aws:logs:eu-west-1:111122223333:destination:central-logs",
+  "Condition":{"StringEquals":{"aws:PrincipalOrgID":"o-a1b2c3d4e5"}}}]}</code></pre>
+    <p>The destination also has an IAM role that CloudWatch Logs assumes to write into the Kinesis or Firehose stream. With <code>aws:PrincipalOrgID</code> (Day 1, data perimeters) a new account in the organization can subscribe without a policy change. For many Regions, create one destination per Region; the streams can feed one central bucket.</p>
+  </div>
+
+  <div data-opt="Details: dashboards across Regions, cost and newer options">
+    <ul>
+      <li><b>Dashboards</b> in the monitoring account can mix widgets from many accounts. The CloudWatch <b>cross-account cross-Region</b> console option covers dashboards that also span Regions.</li>
+      <li><b>Cost:</b> OAM has no extra charge for shared logs and metrics, and the first trace copy is free. Centralization: one copy is free; extra copies (the backup Region counts as one) are charged per GB.</li>
+      <li>Centralization rules gained custom destination log group structure (Feb 2026), data-source based rules (Mar 2026) and tag propagation (Aug 2026). A customer managed KMS key in the destination needs the tag <code>LogsManaged = true</code>.</li>
+      <li>A subscription filter to an <b>OTLP endpoint</b> is same-account only; to land data in another account's CloudWatch Logs, use centralization rules.</li>
+    </ul>
+  </div>
+  <h3>How this differs from Security Lake</h3>
+  <p><b>Amazon Security Lake</b> (Day 2, Central logging and detection) collects <b>security sources</b> (CloudTrail, VPC Flow Logs, Route 53 Resolver logs, EKS audit logs, WAF logs, Security Hub findings), normalizes them to <b>OCSF</b> and stores them in S3 for security analytics and a SIEM. The CloudWatch features here serve <b>operations</b>: application logs, metrics and traces for troubleshooting. Many organizations run both.</p>
+
+  <div class="callout tip"><b class="h">Design tip</b>A common layout: a dedicated <b>monitoring account</b> (often in an Infrastructure or Shared Services OU) with an OAM sink in each Region, links deployed to the whole organization by StackSets; <b>centralization rules</b> or account-level subscription filters into a <b>Log Archive</b> account for retention; Security Lake for security data in the same Log Archive pattern.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"OAM copies logs into the monitoring account." It shares access; data and retention stay in each source account.</li>
+    <li>"One sink covers all Regions." A sink and its links are per Region.</li>
+    <li>"A centralization rule back-fills old logs." It copies only data that arrives after the rule exists.</li>
+    <li>"A cross-account subscription can target any Lambda or OTLP endpoint in another account." Cross-account delivery goes through a logical destination; OTLP targets are same-account only.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "view and troubleshoot across accounts from one account", "cross-account traces", "no data duplication" point to cross-account observability (OAM); "logs from all accounts and Regions stored in one account" points to centralization rules; "stream to a third-party SIEM" or "archive for seven years at lowest cost" point to subscription filters to Kinesis or Firehose and S3 Lifecycle to Glacier classes; "automatically include new accounts" points to the Organizations-based setup.</li>
+    <li><b>Usual distractors:</b> cross-account IAM roles and switching accounts in the console; a Lambda per account that copies logs; Security Lake for application logs; CloudTrail Lake for application troubleshooting.</li>
+    <li><b>Deciding detail:</b> must the data be <b>copied</b> (centralization or subscription) or only <b>visible</b> (OAM), and does it need to <b>leave CloudWatch</b> (subscription to Firehose and S3)?</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can I use OAM and centralization together?</dt><dd>Yes. OAM gives the live cross-account view of metrics and traces; centralization gives a durable central copy of logs with its own retention. They solve different needs.</dd>
+    <dt>Who pays for log storage under OAM?</dt><dd>Each source account, because the data stays there. A central copy moves storage cost to the destination account.</dd>
+    <dt>Why keep an S3 archive if logs are centralized in CloudWatch?</dt><dd>Very long retention is cheaper in S3 Glacier classes, and some tools read from S3. Use CloudWatch for queryable recent data and S3 for the long tail.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="lUaDO9dqISc" data-title="Enable Cross-Account Observability in Amazon CloudWatch" data-why="A short console walk-through: creating the monitoring account sink and linking source accounts." data-src="Amazon Web Services"></div>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain the difference between a CloudWatch OAM sink and a Logs centralization rule, and when you would use each.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>An OAM sink is an attachment point in a monitoring account, one per Region. Source accounts create links to it and choose which metrics, log groups and traces to share. Nothing is copied: the monitoring account queries the data where it lives, so retention and storage cost stay with the source, and one trace map can cross accounts. I use it for a single operations view, deployed with StackSets to the whole organization so new accounts join automatically. A centralization rule copies new log events from chosen accounts and Regions into one destination account, adding the source account and Region as fields, with an optional backup Region. I use it when I need a central, durable copy for compliance or central analytics.</div></div>
+  <div class="quiz" data-q="d5s15"></div>
+</section>

@@ -1,0 +1,228 @@
+<!-- ================= D3S1 ONE AGENT OR MANY ================= -->
+<section class="sec" id="d3s1" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>One agent or many?</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> start with one agent with good tools and measure it; split into a <span class="g" data-g="multiagent">multi-agent system</span> only when one prompt does too much, the work is parallel and read-heavy, or a sub-task needs its own clean context, and only when the answer is worth about 15x the tokens of a chat reply.</p>
+
+  <div class="callout tip"><b class="h">Coming from Day 2</b>On Day 2 you built one Strands <code>Agent</code>: a model, a prompt, tools, limits, hooks and a session. Today several of those agents work together. Everything from Day 2 still applies to each one; the new problems are who decides which agent runs next, what each agent sees, and how the whole thing stops.</div>
+
+  <h3 id="planh">Today's plan</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>What the people who build these systems say</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="55" y="10" width="40" height="22" rx="4"/><text x="75" y="25" text-anchor="middle">lead</text><rect class="bx" x="8" y="60" width="36" height="22" rx="4"/><rect class="bx" x="57" y="60" width="36" height="22" rx="4"/><rect class="bx" x="106" y="60" width="36" height="22" rx="4"/><path d="M68,32 L28,58 M75,32 L75,58 M82,32 L122,58" style="stroke:var(--muted)" fill="none" marker-end="url(#va)"/><text x="75" y="94" text-anchor="middle" class="m" font-size="8">+90.2%, about 15x tokens</text></svg></div><div><h4>Anthropic</h4><p>Their research system (an Opus 4 lead with Sonnet 4 subagents) beat a single Opus 4 agent by 90.2% on breadth-first research. It used about 15x the tokens of chat, and Anthropic says most coding is a poor fit because agents must share context.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="45" y="12" width="60" height="30" rx="6"/><text x="75" y="31" text-anchor="middle">one agent</text><g font-size="8"><rect x="10" y="58" width="22" height="14" rx="3" style="fill:#159a5a"/><rect x="36" y="58" width="22" height="14" rx="3" style="fill:#159a5a"/><rect x="62" y="58" width="22" height="14" rx="3" style="fill:#159a5a"/><rect x="88" y="58" width="22" height="14" rx="3" style="fill:#159a5a"/><rect x="114" y="58" width="22" height="14" rx="3" style="fill:#159a5a"/></g><text x="75" y="88" text-anchor="middle" class="m" font-size="8">15+ distinct tools can work</text></svg></div><div><h4>OpenAI</h4><p>Get the most out of a single agent first. Split when the logic gets complex or the tools overlap: more than 15 distinct tools can work, while fewer than 10 overlapping ones can fail. Overlap matters more than count.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="14" width="56" height="26" rx="5"/><text x="38" y="31" text-anchor="middle">writes</text><rect class="bx" x="84" y="14" width="56" height="26" rx="5"/><text x="112" y="31" text-anchor="middle">writes</text><path d="M38,40 L68,70 M112,40 L82,70" style="stroke:#e5484d" stroke-width="2" fill="none"/><circle cx="75" cy="76" r="9" style="fill:#e5484d"/><text x="75" y="80" text-anchor="middle" class="w" font-size="10">!</text></svg></div><div><h4>Cognition</h4><p>"Don't Build Multi-Agents" (June 2025) gives two principles: share full context, including agent traces, not just messages; and actions carry implicit decisions, so two agents acting on conflicting decisions produce bad results.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="12" width="130" height="18" rx="4"/><text x="75" y="25" text-anchor="middle" font-size="8.5">one prompt doing too much</text><rect class="bx" x="10" y="38" width="130" height="18" rx="4"/><text x="75" y="51" text-anchor="middle" font-size="8.5">needs isolated context</text><rect class="bx" x="10" y="64" width="130" height="18" rx="4"/><text x="75" y="77" text-anchor="middle" font-size="8.5">independent iteration</text></svg></div><div><h4>Strands docs</h4><p>"Most tasks do not" need a second agent. Add one only when one prompt is doing too much, a specialist needs isolated context, or roles need their own owners, models or tools. The smallest step up is an agent called as a tool.</p></div></div>
+  </div>
+
+  <h3>The rule that reconciles them: parallel reads, single writer</h3>
+  <p>Anthropic's subagents mostly <b>read</b>: they search and return compressed findings, and only the lead writes the answer. Cognition's warning is about agents that <b>write</b> in parallel (two subagents each building half of a game, with mismatched assumptions). Our synthesis of the two, not a quote from either: fan out work that gathers information, and keep one agent that makes decisions and changes state. We call this the <span class="g" data-g="onewriter">single-writer rule</span>.</p>
+
+  <div class="tw"><table class="t">
+    <tr><th>Signal in your evals or traces</th><th>Usually means</th><th>Try first</th></tr>
+    <tr><td>Answers miss sources because the agent searches one thing at a time</td><td>Breadth-first work</td><td>Parallel tool calls in one agent; then parallel read-only subagents</td></tr>
+    <tr><td>The context fills with raw tool output and quality drops (<span class="g" data-g="ctxrot">context rot</span>)</td><td>A sub-task needs its own window</td><td>A subagent that returns a 1,000-2,000-token summary</td></tr>
+    <tr><td>One system prompt covers refunds, shipping, billing and tone, and the agent mixes them up</td><td>Too many roles or overlapping tools</td><td>Split tools by role; route, or call specialists as tools</td></tr>
+    <tr><td>The steps are always the same, in the same order</td><td>A workflow, not autonomy</td><td>Code or a Graph (<a href="#d3s6">Strands: Graph and Workflow</a>), not more agents</td></tr>
+    <tr><td>The task edits code or shared records in many places</td><td>Decisions must stay consistent</td><td>One writer; helpers only research or review</td></tr>
+  </table></div>
+
+  <div id="w-oneormany"></div>
+  <div id="w-tokx"></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"More agents means better answers."</b> Only for parallel, high-value work. Anthropic measured about 15x the tokens of chat, and a third of the failures in the MAST study come from agents misaligning with each other (<a href="#d3s8">Why multi-agent systems fail</a>).</li>
+    <li><b>"Cognition says never use multiple agents."</b> It rules out designs that break its two principles. Subagents that only answer questions are compatible with them.</li>
+    <li><b>"A bigger context window removes the need to split."</b> Context rot affects every model (Day 1). Isolation is a quality tool, not only a size workaround.</li>
+    <li><b>"Splitting is a code-structure decision."</b> It is a cost and quality decision. Decide it from evals and token budgets, not from how many modules the code has.</li>
+  </ul></div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Multi-agent is a premium tier of the same product: higher quality on broad tasks at many times the unit cost. The strategist's question is which tasks are valuable enough to pay for it. A research report that saves an analyst a day can carry a 15x token bill; a password-reset answer cannot.</div>
+  <details class="say" open><summary>Talk track: "should we build a multi-agent system?"</summary><div class="in"><p>"Probably not first. Every team that ships these at scale, Anthropic, OpenAI, the Strands team, says start with one agent and good tools, then measure on twenty real tasks. Split only where the evals show a gap that more agents fix: broad research, a sub-task that floods the context, or one prompt doing four jobs. Expect the multi-agent version to use around fifteen times the tokens of a chat reply, so we'd use it for the tasks where a better answer is worth that."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How many tools is too many for one agent?</dt><dd>There is no fixed number. OpenAI reports 15+ distinct tools working and fewer than 10 overlapping ones failing. Watch for wrong-tool picks in traces, and filter tool lists per agent (Day 2).</dd>
+    <dt>Can we start single and split later without a rewrite?</dt><dd>Yes. In Strands an existing <code>Agent</code> can be passed as a tool to a new orchestrator unchanged (<a href="#d3s4">Strands: agents as tools</a>).</dd>
+    <dt>Is a router a multi-agent system?</dt><dd>A router that sends each request to one specialist is a workflow pattern (<a href="#d3s2">Workflow patterns</a>). It becomes multi-agent when agents decide among themselves who acts next.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: when would you split one agent into several, and when would you refuse to?</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Start with one agent with good tools and measure it on about 20 real tasks. Split when the evals show breadth-first work the agent does slowly, a sub-task whose tool output floods the context, or one prompt juggling roles and overlapping tools, and only when the task is worth about 15x the tokens of chat. Refuse when the steps are fixed (use a workflow), when agents would make conflicting writes (keep one writer), or when the value per task cannot pay for the tokens.</div></div>
+  <div class="quiz" data-q="d3s1"></div>
+</section>
+
+<!-- ================= D3S2 WORKFLOW PATTERNS ================= -->
+<section class="sec" id="d3s2" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Workflow patterns</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Anthropic's "Building effective agents" names five <span class="g" data-g="workflow">workflow</span> patterns (prompt chaining, routing, parallelization, orchestrator-workers, evaluator-optimizer) plus the autonomous agent, and most production systems are a mix of them with code deciding the path.</p>
+
+  <p>Day 1 drew the line: in a workflow, your code fixes the path; in an <span class="g" data-g="agent">agent</span>, the model chooses it. The building block of both is an augmented LLM: a model with retrieval, tools and memory. Anthropic's advice is to start with the simplest pattern that passes your evals and add autonomy only when the steps cannot be known in advance.</p>
+
+  <div class="anim" id="a-patterns"></div>
+
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Pattern</th><th>How it works</th><th>Use it when</th><th>Build it on AWS</th></tr>
+    <tr><td class="nw"><span class="g" data-g="promptchain">Prompt chaining</span></td><td>Fixed steps; each call works on the previous output; code gates between steps</td><td>The task splits cleanly into ordered steps (outline, check, write)</td><td>Plain code, a Strands workflow in your code, or Step Functions</td></tr>
+    <tr><td class="nw"><span class="g" data-g="patroute">Routing</span></td><td>Classify the input, send it to a specialist prompt or model</td><td>Distinct categories with different handling (easy questions to a small model)</td><td>A small classifier call, then branch; Graph conditional edges</td></tr>
+    <tr><td class="nw"><span class="g" data-g="patpar">Parallelization</span></td><td><b>Sectioning</b>: independent sub-tasks at once. <b>Voting</b>: the same task several times, then combine</td><td>Speed, or confidence from several attempts. A separate guardrail call beats one call doing both jobs</td><td>Concurrent tool calls, a Graph fan-out, Step Functions Parallel or Map</td></tr>
+    <tr><td class="nw"><span class="g" data-g="orchworker">Orchestrator-workers</span></td><td>A lead model decides the sub-tasks at run time and delegates them</td><td>You cannot know the sub-tasks in advance (multi-file code changes, multi-source search)</td><td>Agents as tools; the vended <code>graph</code> tool</td></tr>
+    <tr><td class="nw"><span class="g" data-g="evalopt">Evaluator-optimizer</span></td><td>One call generates, another critiques against criteria, repeat</td><td>Clear criteria exist and iteration measurably helps (translation, search refinement)</td><td>A loop in code with a round cap; a Graph cycle with <code>set_max_node_executions</code></td></tr>
+    <tr><td class="nw">Autonomous agent</td><td>Tools in a loop, grounded in tool results, with checkpoints and a max-iterations stop</td><td>Open-ended problems where the number of steps is unknown</td><td>A Strands <code>Agent</code> with <code>limits</code> (Day 2)</td></tr>
+  </table></div>
+
+  <div class="two"><div>
+<pre class="cp"><code><span class="c"># Prompt chaining with a code gate (a workflow in your code)</span>
+from strands import Agent
+
+outliner = Agent(model=model, callback_handler=None,
+                 system_prompt="Write a 5-point outline.")
+writer = Agent(model=model, callback_handler=None,
+               system_prompt="Write the post from the outline.")
+
+outline = str(outliner(topic))
+if outline.count("\n") &lt; 4:              <span class="c"># gate: code, not the model</span>
+    raise ValueError("outline too short")
+post = writer(f"Outline:\n{outline}")</code></pre>
+  </div><div>
+<pre class="cp"><code><span class="c"># Evaluator-optimizer with a hard round cap</span>
+draft = str(writer(task))
+for round_no in range(3):                 <span class="c"># never "until good"</span>
+    verdict = critic(f"Criteria: {RUBRIC}\nDraft:\n{draft}",
+                     structured_output_model=Verdict)
+    if verdict.structured_output.passed:
+        break
+    draft = str(writer(f"Fix: {verdict.structured_output.issues}\n{draft}"))</code></pre>
+  </div></div>
+  <p class="small"><code>model</code> is a <code>BedrockModel</code> as on Day 2; <code>Verdict</code> is a Pydantic model with <code>passed: bool</code> and <code>issues: list[str]</code> (structured output, Day 2).</p>
+
+  <div class="callout aws"><b class="h">The AWS names for the same ideas</b>AWS Prescriptive Guidance lists five LLM workflows (prompt chaining, routing, parallelization, orchestration, evaluators and reflect-refine) and their production forms (prompt chaining saga, routing dynamic dispatch, parallelization and scatter-gather, saga orchestration, evaluator reflect-refine loop). The same guide names 11 agent patterns: basic reasoning, tool-based (functions), tool-based (servers), computer-use, coding, speech and voice, workflow orchestration, memory-augmented, simulation and test-bed, observer and monitoring, and multi-agent collaboration, all built on a perception, reason, action loop. Step Functions has an optimized Amazon Bedrock integration (request-response, run a job, and wait for a callback), so a fixed chain can live outside your agent code. The AIP-C01 guide names "ReAct with Step Functions" among its agentic tasks.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"An agent is always better than a workflow."</b> Agents trade latency and cost for flexibility. If you can draw the path, a workflow is cheaper, faster and easier to test.</li>
+    <li><b>"Parallelization means multi-agent."</b> Sectioning and voting are fixed fan-outs your code controls. Nobody decides who runs next.</li>
+    <li><b>"The evaluator loop converges on its own."</b> It needs written criteria and a round cap. Without both it can oscillate or polish forever.</li>
+    <li><b>"Routing needs an LLM."</b> Often a small model or even rules do it; Anthropic's example sends easy questions to a smaller model.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: patterns before agents</summary><div class="in"><p>"Before we talk about agent teams, let's see if your flow is one of five well-known patterns. If the steps are fixed, it's a chain with checks in code. If requests fall into types, it's a router. If parts are independent, run them in parallel. Only when the sub-tasks depend on what you find do we need an orchestrator deciding at run time. Most production systems are a chain or a router with one agentic step in the middle."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Where do guardrails fit in these patterns?</dt><dd>As their own parallel call or step: Anthropic notes that a separate guardrail call works better than asking one call to answer and screen at once. Day 7 covers placement.</dd>
+    <dt>Is orchestrator-workers the same as a supervisor?</dt><dd>Close. Orchestrator-workers is the workflow-level idea; a supervisor agent that calls specialist agents as tools is one way to build it (<a href="#d3s3">Multi-agent architectures</a>).</dd>
+    <dt>Step Functions or code?</dt><dd>Step Functions when the steps are fixed, need audit history, retries and long waits, or cross many AWS services; code when the steps are short and live with the agent.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="GDm_uH6VxPY" data-title="AI agent design patterns" data-ch="Google Cloud Tech" data-len="8:21" data-min="8" data-why="A vendor-neutral tour of the same workflow and agent patterns."></div>
+  <div class="teach"><p class="tq">Teach it back: name the five workflow patterns and one situation for each.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Prompt chaining: fixed ordered steps with code checks between them, such as outline then write. Routing: classify and send to a specialist, such as easy questions to a small model. Parallelization: sectioning runs independent parts at once, voting runs the same task several times for confidence. Orchestrator-workers: a lead decides sub-tasks at run time, such as multi-source research. Evaluator-optimizer: generate, critique against criteria and repeat with a round cap, such as translation. Beyond them sits the autonomous agent loop with limits.</div></div>
+  <div class="quiz" data-q="d3s2"></div>
+</section>
+
+<!-- ================= D3S3 MULTI-AGENT ARCHITECTURES ================= -->
+<section class="sec" id="d3s3" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Multi-agent architectures</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> multi-agent architectures differ in two things, who decides which agent runs next (a <span class="g" data-g="supervisor">supervisor</span>, the agents through <span class="g" data-g="handoff">handoffs</span>, or edges you draw) and who owns the conversation with the user, and every framework uses its own names for them.</p>
+
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Architecture</th><th>Who picks the next agent</th><th>Who talks to the user</th><th>Good for</th><th>Watch out for</th></tr>
+    <tr><td class="nw">Supervisor (agents as tools)</td><td>The supervisor model, per call</td><td>The supervisor, always</td><td>One consistent voice; specialists stay isolated</td><td>Extra supervisor calls; it re-words specialist output</td></tr>
+    <tr><td class="nw">Handoffs (swarm)</td><td>The current agent hands control to a peer</td><td>Whichever agent holds control</td><td>A specialist takes over the conversation (triage to billing)</td><td>Ping-pong between agents; lost context at each handoff</td></tr>
+    <tr><td class="nw">Graph / DAG</td><td>Edges and conditions you wrote</td><td>Usually the last node</td><td>Known steps, audit, parallel branches</td><td>Rigid when the steps are not known in advance</td></tr>
+    <tr><td class="nw">Hierarchical</td><td>Supervisors of supervisors</td><td>The top supervisor</td><td>Large teams of specialists by domain</td><td>Latency and cost grow with each layer</td></tr>
+    <tr><td class="nw">Peer to peer over <span class="g" data-g="a2a">A2A</span></td><td>Each agent, across services and frameworks</td><td>The agent the user called</td><td>Agents owned by different teams or companies</td><td>Network, auth and trust between agents (Day 4)</td></tr>
+    <tr><td class="nw">Shared state</td><td>Any of the above</td><td>-</td><td>Agents read and write one store (Swarm shared context, a file system, a database)</td><td>Conflicting writes; keep one writer per record</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-arch3"></div>
+
+  <h3>Same idea, different names</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Framework</th><th>What it calls these patterns</th></tr>
+    <tr><td class="nw">Strands</td><td>Agents as tools, Swarm (handoffs), Graph, Workflow (your code), A2A</td></tr>
+    <tr><td class="nw">LangChain / LangGraph</td><td>Subagents (agents as tools), Handoffs, Skills, Router, Custom workflow. The older langgraph-supervisor package points to the subagents pattern instead</td></tr>
+    <tr><td class="nw">OpenAI Agents SDK</td><td>Manager pattern (agents as tools, one agent owns the conversation) and decentralized pattern (one-way handoffs that pass the conversation)</td></tr>
+    <tr><td class="nw">Google ADK 2.0</td><td><code>sub_agents</code> with model-driven transfer, <code>AgentTool</code>, graph <code>Workflow</code></td></tr>
+    <tr><td class="nw">Microsoft Agent Framework</td><td>Sequential, concurrent, handoff, group chat, magentic orchestrations</td></tr>
+    <tr><td class="nw">CrewAI / Agent Squad</td><td>Sequential or hierarchical (manager) process / a classifier routes each turn to one agent, plus SupervisorAgent</td></tr>
+  </table></div>
+
+  <h3>What LangChain measured</h3>
+  <p>LangChain ran the same example tasks through four of its patterns and counted model calls and tokens. The numbers are for their tasks, not a law, but the direction holds: agents as tools cost an extra supervisor call per turn, handoffs save calls when one specialist owns the turn, and loading everything into one agent (skills) saves calls but costs tokens.</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Pattern</th><th>One-shot request (model calls)</th><th>Repeat request, 2 turns (calls)</th><th>Multi-domain question</th></tr>
+    <tr><td class="nw">Subagents</td><td>4</td><td>8</td><td>5 calls, about 9K tokens</td></tr>
+    <tr><td class="nw">Handoffs</td><td>3</td><td>5</td><td>7+ calls, about 14K+ tokens</td></tr>
+    <tr><td class="nw">Skills</td><td>3</td><td>5</td><td>3 calls, about 15K tokens</td></tr>
+    <tr><td class="nw">Router</td><td>3</td><td>6</td><td>5 calls, about 9K tokens</td></tr>
+  </table></div>
+
+  <div class="callout tip"><b class="h">First look: A2A</b>The <span class="g" data-g="a2a">Agent2Agent</span> protocol lets an agent in one service (or framework, or company) send a task to an agent in another and follow it to completion. In Strands an <code>A2AAgent</code> can be a Graph node or a tool, but not a Swarm member. Day 4 teaches the protocol; today it is just another way to reach a specialist.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Swarm and supervisor mean the same in every framework."</b> Strands' Swarm is what LangChain calls handoffs; OpenAI calls agents as tools the manager pattern. Ask "who picks the next agent?" instead of trusting the name.</li>
+    <li><b>"Hierarchies scale for free."</b> Each layer adds model calls, latency and a place where instructions get re-worded.</li>
+    <li><b>"Handoffs pass everything."</b> What the next agent receives depends on the framework: Strands Python passes a formatted shared context; Strands TypeScript passes only the handoff message and a JSON context block.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: picking an architecture</summary><div class="in"><p>"Two questions decide it. First, who should pick the next step: one supervisor, the agents themselves, or a path we draw? Second, who talks to the customer: always the same agent, or whoever is the expert right now? A support bot that must sound consistent wants a supervisor. A triage desk that hands a caller to billing wants handoffs. A compliance flow with fixed checks wants a graph. And if the specialist belongs to another team, we reach it over A2A."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we mix architectures?</dt><dd>Yes. A Strands Graph node can be a Swarm, another Graph or a remote A2A agent; a supervisor's tools can be swarms.</dd>
+    <dt>Which is cheapest?</dt><dd>A graph with deterministic nodes (no model call for fixed steps). Among model-driven designs, handoffs usually beat agents as tools on call count, at the cost of less control over the voice.</dd>
+    <dt>Where does a router fit?</dt><dd>It is a workflow pattern: classify once, dispatch once. LangChain lists it next to the multi-agent patterns because it is the cheapest way to use specialists.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="4nZl32FwU-o" data-title="Conceptual Guide: Multi Agent Architectures" data-ch="LangChain" data-len="8:58" data-min="9" data-why="Supervisor, network and hierarchical designs explained. The concepts hold; the API details are dated."></div>
+  <div class="teach"><p class="tq">Teach it back: compare supervisor, handoffs and graph on who picks the next agent and who talks to the user.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Supervisor: the supervisor model picks a specialist on each call and always owns the conversation, so the voice is consistent, at the cost of extra supervisor calls. Handoffs: the active agent passes control to a peer, and whoever holds control talks to the user; fewer calls, but agents can ping-pong and context can be lost. Graph: edges and conditions written in code decide the path and the last node usually answers; cheapest and auditable, but rigid when steps are unknown.</div></div>
+  <div class="quiz" data-q="d3s3"></div>
+</section>
+
+<!-- ================= D3S4 AGENTS AS TOOLS ================= -->
+<section class="sec" id="d3s4" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Strands: agents as tools</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> put an <code>Agent</code> in another agent's <code>tools=[...]</code> and it becomes a tool with one <code>input</code> string; <code>.as_tool()</code> adds a name, a description, <code>preserve_context</code> and <code>delegate</code>, and each call runs the specialist's own loop in its own clean context.</p>
+
+<pre class="cp"><code>from strands import Agent
+
+orders = Agent(name="order_agent", model=worker_model, callback_handler=None,
+               description="Looks up orders: status, amount, delivery date.",
+               system_prompt="You are the order specialist.", tools=[get_order])
+refunds = Agent(name="refund_agent", model=worker_model, callback_handler=None,
+                description="Checks refund policy and eligibility. Never issues refunds.",
+                system_prompt="You are the refund policy specialist.", tools=[get_policy])
+billing = Agent(name="billing_expert", model=worker_model, callback_handler=None,
+                description="Answers billing questions: charges, invoices.",
+                structured_output_model=BillingAnswer)
+
+support = Agent(model=lead_model,
+                system_prompt="Route to specialists; answer simple questions yourself.",
+                tools=[orders,                                  <span class="c"># simplest: the Agent itself</span>
+                       refunds.as_tool(name="refund_policy",    <span class="c"># custom name and description</span>
+                                       description="Refund eligibility rules for an order."),
+                       billing.as_tool(delegate=True)])          <span class="c"># reply goes to the user unchanged</span>
+
+result = support("Order 123 arrived broken. Can I get my money back?",
+                 limits={"turns": 8},                           <span class="c"># Python: NOT shared with the specialists</span>
+                 invocation_state={"user_id": uid})             <span class="c"># specialists get a copy</span></code></pre>
+
+  <div class="anim" id="a-astool"></div>
+
+  <h3>The options that change behaviour</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Option</th><th>Default</th><th>What it does</th></tr>
+    <tr><td class="nw"><code>description</code> (or <code>as_tool(description=)</code>)</td><td>From the agent</td><td>The only thing the orchestrator reads to decide when to call it. Write it like a tool description (Day 2).</td></tr>
+    <tr><td class="nw"><code>preserve_context</code></td><td><code>False</code></td><td>False: every call starts the specialist from a clean conversation. True: it remembers earlier calls in the same orchestrator session (give it its own session manager if it can be interrupted).</td></tr>
+    <tr><td class="nw"><code>delegate</code></td><td><code>False</code></td><td>True: the specialist's answer goes straight to the user and the orchestrator skips its extra model call. A delegated tool must be called alone in its turn, and it does not work with models that keep conversation state on the server.</td></tr>
+    <tr><td class="nw">Limits</td><td>-</td><td>Python: the parent's <code>limits</code> do not count the specialist's turns or tokens. TypeScript: they are shared. Give each specialist its own caps.</td></tr>
+    <tr><td class="nw"><code>invocation_state</code></td><td>Passed down</td><td>Python: the specialist gets a copy (its writes stay local). TypeScript and Rust: shared by reference.</td></tr>
+  </table></div>
+
+  <div class="callout tip"><b class="h">Context isolation is the point</b>The specialist sees only the <code>input</code> string the orchestrator wrote, not the orchestrator's history. That keeps its context small and focused, and it means the orchestrator must write a complete brief: the objective, the facts the specialist needs, the expected output format and what not to do. Anthropic found vague one-line briefs made subagents duplicate each other's work (<a href="#d3s7">Case study: a research system</a>).</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"The specialist sees the whole conversation."</b> It receives only the tool input, and by default it forgets earlier calls.</li>
+    <li><b>"limits on the orchestrator cap the whole system."</b> Not in Python: each specialist runs its own loop outside the parent's limits. A runaway specialist needs its own <code>limits</code> or a cap inside a custom tool.</li>
+    <li><b>"delegate=True is a free speed-up."</b> It removes the orchestrator's chance to check or combine the answer, and the delegated tool cannot share a turn with other tool calls.</li>
+  </ul></div>
+  <div class="callout tip"><b class="h">Model lens: a model per specialist</b>Each specialist is its own <code>Agent</code>, so <code>worker_model</code> can differ from <code>lead_model</code>. Anthropic positions Haiku 5.5 for high-volume classification, extraction and routing and Sonnet 5.6 for speed with intelligence; Ergo-1.0 is an open-weight option at $1.00 / $3.00 per 1M tokens (global). Check features per specialist: the Nova 2 Lite card lists no structured outputs, so test a schema-bound specialist such as <code>billing_expert</code> on it before you choose it. <a href="day9.html#d9s8">Deep dive A: Picking models for agent roles</a></div>
+  <details class="say" open><summary>Talk track: the smallest multi-agent step</summary><div class="in"><p>"If one agent is doing too many jobs, the smallest change is to move one job into its own agent and hand it to the first one as a tool. Nothing else changes: the main agent still owns the customer conversation, it just calls the refund specialist the way it calls any API. Each specialist gets a short, clean context and can use a cheaper model. We add caps per specialist, because in Python they don't count against the parent's budget."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Do specialists run in parallel?</dt><dd>Yes, when the orchestrator asks for several in one turn: Strands runs tool calls concurrently by default (Day 2).</dd>
+    <dt>Can a specialist be remote?</dt><dd>Yes: wrap a remote A2A agent with <code>A2AAgent</code> and pass it as a tool.</dd>
+    <dt>How do I stop a specialist printing to the console?</dt><dd><code>callback_handler=None</code> on the specialist (TypeScript <code>printer: false</code>), so only the orchestrator writes output.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="_QcD5KBe3ZQ" data-title="Multi-Agent Patterns: Agents as Tools" data-ch="AWS Developers" data-len="5:04" data-min="5" data-why="An orchestrator calling specialist Strands agents as tools."></div>
+  <div class="teach"><p class="tq">Teach it back: what does a specialist see when it is called as a tool, and what do preserve_context and delegate change?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>It sees only the input string the orchestrator wrote, plus a copy of the invocation state in Python, never the orchestrator's history, and it runs its own loop outside the parent's limits in Python. preserve_context defaults to False, so each call starts clean; True keeps its conversation across calls. delegate=True returns its answer straight to the user and skips the orchestrator's extra model call, but it must be the only tool called in that turn.</div></div>
+  <div class="quiz" data-q="d3s4"></div>
+</section>

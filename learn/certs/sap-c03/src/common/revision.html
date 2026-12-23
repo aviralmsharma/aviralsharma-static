@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SAP-C03 revision sheet</title>
+<script>try{var s=JSON.parse(localStorage.getItem("sapc03-guide-v1:prefs")||"{}");document.documentElement.setAttribute("data-theme",s.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));document.documentElement.setAttribute("data-skin",s.skin==="classic"?"classic":"aws");}catch(e){}</script>
+<style>
+{{CSS}}
+section.rv{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px;margin:0 0 16px;min-width:0}
+@media (max-width:1100px){section.rv{border:0;border-radius:0;padding:12px 4px;border-bottom:1px solid var(--line)}}
+section.rv h2{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.rmin{font-size:.78rem;font-weight:600;color:var(--muted);font-family:var(--mono)}
+.toc{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}
+.toc a{font-size:.82rem;font-weight:700;text-decoration:none;border:1px solid var(--line2);border-radius:8px;padding:3px 10px;color:var(--ink)}
+.toc a:hover{background:var(--chipbg)}
+section.rv ol li,section.rv ul li{margin:3px 0}
+@media print{section.rv{break-inside:auto;border:0;padding:4px 0}html{font-size:12px}}
+</style>
+</head>
+<body>
+<header id="topbar"><span class="tiles" aria-hidden="true"><i style="background:#ff9900"></i><i style="background:#ff5ca8"></i><i style="background:#3c6df0"></i><i style="background:#9fd356"></i></span><b>SAP-C03 revision sheet</b><span class="tsub">15-20 minutes: the deciding details, numbers and traps</span><span class="sp"></span><button id="prt" class="wide" type="button" title="Print or save as PDF">Print</button><a class="wide" href="mock.html">Mock exam</a><a href="index.html">Hub</a><button id="setbtn" type="button" title="Settings: theme, look, text size">&#9881;<span class="lbl"> Settings</span></button></header>
+<div id="setbk" hidden><div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="seth">
+  <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button">Close</button></div>
+  <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
+  <div class="setrow"><span>Look</span><button id="skn" type="button"></button></div>
+  <div class="setrow"><span>Page text</span><span><button id="fsm" type="button">A-</button> <b id="fsv"></b> <button id="fsp" type="button">A+</button></span></div>
+</div></div>
+<main>
+<div class="card noprint"><h1>Revision sheet: the night before</h1>
+<p class="small">Read top to bottom in 15-20 minutes. Everything here is taught in full in the day pages; hover an acronym for its full form. Then sleep: a rested brain beats one more hour of reading.</p>
+<div class="toc" id="toc"></div></div>
+{{CONTENT}}
+</main>
+<p class="small" style="text-align:center">Feedback? Route request to @aviaws</p>
+<script>
+'use strict';
+{{JS}}
+$('#prt').onclick = function(){ window.print(); };
+(function(){
+  var toc = $('#toc'), tot = 0;
+  $$('section.rv').forEach(function(s){
+    var h = $('h2', s), m = $('.rmin', h), t = h.cloneNode(true); var mm = $('.rmin', t); if (mm) mm.remove();
+    var min = m ? parseInt(m.textContent, 10) || 0 : 0; tot += min;
+    toc.insertAdjacentHTML('beforeend', '<a href="#' + s.id + '">' + esc(t.textContent.trim()) + (min ? ' &middot; ' + min + ' min' : '') + '</a>');
+  });
+  if (tot) toc.insertAdjacentHTML('beforeend', '<span class="small" style="align-self:center">about ' + tot + ' min in total</span>');
+})();
+{{GLOSSARY}}
+</script>
+</body>
+</html>

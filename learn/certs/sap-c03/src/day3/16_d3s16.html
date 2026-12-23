@@ -1,0 +1,120 @@
+<!-- ================= D3S16 STREAMING AND BATCH PIPELINES ================= -->
+<section class="sec" id="d3s16" data-title="Streaming and batch pipelines" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Streaming and batch pipelines: Kinesis, MSK, Glue, EMR, Redshift and AppFlow</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> pick the pipeline by <b>source</b> (app events, Kafka, SaaS, databases, files), <b>latency</b> (seconds, minutes, hours) and <b>transform weight</b>: Kinesis Data Streams or MSK carry streams, Lambda or Glue streaming transform them, S3 plus Glue plus Athena make the serverless lake path, Glue ETL or EMR run heavy Spark batch, Redshift serves warehouse SQL, and AppFlow and zero-ETL remove whole pipelines for SaaS and database sources.</p>
+  <h3>Why it matters</h3>
+  <p>Skill 1.5.2 asks you to design real-time and batch analytics pipelines, and skill 1.1.3 asks for serverless data processing. The exam rarely asks what a service is. It gives a source, a latency target and an operations constraint ("least operational overhead", "existing Kafka clients", "existing EKS cluster") and expects the one combination that meets all three.</p>
+
+  <h3>Batch or streaming: what you trade</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Batch</th><th>Streaming</th></tr>
+    <tr><td>Freshness</td><td>Minutes to hours: as fresh as the last run</td><td>Seconds: each record or micro-batch as it arrives</td></tr>
+    <tr><td>Cost model</td><td>Compute only while the job runs; large files are cheap to process and query</td><td>Capacity runs all the time (shards, brokers, consumers); many small writes</td></tr>
+    <tr><td>Complexity</td><td>Simple to reason about: rerun the job for a day</td><td>Ordering, duplicates, late data, checkpoints and replay (Day 3, Messaging semantics)</td></tr>
+    <tr><td>Reprocessing</td><td>Rerun from the raw zone</td><td>Replay from stream retention, or rerun batch from the raw zone</td></tr>
+  </table></div>
+  <p>Many real designs are both: a stream lands raw data in S3 within minutes, and batch jobs rebuild curated tables on a schedule. Choose streaming only for the consumers that need seconds, because it costs more to run and to operate.</p>
+
+  <h3>The serverless pipeline: Kinesis to Lambda to S3 to Glue to Athena</h3>
+  <div class="arch"><svg viewBox="0 0 900 250" role="img" aria-label="Serverless streaming pipeline into a data lake">
+    <rect x="15" y="80" width="110" height="60" rx="8" fill="#ED7100"/><text class="w" x="70" y="106" text-anchor="middle">Producers</text><text class="w" x="70" y="124" text-anchor="middle" font-size="12">apps, devices</text>
+    <rect x="160" y="80" width="130" height="60" rx="8" fill="#8C4FFF"/><text class="w" x="225" y="106" text-anchor="middle">1 Kinesis Data</text><text class="w" x="225" y="124" text-anchor="middle">Streams</text>
+    <rect x="325" y="80" width="120" height="60" rx="8" fill="#ED7100"/><text class="w" x="385" y="106" text-anchor="middle">2 Lambda</text><text class="w" x="385" y="124" text-anchor="middle" font-size="12">ESM, batch window</text>
+    <rect x="480" y="80" width="120" height="60" rx="8" fill="#7AA116"/><text class="w" x="540" y="106" text-anchor="middle">3 S3 raw</text><text class="w" x="540" y="124" text-anchor="middle" font-size="12">partitioned</text>
+    <rect x="635" y="80" width="110" height="60" rx="8" fill="#8C4FFF"/><text class="w" x="690" y="106" text-anchor="middle">4 Glue</text><text class="w" x="690" y="124" text-anchor="middle" font-size="12">catalog, ETL</text>
+    <rect x="780" y="80" width="105" height="60" rx="8" fill="#8C4FFF"/><text class="w" x="832" y="106" text-anchor="middle">5 Athena</text><text class="w" x="832" y="124" text-anchor="middle" font-size="12">SQL</text>
+    <path class="ln" d="M125,110 L158,110" marker-end="url(#va)"/><path class="ln" d="M290,110 L323,110" marker-end="url(#va)"/><path class="ln" d="M445,110 L478,110" marker-end="url(#va)"/><path class="ln" d="M600,110 L633,110" marker-end="url(#va)"/><path class="ln" d="M745,110 L778,110" marker-end="url(#va)"/>
+    <rect x="325" y="170" width="275" height="50" rx="8" class="bx"/><text x="462" y="191" text-anchor="middle">Alternative to 2-3: Amazon Data Firehose</text><text class="m" x="462" y="209" text-anchor="middle" font-size="12">buffers, converts to Parquet, writes S3 or Iceberg</text>
+    <path class="ln" d="M290,125 L323,180" marker-end="url(#va)"/>
+    <rect x="635" y="20" width="250" height="42" rx="8" fill="#7AA116"/><text class="w" x="760" y="46" text-anchor="middle">curated zone: Parquet or Iceberg</text>
+    <path class="ln" d="M690,80 L720,64" marker-end="url(#va)"/>
+  </svg><div class="cap2">Every box is serverless and scales on its own; you pay per shard or throughput, per invocation, per GB stored, per DPU-hour and per TB scanned.</div></div>
+  <ol>
+    <li><b>Kinesis Data Streams</b> buffers and orders records by partition key, with replay inside the retention period (Day 3, Messaging semantics).</li>
+    <li><b>Lambda</b> reads through an event source mapping. Use the <b>batching window</b> (up to 300 seconds) and batch size (up to 10,000 records) so each invocation writes one larger object instead of thousands of tiny ones. Errors use bisect, retries and an on-failure destination, as taught in Day 3, Messaging semantics.</li>
+    <li><b>S3 raw zone</b> with date-based partitions, written in Parquet where possible.</li>
+    <li><b>Glue</b> crawlers or ETL jobs register partitions in the Data Catalog and build the curated zone (Day 3, Data lake and lakehouse).</li>
+    <li><b>Athena</b> queries it, governed by Lake Formation.</li>
+  </ol>
+  <p><b>Amazon Data Firehose</b> (not on the C03 service list) replaces steps 2 and 3 with no code: it buffers records, can call Lambda to transform them, converts JSON to <b>Parquet or ORC</b> using a schema from the Glue Data Catalog, and delivers to S3, Redshift, OpenSearch, Iceberg tables and S3 Tables. <b>Glue streaming ETL</b> is the third option: serverless Spark Structured Streaming over Kinesis, MSK or Kafka, in micro-batches, for joins and heavier logic.</p>
+  <h3>Amazon MSK: Apache Kafka without running brokers</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="14" y="26" width="36" height="44" rx="5" fill="#8C4FFF"/><rect x="57" y="26" width="36" height="44" rx="5" fill="#8C4FFF"/><rect x="100" y="26" width="36" height="44" rx="5" fill="#8C4FFF"/><text class="m" x="75" y="88" text-anchor="middle" font-size="10">you pick broker size and count</text></svg></div><div><h4>Provisioned: Standard brokers</h4><p>You choose broker type, count and storage; full Kafka configuration control. AWS runs the brokers and patches them.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="24" y="22" width="44" height="50" rx="5" fill="#8C4FFF"/><rect x="82" y="22" width="44" height="50" rx="5" fill="#8C4FFF"/><text class="w" x="46" y="52" text-anchor="middle" font-size="11">3x</text><text class="w" x="104" y="52" text-anchor="middle" font-size="11">3x</text><text class="m" x="75" y="90" text-anchor="middle" font-size="10">no storage to size</text></svg></div><div><h4>Provisioned: Express brokers <span class="chip v">2024-11</span></h4><p>Up to <b>3x throughput per broker</b>, <b>20x faster scaling</b> and <b>90% faster recovery</b> than Standard; storage is managed for you.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="20" y="20" width="110" height="54" rx="10"/><text class="m" x="75" y="44" text-anchor="middle" font-size="11">capacity scales</text><text class="m" x="75" y="60" text-anchor="middle" font-size="11">by itself</text></svg></div><div><h4>MSK Serverless</h4><p>No capacity to size; pay by throughput. <b>IAM access control is required</b> (no Kafka ACLs). Offered in a subset of Regions.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="10" y="30" width="40" height="34" rx="5" fill="#527FFF"/><path class="ln" d="M50,47 L66,47" marker-end="url(#va)"/><rect x="68" y="30" width="30" height="34" rx="5" fill="#E7157B"/><path class="ln" d="M98,47 L114,47" marker-end="url(#va)"/><rect x="116" y="30" width="26" height="34" rx="5" fill="#8C4FFF"/><text class="m" x="75" y="88" text-anchor="middle" font-size="10">DB to connector to topic</text></svg></div><div><h4>MSK Connect</h4><p>Managed <b>Kafka Connect</b>: run source and sink connectors (databases, S3, search) without your own Connect cluster.</p></div></div>
+  </div>
+  <p><span class="chip chg">New Nov 2026</span> Since 20 Nov 2026 an existing Standard cluster can be upgraded <b>in place</b> to Express brokers. Lambda can consume MSK topics through an event source mapping, as it does Kinesis.</p>
+  <div class="cmp"><div><h4>Choose MSK when</h4><ul>
+    <li>Producers, consumers or tools already speak the <b>Kafka API</b> (Kafka Streams, Kafka Connect, Schema Registry clients).</li>
+    <li>You are moving a self-managed Kafka cluster and want <b>no code changes</b>.</li>
+    <li>You need Kafka features such as log compaction or the connector ecosystem.</li>
+  </ul></div><div><h4>Choose Kinesis Data Streams when</h4><ul>
+    <li>The design is new and AWS-native: <b>IAM</b> auth, direct integrations with Lambda, Firehose and Redshift.</li>
+    <li>You want the least to manage: no brokers, partitions or Kafka versions; <b>on-demand</b> capacity.</li>
+    <li>"Least operational overhead" is in the stem and nothing requires Kafka.</li>
+  </ul></div></div>
+
+  <h3>Processing engines: Glue ETL, three ways to run EMR, and Flink</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Engine</th><th>What you manage</th><th>Pick it when</th></tr>
+    <tr><td><b>AWS Glue ETL</b></td><td>Nothing but the script: serverless Spark (or Python shell), billed per DPU-hour</td><td>Scheduled or event-driven ETL into the lake with the catalog built in. <b>Job bookmarks</b> process only new data.</td></tr>
+    <tr><td><b>EMR on EC2</b></td><td>The cluster: instance types, Spot, custom AMIs, bootstrap actions, many open source apps</td><td>Long-running or very large clusters, special hardware, deep tuning, frameworks beyond Spark and Hive</td></tr>
+    <tr><td><b>EMR on EKS</b></td><td>Your EKS cluster; EMR registers a <b>virtual cluster</b> with one namespace</td><td>The company already runs EKS and wants Spark jobs to share that capacity and tooling</td></tr>
+    <tr><td><b>EMR Serverless</b></td><td>An application per framework and version; workers scale per job stage</td><td>Spark or Hive jobs with no cluster sizing; <b>pre-initialized capacity</b> keeps warm workers for jobs that must start in seconds</td></tr>
+    <tr><td>Managed Service for Apache Flink</td><td>The application code (not on the C03 service list)</td><td>Stateful real-time stream processing in Java, Scala, Python or SQL</td></tr>
+  </table></div>
+  <p>How <b>job bookmarks</b> work: Glue saves state after each successful run. For S3 sources it compares object <b>last-modified times</b>, for JDBC sources it uses one or more <b>bookmark key</b> columns, so the next run reads only what is new. Bookmarks are <b>disabled by default</b>; a job without them reprocesses everything and creates duplicates in the target.</p>
+  <div data-opt="Deep dive: job bookmark options and their traps">
+    <ul>
+      <li>Options: <b>Enable</b> (track and update state), <b>Disable</b> (default, full dataset every run), <b>Pause</b> (process a range between two run IDs without updating the state, useful for a controlled backfill).</li>
+      <li>Bookmarks work for JDBC sources, the Relationalize transform and S3 sources in JSON, CSV, Avro, XML, Parquet and ORC (Glue 1.0 and later).</li>
+      <li>An S3 object rewritten after a run has a new last-modified time and is processed again. Write sources once, or design the target to be idempotent (for example Iceberg <code>MERGE</code> on a business key).</li>
+      <li>In script code, each source needs a <code>transformation_ctx</code> and the job must call <code>job.commit()</code>, or the state is not saved.</li>
+      <li>Orchestrate multi-step batch with Glue workflows and triggers or Step Functions, which has direct Glue and EMR integrations (Day 3, Durable workflows).</li>
+    </ul>
+  </div>
+
+  <h3>Amazon Redshift in the pipeline</h3>
+  <div class="cmp"><div><h4>Provisioned RA3 clusters</h4><ul>
+    <li><b>Managed storage</b>: data lives in Redshift managed storage backed by S3, with local caching, so you size nodes for compute and pay storage separately.</li>
+    <li>Best for steady, heavy, predictable use where reserved nodes pay off.</li>
+  </ul></div><div><h4>Redshift Serverless</h4><ul>
+    <li>Capacity in <b>Redshift Processing Units (RPUs)</b>, 16 GB of memory each; base capacity defaults to <b>128 RPUs</b> and is adjustable from 4.</li>
+    <li>Scales automatically; you pay for compute while it is used. Best for spiky or unpredictable use.</li>
+  </ul></div></div>
+  <ul>
+    <li><b>Streaming ingestion</b> reads Kinesis Data Streams or MSK <b>straight into a materialized view</b>, with no S3 landing step, for near real-time dashboards.</li>
+    <li><b>Spectrum</b> queries the lake in place (Day 3, Data lake and lakehouse). <b>Data sharing</b> gives other clusters and workgroups, in other accounts or Regions, live read access with no copies (Day 3, Sharing data across accounts and partners).</li>
+    <li><b>Zero-ETL integrations</b> replicate Aurora MySQL and PostgreSQL, RDS, DynamoDB and some SaaS sources into Redshift with no pipeline to build or run.</li>
+    <li>Redshift can <b>write to Iceberg</b> tables (append GA 17 Nov 2025; DELETE, UPDATE and MERGE during 2026) <span class="chip v">2025-11</span>, so warehouse jobs can publish into the open lake.</li>
+  </ul>
+
+  <h3>Amazon AppFlow: SaaS data without a pipeline</h3>
+  <p><b>AppFlow</b> runs managed two-way <b>flows</b> between SaaS apps (Salesforce, SAP, ServiceNow, Slack, Zendesk and others) and AWS (S3, Redshift, EventBridge). A flow maps fields and can <b>filter</b>, <b>mask</b> and validate them. It runs <b>on demand</b>, <b>on a schedule</b> (often incremental), or <b>on an event</b> in the source, such as a changed Salesforce record. Choose it over custom Lambda code against a SaaS API: AppFlow manages the connection, the API calls and the runs, so there is no code to maintain.</p>
+
+  <div class="anim" id="a-d3s16-build"></div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Land <b>everything raw in S3 first</b>, whatever the source, and build curated tables from there. Streaming feeds the few consumers that need seconds; batch rebuilds the rest. Raw data in S3 makes every pipeline replayable after a bug, which a stream with limited retention cannot promise.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Real time means Kinesis to EMR." EMR is a cluster you size; for per-record transforms, Lambda or Firehose is less to run, and Glue streaming or Flink handle stateful logic.</li>
+    <li>"MSK Serverless is Kafka with everything." It requires IAM access control and does not support Kafka ACLs.</li>
+    <li>"Glue jobs remember what they processed." Only with job bookmarks enabled; the default reprocesses everything.</li>
+    <li>"Getting Aurora data into Redshift needs DMS or Glue." Zero-ETL replicates it with no pipeline.</li>
+    <li>"Lambda writing each record to S3 is fine." It creates millions of tiny objects; batch with the batching window, or use Firehose buffering.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "existing Kafka producers", "Kafka Connect" &rarr; MSK (Serverless for least ops, Express brokers for fast scaling). "Clickstream, least operational overhead, query with SQL" &rarr; Kinesis plus Firehose or Lambda, S3, Glue, Athena. "Existing EKS cluster for Spark" &rarr; EMR on EKS. "Spark without managing clusters" &rarr; Glue or EMR Serverless. "Process only new files each night" &rarr; Glue job bookmarks. "Salesforce data into S3 or Redshift" &rarr; AppFlow. "Aurora or DynamoDB data in Redshift within seconds, no pipeline" &rarr; zero-ETL. "Dashboards on streaming data in the warehouse" &rarr; Redshift streaming ingestion.</li>
+    <li><b>Usual distractors:</b> a self-managed Kafka or Spark cluster on EC2; EMR on EC2 for a small nightly job; custom Lambda polling a SaaS API; DMS when zero-ETL is supported; Snowball for ongoing data.</li>
+    <li><b>Deciding detail:</b> the API the producers already use (Kafka or not), the latency the consumer truly needs, and whether the stem rewards control or least operations.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Glue ETL or EMR Serverless for Spark batch?</dt><dd>Both are serverless Spark. Glue adds the catalog, crawlers, bookmarks and visual authoring; EMR Serverless gives EMR release versions and open source framework control. Teams already on EMR usually pick EMR Serverless; lake ETL teams usually pick Glue.</dd>
+    <dt>When is Firehose enough and when do I need Lambda or Flink?</dt><dd>Firehose is enough for delivery with light per-record changes and format conversion. Lambda fits custom per-record logic. Windows, joins across streams and stateful aggregation need Glue streaming or Flink.</dd>
+    <dt>Kinesis or MSK for a brand new system?</dt><dd>Kinesis unless something needs Kafka: its API, connectors or portability. MSK Serverless narrows the operations gap but still means Kafka clients, topics and partitions.</dd>
+    <dt>How do I stop a nightly job from double-loading after a retry?</dt><dd>Bookmarks avoid rereading old input, but a failed run that wrote half its output can still duplicate. Write the target with Iceberg <code>MERGE</code> or overwrite whole partitions so a rerun gives the same result.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: design a pipeline for app clickstream that dashboards need within a minute and analysts query in SQL, and say when you would use MSK or EMR instead, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Apps write to Kinesis Data Streams with a partition key such as session ID. Firehose, or Lambda with a batching window, writes Parquet into a partitioned raw zone in S3; Glue catalogs it and builds curated Iceberg tables, and analysts query them in Athena under Lake Formation. For the one-minute dashboard, Redshift streaming ingestion reads the same stream into a materialized view. Everything is serverless. I would use MSK instead of Kinesis if producers already use the Kafka API or Kafka Connect, and EMR (on EKS if we already run EKS, Serverless if we do not want clusters) for heavy Spark jobs that need EMR versions or tuning beyond Glue.</div></div>
+  <div class="quiz" data-q="d3s16"></div>
+</section>

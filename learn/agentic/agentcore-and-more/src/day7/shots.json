@@ -1,0 +1,22 @@
+[
+ ["d7-01-top.png", "day7.html", "", "1440,900"],
+ ["d7-02-obs.png", "day7.html", "el=dg-d7obs&n=4", "1440,900"],
+ ["d7-03-obs-3p-dark.png", "day7.html", "el=dg-d7obs&slot=host:thirdparty&n=4&dark=1&adark=1", "1440,900"],
+ ["d7-04-trace.png", "day7.html", "el=a-d7trace&n=8", "1440,900"],
+ ["d7-06-eval.png", "day7.html", "el=dg-d7eval&n=7", "1440,900"],
+ ["d7-08-gate.png", "day7.html", "el=a-d7gate&n=5", "1440,900"],
+ ["d7-09-threats.png", "day7.html", "el=w-d7threats&dark=1", "1440,900"],
+ ["d7-10-inject.png", "day7.html", "el=a-d7inject&n=5", "1440,900"],
+ ["d7-11-hops.png", "day7.html", "el=w-d7hops", "1440,900"],
+ ["d7-12-trifecta.png", "day7.html", "el=a-d7trifecta&n=2&dark=1", "1440,900"],
+ ["d7-13-scope.png", "day7.html", "el=w-d7scope&click=.btn:nth-child(3)", "1440,900"],
+ ["d7-14-tenant-pool.png", "day7.html", "el=dg-d7tenant&n=3", "1440,900"],
+ ["d7-15-tenant-silo-dark.png", "day7.html", "el=dg-d7tenant&slot=iso:silo&n=3&dark=1&adark=1", "1440,900"],
+ ["d7-16-tenant-bridge.png", "day7.html", "el=dg-d7tenant&slot=iso:bridge&n=6", "1440,900"],
+ ["d7-17-tenant-anim.png", "day7.html", "el=a-d7tenant&n=6", "1440,900"],
+ ["d7-18-cost.png", "day7.html", "el=w-d7cost", "1440,900"],
+ ["d7-19-throttle.png", "day7.html", "el=a-d7throttle&n=5&dark=1", "1440,900"],
+ ["d7-20-870.png", "day7.html", "el=dg-d7tenant&dark=1", "870,900"],
+ ["d7-21-phone.png", "day7.html", "el=a-d7trace&n=8", "390,844"],
+ ["d7-22-phone-cost.png", "day7.html", "el=w-d7cost&dark=1", "390,844"]
+]

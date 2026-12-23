@@ -1,0 +1,103 @@
+<!-- ================= D1S12 VPC BUILDING BLOCKS ================= -->
+<section class="sec" id="d1s12" data-title="VPC building blocks" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>VPC building blocks: subnets, routes, gateways, filters and endpoints</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a VPC is your private IP network in one Region, and almost every behaviour you see in it (public or private, which path a packet takes, what it costs) comes from <b>route tables</b>, with security groups and network ACLs deciding only whether a packet is allowed.</p>
+
+  <h3>Why it matters</h3>
+  <p>Every SAP scenario runs inside VPCs, and many questions hinge on one small mechanism: a missing route, a stateless rule that drops return traffic, or S3 traffic paying NAT gateway fees it does not need to pay. If you can trace a packet through route tables and filters in your head, most network answers become obvious.</p>
+
+  <h3>The VPC, subnets and route tables</h3>
+  <ul>
+    <li>A <b>VPC</b> lives in <b>one Region</b> and has at least one IPv4 CIDR block (size and planning rules are in the next section).</li>
+    <li>A <b>subnet</b> is a slice of that CIDR and sits <b>entirely in one Availability Zone</b>. For high availability you build the same subnet tiers in two or three AZs.</li>
+    <li>Every subnet is associated with exactly one <b>route table</b> (the VPC's main route table unless you choose another). Every route table has a <b>local</b> route for the VPC CIDR, so all subnets can reach each other.</li>
+    <li>The VPC router picks the <b>most specific</b> matching route (longest prefix match). A /24 route beats 0.0.0.0/0.</li>
+  </ul>
+  <p><b>Public or private is a routing fact, not a setting.</b> A subnet is <b>public</b> when its route table has a route to an <b>internet gateway</b> (IGW). It is <b>private</b> when it has no such route, and <b>isolated</b> when it has no route outside the VPC at all. An instance in a public subnet still needs a public IPv4 address (or an IPv6 address) to talk to the internet; an instance in a private subnet cannot reach the internet even if it has a public IP.</p>
+
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="6" y="6" width="138" height="84" rx="6" style="fill:none;stroke:#8C4FFF;stroke-width:2"/><text x="12" y="20" class="m">VPC 10.0.0.0/16</text><rect class="bx" x="14" y="28" width="56" height="54" rx="4"/><text x="42" y="46" text-anchor="middle">AZ a</text><text x="42" y="62" class="m" text-anchor="middle">10.0.1.0/24</text><rect class="bx" x="80" y="28" width="56" height="54" rx="4"/><text x="108" y="46" text-anchor="middle">AZ b</text><text x="108" y="62" class="m" text-anchor="middle">10.0.2.0/24</text></svg></div><div><h4>VPC and subnets</h4><p>The VPC spans the Region; each subnet lives in one AZ. Subnet CIDRs come from the VPC CIDR and cannot overlap each other.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="10" width="134" height="76" rx="4"/><text x="14" y="26" class="m">Destination</text><text x="90" y="26" class="m">Target</text><line x1="8" y1="32" x2="142" y2="32" style="stroke:var(--line2)"/><text x="14" y="48">10.0.0.0/16</text><text x="90" y="48">local</text><text x="14" y="66">0.0.0.0/0</text><text x="90" y="66">igw-...</text><text x="14" y="82" class="m">most specific route wins</text></svg></div><div><h4>Route table</h4><p>Rules for traffic <b>leaving</b> a subnet: destination CIDR and target. The local route is always there. Longest prefix match decides.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="45" y="30" width="60" height="36" rx="5" style="fill:#8C4FFF"/><text x="75" y="52" class="w" text-anchor="middle">IGW</text><line x1="75" y1="30" x2="75" y2="8" style="stroke:var(--muted);stroke-width:1.5"/><text x="80" y="14" class="m">internet</text><line x1="75" y1="66" x2="75" y2="88" style="stroke:var(--muted);stroke-width:1.5"/><text x="80" y="86" class="m">public subnet</text></svg></div><div><h4>Internet gateway</h4><p>Free, highly available, attached to one VPC. Does the 1:1 translation between an instance's private IPv4 and its public IPv4. Both directions can start connections.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="34" width="44" height="28" rx="4" style="fill:#ED7100"/><text x="30" y="52" class="w" text-anchor="middle">EC2</text><rect x="62" y="34" width="44" height="28" rx="4" style="fill:#8C4FFF"/><text x="84" y="52" class="w" text-anchor="middle">NAT</text><rect x="116" y="34" width="28" height="28" rx="4" style="fill:#8C4FFF"/><text x="130" y="52" class="w" text-anchor="middle">IGW</text><line x1="52" y1="48" x2="62" y2="48" style="stroke:var(--muted);stroke-width:2"/><line x1="106" y1="48" x2="116" y2="48" style="stroke:var(--muted);stroke-width:2"/><text x="75" y="80" class="m" text-anchor="middle">outbound only</text></svg></div><div><h4>NAT gateway</h4><p>Lets private instances start <b>outbound</b> connections; the internet cannot start one back. Billed per hour and <b>per GB processed</b>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="12" width="130" height="72" rx="10" style="fill:none;stroke:#DD344C;stroke-width:2;stroke-dasharray:5 3"/><rect x="50" y="34" width="50" height="28" rx="4" style="fill:#ED7100"/><text x="75" y="52" class="w" text-anchor="middle">ENI</text><text x="16" y="28" class="m">SG: allow only</text><text x="16" y="78" class="m">stateful</text></svg></div><div><h4>Security group</h4><p>Stateful filter on a network interface. Allow rules only; replies to allowed traffic return automatically. Rules can reference other security groups.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="10" width="134" height="76" rx="4"/><text x="14" y="26">100 ALLOW 443</text><text x="14" y="42">200 DENY 203.0.113.0/24</text><text x="14" y="58">*   DENY all</text><text x="14" y="78" class="m">in order, stateless, per subnet</text></svg></div><div><h4>Network ACL</h4><p>Stateless filter at the subnet edge. Allow <b>and</b> deny rules, checked in rule-number order. Return traffic needs its own rule.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="40" y="22" width="70" height="30" rx="15" style="fill:#8C4FFF"/><text x="75" y="42" class="w" text-anchor="middle">EIP</text><text x="75" y="68" text-anchor="middle">203.0.113.25</text><text x="75" y="84" class="m" text-anchor="middle">$0.005 per hour, used or idle</text></svg></div><div><h4>Elastic IP</h4><p>A static public IPv4 address you own until you release it. Every public IPv4 address is billed, attached or idle.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="34" width="40" height="28" rx="4" style="fill:#ED7100"/><text x="28" y="52" class="w" text-anchor="middle">EC2</text><rect x="58" y="34" width="40" height="28" rx="4" style="fill:#8C4FFF"/><text x="78" y="52" class="w" text-anchor="middle">vpce</text><rect x="108" y="34" width="36" height="28" rx="4" style="fill:#7AA116"/><text x="126" y="52" class="w" text-anchor="middle">S3</text><line x1="48" y1="48" x2="58" y2="48" style="stroke:var(--muted);stroke-width:2"/><line x1="98" y1="48" x2="108" y2="48" style="stroke:var(--muted);stroke-width:2"/><text x="75" y="80" class="m" text-anchor="middle">a route, no ENI, free</text></svg></div><div><h4>Gateway endpoint</h4><p>A route-table target for <b>S3 and DynamoDB</b> in the same Region. No hourly or per-GB charge. Not usable from on-premises or other Regions.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="14" width="80" height="68" rx="4"/><text x="14" y="28" class="m">subnet</text><rect x="22" y="40" width="52" height="28" rx="4" style="fill:#8C4FFF"/><text x="48" y="58" class="w" text-anchor="middle">ENI 10.0.2.9</text><rect x="104" y="40" width="40" height="28" rx="4" style="fill:#E7157B"/><text x="124" y="58" class="w" text-anchor="middle">SQS</text><line x1="74" y1="54" x2="104" y2="54" style="stroke:var(--muted);stroke-width:2"/></svg></div><div><h4>Interface endpoint</h4><p>An <b>ENI with a private IP</b> in your subnet, powered by AWS PrivateLink. Works for most AWS services, reachable over VPN, Direct Connect and peering. Billed per hour per AZ and per GB.</p></div></div>
+  </div>
+
+  <h3>NAT gateway: zonal and Regional</h3>
+  <div class="cmp">
+    <div><h4>Zonal NAT gateway (classic)</h4><ul>
+      <li>Created in <b>one AZ</b>, in a public subnet, with an Elastic IP. Redundant inside that AZ only.</li>
+      <li>If its AZ fails, private subnets in other AZs that route to it lose internet access. AWS advice: <b>one NAT gateway per AZ</b> and route each private subnet to the one in its own AZ (this also avoids inter-AZ data charges).</li>
+      <li>5 Gbps, scaling automatically to 100 Gbps. You cannot attach a security group to it.</li>
+    </ul></div>
+    <div><h4>Regional NAT gateway <span class="chip v">Nov 2025</span></h4><ul>
+      <li>One NAT gateway that <b>expands and contracts across AZs</b> as your workloads appear in them.</li>
+      <li>Needs <b>no public subnet</b>; no route-table edits when you add an AZ.</li>
+      <li>Billed per <b>active AZ-hour</b> plus the same per-GB processing.</li>
+    </ul></div>
+  </div>
+  <p><b>Cost angle</b> (US East pricing example): <b>$0.045 per NAT gateway-hour plus $0.045 per GB processed</b>, whatever the destination, plus normal data transfer. That per-GB fee is what makes NAT gateways expensive for heavy S3 or ECR traffic. Day 4 covers network cost in depth.</p>
+
+  <h3>Security groups vs network ACLs</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Security group</th><th>Network ACL</th></tr>
+    <tr><td class="nw">Applies to</td><td>Network interfaces (instances, endpoints, load balancers)</td><td>A whole subnet</td></tr>
+    <tr><td class="nw">State</td><td><b>Stateful</b>: return traffic is allowed automatically</td><td><b>Stateless</b>: return traffic (ephemeral ports) needs an explicit rule</td></tr>
+    <tr><td class="nw">Rules</td><td><b>Allow only</b>; all rules are evaluated</td><td><b>Allow and deny</b>; evaluated in rule-number order, first match wins</td></tr>
+    <tr><td class="nw">References</td><td>CIDRs, prefix lists, <b>other security groups</b></td><td>CIDRs only (no security groups, no prefix lists)</td></tr>
+    <tr><td class="nw">Default</td><td>Your main control in most designs</td><td>Default NACL allows everything; AWS positions NACLs as a coarse, secondary guard rail</td></tr>
+  </table></div>
+  <p>The one job only a NACL can do: <b>deny</b> a specific CIDR (for example a known bad range) at the subnet edge, because security groups cannot express "deny".</p>
+
+  <h3>Public IPv4 addresses and Elastic IPs</h3>
+  <p>Since <b>1 Feb 2024</b> every public IPv4 address costs <b>$0.005 per hour</b>, whether it is attached or idle: EC2 public IPs, Elastic IPs (including the one on a NAT gateway), RDS public addresses, Global Accelerator, VPN tunnel endpoints. Addresses you bring yourself (<b>BYOIP</b>) are not charged. <b>IPAM Public IP Insights</b> shows where they are. Design consequence: keep instances private behind load balancers and NAT, and look at IPv6 (section after next).</p>
+
+  <h3>VPC endpoints: reach AWS services without the internet path</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Gateway endpoint</th><th>Interface endpoint (PrivateLink)</th></tr>
+    <tr><td class="nw">Services</td><td><b>S3 and DynamoDB</b> only</td><td>Most AWS services (also S3 and DynamoDB), plus partner and your own services</td></tr>
+    <tr><td class="nw">How it works</td><td>A route in chosen route tables: destination = the service's <b>prefix list</b>, target = the endpoint</td><td>An ENI with a private IP in each chosen subnet; private DNS makes the normal service name resolve to it</td></tr>
+    <tr><td class="nw">Reachable from</td><td>Only the VPC itself, same Region</td><td>The VPC, on-premises over VPN or Direct Connect, peered or TGW-connected VPCs</td></tr>
+    <tr><td class="nw">Price</td><td><b>Free</b> (no hourly, no per-GB charge)</td><td>About <b>$0.01 per hour per AZ</b> plus <b>$0.01 per GB</b> (first PB, tiered after)</td></tr>
+    <tr><td class="nw">Access control</td><td colspan="2">Both support <b>endpoint policies</b> (you met them in the data perimeter section) and the <code>aws:SourceVpce</code> condition in bucket policies.</td></tr>
+  </table></div>
+  <p>You can run both for S3 in one VPC: in-VPC clients use the free gateway endpoint, on-premises clients use the interface endpoint.</p>
+  <div class="anim" id="a-d1s12-s3path"></div>
+
+  <h3>See and guard: Flow Logs and Block Public Access</h3>
+  <ul>
+    <li><b>VPC Flow Logs</b> record metadata about IP traffic (addresses, ports, protocol, bytes, ACCEPT or REJECT) for a VPC, a subnet or one interface. They go to <b>CloudWatch Logs, S3 or Firehose</b>, are collected outside the traffic path (no latency impact) and are billed as vended logs. Transit Gateway has its own flow logs.</li>
+    <li><b>VPC Block Public Access</b> <span class="chip v">Nov 2024</span> is an account-level, per-Region switch that blocks internet traffic through internet gateways and egress-only internet gateways <b>regardless of routes and security groups</b>. Modes: <b>bidirectional</b> (block in and out) or <b>ingress-only</b> (outbound through NAT gateways and egress-only IGWs still works). <b>Exclusions</b> exempt chosen VPCs or subnets. It can be rolled out across the organization.</li>
+  </ul>
+
+  <div data-opt="Deep dive: why stateless NACLs break things">
+    <p>A client in the internet connects to your web server on port 443. The reply goes back to the client's <b>ephemeral port</b>, a random high port. A security group lets the reply out automatically because it tracks the connection. A NACL does not track anything: its <b>outbound</b> rules must allow the high port range, or every reply is dropped and the connection hangs.</p>
+    <p>The same happens on the subnet that holds a NAT gateway: NAT gateways use ports <b>1024-65535</b>, so the NACL on that subnet must allow those ports. A common exam trap is a NACL that allows inbound 443 and outbound 443 only; the fix is to allow outbound ephemeral ports, not to add a security group rule.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Standard pattern: per AZ a small public subnet (load balancers, zonal NAT gateway if used), a private app subnet and an isolated data subnet. Add the <b>S3 and DynamoDB gateway endpoints</b> to every private route table on day one: free, and it removes the largest NAT gateway charge.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"A subnet is public because its instances have public IPs." No: only a route to an internet gateway makes it public.</li>
+    <li>"A NAT gateway protects instances like a firewall." It only prevents inbound connection setup. Filtering is the job of security groups, NACLs and (later today) Network Firewall.</li>
+    <li>"Gateway endpoints work from on-premises over Direct Connect." No: they are a route-table entry inside one VPC. On-premises clients need an interface endpoint.</li>
+    <li>"S3 traffic through a NAT gateway goes over the public internet." It leaves through the internet gateway but stays on the AWS network; the problem is the NAT processing charge and the missing private path for perimeter policies.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "private subnets download large amounts of data from S3" or "NAT gateway charges are high" points to a <b>gateway endpoint</b>; "must not traverse the internet" plus "on-premises" points to an <b>interface endpoint</b>; "block a specific IP range" points to a <b>NACL deny</b>; "no VPC may ever be reachable from the internet" points to <b>VPC Block Public Access</b>.</li>
+    <li><b>Usual distractors:</b> a security group "deny" rule (does not exist), a NAT instance (more operational work), an interface endpoint where the free gateway endpoint does the job, one NAT gateway shared by all AZs when the stem asks for AZ resilience.</li>
+    <li><b>Deciding detail:</b> stateful vs stateless, and which route is most specific.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Why does the gateway endpoint win over 0.0.0.0/0?</dt><dd>Its route uses the S3 prefix list, which holds S3's specific address ranges for the Region. Those are more specific than 0.0.0.0/0, so longest prefix match chooses the endpoint for S3 and the default route for everything else.</dd>
+    <dt>Can I attach a security group to a gateway endpoint or a NAT gateway?</dt><dd>No. For a gateway endpoint the instance's own security group must allow outbound to the S3 prefix list. Interface endpoints do take security groups, because they are ENIs.</dd>
+    <dt>Does Block Public Access replace security groups?</dt><dd>No. It is a coarse, authoritative guard rail against internet exposure. Security groups still control traffic inside and between VPCs.</dd>
+    <dt>Do Flow Logs show packet contents?</dt><dd>No, only metadata per flow. They are for troubleshooting rejected traffic and for security analysis, not deep packet inspection.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how a packet from a private instance reaches S3, and what changes when you add a gateway endpoint.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The instance sends to an S3 public address. The VPC router checks the private subnet's route table: the local route does not match, so 0.0.0.0/0 sends it to the NAT gateway. The NAT gateway translates the source and its public subnet's route table sends it to the internet gateway, which uses the NAT gateway's Elastic IP; the traffic stays on the AWS network but pays $0.045 per GB of NAT processing. When I add an S3 gateway endpoint to the private route table, a prefix-list route appears. It is more specific than 0.0.0.0/0, so S3 traffic goes straight to the endpoint at no charge, while other internet traffic still uses NAT. On-premises clients cannot use that endpoint; they need an interface endpoint.</div></div>
+  <div class="quiz" data-q="d1s12"></div>
+</section>

@@ -1,0 +1,112 @@
+<!-- ================= D3S15 DATA LAKE AND LAKEHOUSE ================= -->
+<section class="sec" id="d3s15" data-title="Data lake and lakehouse" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Data lake and lakehouse: S3, the Glue Data Catalog, Lake Formation and Apache Iceberg</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a data lake keeps open-format files in <b>S3</b>, the <b>AWS Glue Data Catalog</b> turns them into databases and tables, <b>AWS Lake Formation</b> grants database-style permissions down to columns, rows and cells, and <b>Apache Iceberg</b> (self-managed or as <b>Amazon S3 Tables</b>) adds transactions, schema evolution and time travel so many engines can share one copy of the data.</p>
+  <h3>Why it matters</h3>
+  <p>Skill 1.5.1 asks you to design a data lake or lakehouse. Real stems mix four questions: where the data lives, how engines find it, who may see which columns or rows, and how updates stay consistent. The wrong answers usually copy data into a second store, or secure it with S3 bucket policies when the requirement is column or row level.</p>
+
+  <h3>From files in a bucket to a data lake</h3>
+  <p>A <b>data lake</b> is one storage layer (S3) that holds raw and refined data in <b>open formats</b>, read by many engines. Most designs split it into <b>zones</b>, often separate buckets or prefixes with their own permissions and lifecycle rules:</p>
+  <div class="arch"><svg viewBox="0 0 900 250" role="img" aria-label="Data lake zones on S3 with a shared catalog">
+    <rect x="20" y="30" width="130" height="64" rx="8" fill="#ED7100"/><text class="w" x="85" y="57" text-anchor="middle">Sources</text><text class="w" x="85" y="76" text-anchor="middle" font-size="12">apps, DBs, SaaS</text>
+    <rect x="200" y="30" width="170" height="64" rx="8" fill="#7AA116"/><text class="w" x="285" y="55" text-anchor="middle">1 Raw zone</text><text class="w" x="285" y="74" text-anchor="middle" font-size="12">as received: JSON, CSV</text>
+    <rect x="420" y="30" width="190" height="64" rx="8" fill="#7AA116"/><text class="w" x="515" y="55" text-anchor="middle">2 Curated zone</text><text class="w" x="515" y="74" text-anchor="middle" font-size="12">cleaned, Parquet or Iceberg</text>
+    <rect x="660" y="30" width="220" height="64" rx="8" fill="#7AA116"/><text class="w" x="770" y="55" text-anchor="middle">3 Consumption zone</text><text class="w" x="770" y="74" text-anchor="middle" font-size="12">aggregates per use case</text>
+    <path class="ln" d="M150,62 L198,62" marker-end="url(#va)"/><path class="ln" d="M370,62 L418,62" marker-end="url(#va)"/><path class="ln" d="M610,62 L658,62" marker-end="url(#va)"/>
+    <rect x="200" y="130" width="680" height="44" rx="8" fill="#8C4FFF"/><text class="w" x="540" y="157" text-anchor="middle">AWS Glue Data Catalog: databases, tables, schemas, S3 locations, partitions</text>
+    <rect x="200" y="190" width="680" height="44" rx="8" fill="#DD344C"/><text class="w" x="540" y="217" text-anchor="middle">AWS Lake Formation: grants on catalog objects, LF-tags, data filters</text>
+    <rect x="20" y="130" width="130" height="104" rx="8" fill="#8C4FFF"/><text class="w" x="85" y="170" text-anchor="middle">Athena, EMR,</text><text class="w" x="85" y="188" text-anchor="middle">Glue, Redshift</text><text class="w" x="85" y="206" text-anchor="middle">Spectrum</text>
+    <path class="ln" d="M150,170 L198,160" marker-end="url(#va)"/>
+  </svg><div class="cap2">Data moves left to right through the zones; every engine finds tables through one catalog and is authorized by one permission layer.</div></div>
+  <ul>
+    <li><b>Raw</b> keeps data exactly as received, so you can reprocess it when logic changes. <b>Curated</b> holds cleaned, typed, deduplicated data. <b>Consumption</b> holds data shaped for one team or report.</li>
+    <li><b>Columnar formats</b> such as <b>Apache Parquet</b> (or ORC) store each column together with statistics, so an engine reads only the columns and row groups a query needs.</li>
+    <li><b>Partitioning</b> (for example by date in the S3 prefix) lets the engine skip whole folders.</li>
+    <li>Why it pays: Athena charges <b>5 USD per TB scanned</b> (10 MB minimum per query), and AWS states that compression, partitioning and columnar formats can cut that cost by <b>up to 90%</b>.</li>
+  </ul>
+
+  <h3>The AWS Glue Data Catalog: the metadata layer</h3>
+  <p>Files have no names an engine understands. The <b>Data Catalog</b> stores <b>databases</b> (containers) and <b>tables</b>: column names and types, the format, the S3 location and the partitions. Athena, Glue ETL, EMR and Redshift Spectrum all read it, so you define a table once and every engine sees the same one.</p>
+  <ul>
+    <li>A <b>crawler</b> connects to a data store, runs <b>classifiers</b> (custom first, then built-in for JSON, CSV, Avro and others) to infer format and schema, groups files into tables or partitions, and writes the result to the catalog. Schedule it, or skip it and create tables with DDL or from ETL jobs.</li>
+    <li>Iceberg tables keep their own metadata files; the catalog stores a <b>pointer</b> to the current one (see below).</li>
+  </ul>
+  <h3>Lake Formation: database-style permissions on the lake</h3>
+  <p>Without Lake Formation, access is IAM policies plus S3 bucket policies: you can allow a prefix, but not "these columns" or "rows where country = 'DE'". <b>Lake Formation</b> adds a grant/revoke model, like a relational database, on catalog objects, and enforces it for the data underneath.</p>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="20" y="22" width="110" height="50" rx="8" fill="#7AA116"/><text class="w" x="75" y="45" text-anchor="middle" font-size="11">s3://lake/curated/</text><text class="w" x="75" y="61" text-anchor="middle" font-size="10">registered</text><text class="m" x="75" y="90" text-anchor="middle" font-size="10">LF holds the key</text></svg></div><div><h4>Registered location</h4><p>You <b>register</b> an S3 location with a role that Lake Formation uses. Users then need <b>no S3 permissions</b> of their own for that data.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="14" y="24" width="56" height="44" rx="6"/><text class="m" x="42" y="43" text-anchor="middle" font-size="10">Analyst</text><text class="m" x="42" y="57" text-anchor="middle" font-size="10">role</text><path class="ln" d="M70,46 L86,46" marker-end="url(#va)"/><rect x="88" y="24" width="52" height="44" rx="6" fill="#8C4FFF"/><text class="w" x="114" y="43" text-anchor="middle" font-size="10">SELECT</text><text class="w" x="114" y="57" text-anchor="middle" font-size="10">orders</text></svg></div><div><h4>Named-resource grant</h4><p><code>SELECT</code>, <code>INSERT</code>, <code>ALTER</code> and others on a database, table or column list, granted to an IAM role, user, SAML group or account.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="12" y="18" width="60" height="26" rx="5" fill="#DD344C"/><text class="w" x="42" y="35" text-anchor="middle" font-size="10">dom=sales</text><rect x="12" y="52" width="60" height="26" rx="5" fill="#DD344C"/><text class="w" x="42" y="69" text-anchor="middle" font-size="10">cls=pii</text><path class="ln" d="M74,48 L92,48" marker-end="url(#va)"/><rect class="bx" x="94" y="20" width="46" height="56" rx="6"/><text class="m" x="117" y="44" text-anchor="middle" font-size="10">100s of</text><text class="m" x="117" y="58" text-anchor="middle" font-size="10">tables</text></svg></div><div><h4>LF-tags (LF-TBAC)</h4><p>Key-value tags on databases, tables and columns; you grant on a <b>tag expression</b>. New tables with the tag are covered with no new grant. LF-tags are <b>not IAM tags</b>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><g fill="#8C4FFF"><rect x="20" y="14" width="26" height="16"/><rect x="50" y="14" width="26" height="16"/><rect x="20" y="34" width="26" height="16"/><rect x="50" y="54" width="26" height="16"/><rect x="20" y="54" width="26" height="16"/></g><rect class="bx" x="80" y="14" width="26" height="16"/><rect class="bx" x="50" y="34" width="26" height="16"/><rect class="bx" x="80" y="34" width="26" height="16"/><rect class="bx" x="80" y="54" width="26" height="16"/><text class="m" x="75" y="90" text-anchor="middle" font-size="10">only some cells visible</text></svg></div><div><h4>Data filters</h4><p>A column list plus a <b>row filter expression</b>: column-, row- or <b>cell-level</b> security. Filters apply to reads only, so they are granted with <code>SELECT</code>.</p></div></div>
+  </div>
+  <p><b>How enforcement works (credential vending):</b> an integrated engine (Athena, Glue, EMR, Redshift Spectrum) asks the catalog for the table. The catalog checks Lake Formation and returns <b>only the metadata the user may see</b>. For a registered location, Lake Formation then gives the engine <b>temporary credentials</b> to read the files, and the engine applies the column, row and cell filters before returning results. If the location is not registered, the engine reads S3 directly and ordinary IAM and bucket policies decide.</p>
+  <div class="anim" id="a-d3s15-query"></div>
+  <p><b>Hybrid access mode</b> solves the migration problem. By default every catalog object grants <code>IAMAllowedPrincipals</code> full access, which means "IAM decides". Registering a location in hybrid access mode lets you <b>opt in</b> chosen principals to Lake Formation permissions (they then need both LF and IAM permissions), while every other principal keeps working with its existing IAM and S3 policies. You move workloads one at a time instead of breaking them all on cut-over day.</p>
+  <div class="callout first"><b class="h">First look: sharing the lake with other accounts</b>Lake Formation grants (named resources, LF-tags or data filters) can be given to <b>other accounts, an organization or OU</b>; Lake Formation uses <b>AWS RAM</b> to share them, and the consumer account's data lake administrator grants onward. The full design, with Clean Rooms, is in <b>Day 3, Sharing data across accounts and partners</b>.</div>
+
+  <h3>Why table formats: Apache Iceberg</h3>
+  <p>A folder of Parquet files is not a real table. Writers add files one by one, so a reader can see half a write; there is no atomic commit, an update means rewriting whole partitions, and renaming a column breaks old files. <b>Apache Iceberg</b> is an open <b>table format</b>: a set of metadata files that says exactly which data files form the table at each moment.</p>
+  <ul>
+    <li><b>Snapshots and atomic commits (ACID):</b> each write creates a new snapshot listing its data files, then swaps the catalog pointer to the new metadata in one step. Readers see the old table or the new one, never a mix. Concurrent writers use <b>optimistic locking</b> in the Glue Data Catalog.</li>
+    <li><b>Row-level changes:</b> <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code> and <code>MERGE INTO</code>, which make GDPR deletes and change-data upserts practical.</li>
+    <li><b>Schema and partition evolution:</b> columns are tracked by ID, so add, rename or drop is a metadata change; the partition scheme can change without rewriting old data.</li>
+    <li><b>Time travel:</b> query an older snapshot, for example <code>SELECT ... FROM orders FOR TIMESTAMP AS OF TIMESTAMP '2026-12-01 00:00:00 UTC'</code> in Athena, to audit or reproduce a report.</li>
+    <li><b>The price:</b> every small commit adds files and every snapshot keeps old files alive. Tables need <b>compaction</b> (merge small files), <b>snapshot expiration</b> and <b>orphan file removal</b>, or queries slow down and storage grows.</li>
+  </ul>
+  <div class="tw"><table class="t">
+    <tr><th>Engine</th><th>What it does with Iceberg</th></tr>
+    <tr><td>Amazon Athena</td><td>Reads, time travel, <code>INSERT</code>/<code>UPDATE</code>/<code>DELETE</code>/<code>MERGE</code>, <code>OPTIMIZE</code> and <code>VACUUM</code>. Creates and works on Iceberg <b>v2</b> tables only.</td></tr>
+    <tr><td>AWS Glue and Amazon EMR (Spark)</td><td>Full read and write from ETL jobs; the usual engine for large merges and backfills.</td></tr>
+    <tr><td>Amazon Redshift</td><td>Reads Iceberg through the catalog. <b>Writes</b> GA 17 Nov 2025 (append), with <code>DELETE</code>, <code>UPDATE</code>, <code>MERGE</code> and v3 tables added during 2026 <span class="chip v">2025-11</span></td></tr>
+    <tr><td>Amazon Data Firehose</td><td>Delivers streams straight into Iceberg tables and S3 Tables (Day 3, Streaming and batch pipelines).</td></tr>
+  </table></div>
+  <div data-opt="Deep dive: what an Iceberg commit looks like in S3">
+    <p>An Iceberg table is a tree. The catalog entry points to the current <b>metadata file</b> (schema, partition spec, list of snapshots). Each snapshot points to a <b>manifest list</b>; each manifest lists <b>data files</b> with per-column statistics (min, max, null counts) and partition values.</p>
+    <p>A writer writes new data files and manifests, writes a new metadata file, then asks the catalog to change the pointer <b>only if it still points to the version it started from</b>. If another writer won, it retries on top of the new version. That conditional swap is the whole transaction. It is also why Athena supports only Glue optimistic locking: another lock implementation could let two writers both "win".</p>
+    <p>Query planning reads the manifests and skips files whose statistics cannot match the filter, so the engine often opens a few files out of thousands without listing S3 prefixes. Two Athena limits worth knowing: Athena does not run DDL on Iceberg tables registered with Lake Formation, and the <code>$files</code>, <code>$manifests</code>, <code>$partitions</code> and <code>$snapshots</code> metadata tables are blocked when row or cell filters apply, because Lake Formation does not evaluate them.</p>
+  </div>
+
+  <h3>Who maintains the table: S3 Tables or self-managed Iceberg</h3>
+  <div class="cmp"><div><h4>Amazon S3 Tables <span class="chip v">2024-12</span></h4><ul>
+    <li>A <b>table bucket</b> is a bucket type built for tables: namespaces and tables are AWS resources with <b>table-level permissions</b>.</li>
+    <li>S3 runs <b>compaction, snapshot management and unreferenced-file removal</b> for you, driven by policy.</li>
+    <li>AWS states <b>up to 3x faster query throughput</b> and <b>up to 10x higher transactions per second</b> than self-managed tables.</li>
+    <li>Engines reach it through the Glue Data Catalog (an <code>s3tablescatalog</code> federated catalog), with IAM or optional Lake Formation access control.</li>
+  </ul></div><div><h4>Iceberg in a general purpose bucket</h4><ul>
+    <li>You own the layout and can use any Iceberg tool, but you own the upkeep.</li>
+    <li>Glue Data Catalog <b>table optimizers</b> can do it for you if you turn them on: compaction (binpack, sort or Z-order), snapshot retention and orphan file deletion.</li>
+    <li>Or schedule Athena <code>OPTIMIZE ... REWRITE DATA USING BIN_PACK</code> and <code>VACUUM</code>, or Spark maintenance procedures.</li>
+    <li>Fits when tables already exist there or a tool needs plain bucket access.</li>
+  </ul></div></div>
+
+  <h3>Querying the lake: Athena, Redshift Spectrum and the lakehouse</h3>
+  <ul>
+    <li><b>Amazon Athena:</b> serverless SQL over catalog tables. Pay per TB scanned, or buy <b>Capacity Reservations</b> (billed per DPU-hour) for steady, predictable workloads.</li>
+    <li><b>Redshift Spectrum:</b> a Redshift cluster or Serverless workgroup queries S3 data through <b>external tables</b> (an external schema that points to the catalog) without loading it, and can <b>join</b> it with local warehouse tables. The S3 data must be in the <b>same Region</b>. Lake Formation can govern it.</li>
+    <li><b>Lakehouse</b> means warehouse-style SQL, transactions and governance directly on open lake tables, so the lake and the warehouse stop being two copies. <b>Amazon SageMaker Lakehouse</b> (GA 13 Mar 2025) gives unified access to S3 data lakes, Redshift and S3 Tables, and <b>SageMaker Unified Studio</b> is one studio over EMR, Glue, Athena, Redshift, Bedrock and SageMaker AI.</li>
+    <li><b>Zero-ETL integrations</b> replicate Aurora, RDS, DynamoDB and some SaaS sources into Redshift (and SageMaker lakehouse targets) with no pipeline to build (Day 3, Streaming and batch pipelines).</li>
+  </ul>
+
+  <div class="callout tip"><b class="h">Design tip</b>A strong default: <b>Iceberg tables</b> (in S3 Tables when you want AWS to do the upkeep) in a curated zone, <b>one Glue Data Catalog</b>, <b>Lake Formation with LF-tags</b> such as <code>domain</code> and <code>classification</code>, data filters for PII columns and regional rows, and analysts with <b>no direct S3 permissions</b>. Then any engine (Athena, EMR, Redshift) reads one copy under one set of rules.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Column-level security needs a separate copy of the table without the PII columns." Lake Formation column filters or data filters do it on one copy.</li>
+    <li>"S3 bucket policies can restrict rows." They work at object level; a row filter needs Lake Formation and an integrated engine.</li>
+    <li>"Enabling Lake Formation immediately locks out existing jobs." Objects keep <code>IAMAllowedPrincipals</code> until you change it, and hybrid access mode lets you opt principals in one at a time.</li>
+    <li>"Iceberg is a file format like Parquet." It is a table format: metadata over Parquet, ORC or Avro data files.</li>
+    <li>"Time travel is a backup." Snapshots exist only until they are expired; compaction and retention remove old ones.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "column-level", "row-level", "mask PII for some analysts" &rarr; Lake Formation data filters. "Hundreds of tables, permissions by classification" &rarr; LF-tags. "Adopt Lake Formation without disrupting existing IAM-based jobs" &rarr; hybrid access mode. "ACID", "upserts", "GDPR delete of rows", "query as of last week" &rarr; Iceberg. "Iceberg without compaction jobs" &rarr; S3 Tables. "Join warehouse tables with data in S3 without loading" &rarr; Redshift Spectrum. "Ad hoc SQL, no infrastructure" &rarr; Athena.</li>
+    <li><b>Usual distractors:</b> copying data into Redshift or a second bucket per audience; S3 bucket policies or S3 Access Points for row filtering; a Lambda that rewrites files for each team; Hive-style partitions in plain Parquet when the stem needs row updates.</li>
+    <li><b>Deciding detail:</b> who must be restricted at which grain (bucket, table, column, row) and whether data changes in place. Grain finer than a prefix means Lake Formation; changes in place mean a table format.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Plain Parquet or Iceberg for a new curated zone?</dt><dd>Iceberg, unless the data is append-only and never corrected. Updates, deletes, late data and schema changes are normal in curated data, and Iceberg handles them without rewriting partitions or confusing readers.</dd>
+    <dt>S3 Tables or Iceberg in my own bucket?</dt><dd>S3 Tables when you want maintenance handled and table-level permissions. Your own bucket when existing tables or tools depend on it; then turn on Glue table optimizers so the upkeep is still automatic.</dd>
+    <dt>Does Lake Formation replace IAM?</dt><dd>No. Principals still need IAM permissions to call Athena, Glue and Lake Formation APIs. Lake Formation replaces the S3 data permissions and adds fine-grained grants on catalog objects.</dd>
+    <dt>Why do analysts still see the S3 path but cannot read it?</dt><dd>Because Lake Formation vends credentials only to integrated engines. Direct <code>s3:GetObject</code> calls are judged by IAM and the bucket policy, which should not allow analysts at all.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain how an Athena query on an Iceberg table is authorized by Lake Formation and why Iceberg makes updates safe, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Athena asks the Glue Data Catalog for the table. The catalog checks Lake Formation and returns only the columns the user may see. Because the S3 location is registered, Lake Formation gives Athena temporary credentials to read the files, and Athena applies the row and cell filters before returning results. The user needs no S3 permissions. The table is Iceberg: its metadata lists exactly which data files form each snapshot. A write adds files and then swaps the catalog pointer to the new metadata in one conditional step, so readers never see half a write, updates and deletes are possible, and older snapshots allow time travel. Small files and old snapshots must be compacted and expired, which S3 Tables or Glue table optimizers do automatically.</div></div>
+  <div class="quiz" data-q="d3s15"></div>
+</section>

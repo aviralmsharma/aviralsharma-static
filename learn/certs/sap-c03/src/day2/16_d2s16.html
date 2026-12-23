@@ -1,0 +1,91 @@
+<!-- ================= D2S16 S3 AT SCALE ================= -->
+<section class="sec" id="d2s16" data-title="S3 at scale" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>S3 at scale: request rates, parallel transfers, replication, Multi-Region Access Points and access for thousands</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> S3 scales <b>out, not up</b>: spread keys over many prefixes, move big objects as parallel parts and ranges, replicate asynchronously (with an SLA if you add RTC), and manage billions of objects and thousands of users with Batch Operations, access points and Access Grants.</p>
+
+  <h3>Why it matters</h3>
+  <p>At scale the exam asks why uploads are slow, why a fleet gets <b>503 Slow Down</b>, how to keep a second Region within 15 minutes, or how 400 teams share one data lake with least privilege. Each has one mechanism behind it.</p>
+
+  <h3>Request rates per partitioned prefix</h3>
+  <ul>
+    <li>S3 supports at least <b>3,500 PUT/COPY/POST/DELETE</b> and <b>11,000 GET/HEAD</b> requests per second <b>per partitioned prefix</b> <span class="chip chg">Changed Nov 2026</span> (GET/HEAD was <b>5,500</b> before 20 Nov 2026; study material and older questions use 5,500).</li>
+    <li>A <b>prefix</b> is simply the leading characters of the key. The slash has <b>no special meaning</b>, so folders alone do not add capacity.</li>
+    <li>S3 <b>partitions</b> a prefix when its traffic grows. Scaling is <b>gradual</b>: while it happens you get <b>503 Slow Down</b>, which the SDKs retry with exponential backoff.</li>
+    <li>Design rule: put <b>entropy at the start</b> of keys (one hex character from a hash gives 16 stable prefixes) instead of dates or sequence numbers, and ramp traffic up gradually. Capacity grows with the number of prefixes.</li>
+  </ul>
+
+  <h3>Throughput: parallel parts and ranges</h3>
+  <ul>
+    <li><b>Multipart upload</b>: consider it from <b>100 MB</b>; required above <b>5 GB</b>, the largest single PUT. Parts are <b>5 MiB to 5 GiB</b>, at most <b>10,000 parts</b>; parts upload in parallel and a failed part is retried alone. Maximum object size is <b>50 TB</b> <span class="chip v">Dec 2025</span> (was 5 TB).</li>
+    <li><b>Byte-range fetches</b>: the <code>Range</code> header (or <code>?partNumber=N</code>) reads pieces of one object over parallel connections; align ranges to the upload's part size.</li>
+    <li><b>Many connections</b>: S3 has no connection limit; one instance can reach up to <b>100 Gb/s</b> and fleets aggregate to terabits.</li>
+    <li><b>CRT-based clients</b> (AWS Common Runtime, in the CLI, several SDKs and Mountpoint) do multipart and ranged GETs automatically.</li>
+    <li><b>S3 Transfer Acceleration</b>: distant clients upload through CloudFront <b>edge locations</b>, then over the AWS backbone; billed only when it is likely faster.</li>
+    <li><b>Consistency</b>: <b>strong read-after-write</b> for PUT, DELETE and LIST in all Regions; a reader sees the new object immediately.</li>
+  </ul>
+  <div class="anim" id="a-d2s16-throughput"></div>
+
+  <h3>Replication</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Cross-Region Replication (CRR)</th><th>Same-Region Replication (SRR)</th></tr>
+    <tr><td>Use</td><td>DR, compliance distance, lower latency for users or compute in another Region</td><td>Log aggregation, prod-to-test copies, sovereignty (copies in another account, same country)</td></tr>
+    <tr><td>Common rules</td><td colspan="2"><b>Versioning on source and destination</b>, an IAM role, <b>asynchronous</b>, same or different accounts, one or many destinations, any destination storage class, owner override for cross-account.</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Only new objects</b> replicate. Existing objects, previously <b>FAILED</b> objects and replicas for a new destination need <b>S3 Batch Replication</b>.</li>
+    <li><b>Replication Time Control (RTC)</b>: <b>99.99%</b> of new objects within <b>15 minutes</b>, backed by an SLA, with replication metrics. Without RTC there is no time guarantee.</li>
+    <li><b>Deletes</b>: delete markers are not replicated by default (you can turn on delete marker replication); deleting a specific <b>version</b> is never replicated, which protects against malicious deletes.</li>
+    <li><b>Not replicated</b>: replicas of replicas (no chaining), lifecycle actions, bucket settings, objects in Glacier Flexible Retrieval or Deep Archive.</li>
+    <li><b>Replica modification sync</b> returns metadata changes made on replicas, for <b>two-way</b> replication.</li>
+  </ul>
+  <div class="callout first"><b class="h">First look: replication cost</b>CRR pays destination storage, replication requests and inter-Region transfer, and RTC adds a per-GB fee. The maths is on <b>Day 4, data transfer cost</b>.</div>
+
+  <h3>Multi-Region Access Points</h3>
+  <p>One <b>global endpoint</b> in front of buckets in several Regions. S3 routes each request over the AWS network to the closest bucket. <b>Failover controls</b> set each Region <b>active or passive</b>, so you shift traffic on demand without changing the application's endpoint. Pair it with <b>two-way CRR</b> (plus replica modification sync) so writes made after a failover flow back.</p>
+
+  <h3>Operating on billions of objects</h3>
+  <ul>
+    <li><b>S3 Inventory</b>: a daily or weekly list of objects with metadata (size, storage class, encryption, replication status), delivered as CSV, ORC or Parquet; query it with Athena.</li>
+    <li><b>S3 Batch Operations</b>: one action (copy, restore, replace tags, invoke Lambda, set Object Lock retention, replicate) over a manifest of billions of objects, with retries and a completion report. No scripts looping over LIST.</li>
+    <li><b>S3 Storage Lens</b>: usage and activity metrics across the whole organization. Free metrics keep 14 days; advanced metrics add prefix detail and 15 months.</li>
+  </ul>
+
+  <h3>Access at scale</h3>
+  <ul>
+    <li>A bucket policy is limited to <b>20 KB</b>; a shared data lake outgrows it.</li>
+    <li><b>Access points</b>: named endpoints on a bucket, each with its <b>own policy</b> and Block Public Access settings, evaluated together with the bucket policy. A <b>VPC-only</b> access point accepts requests only from one VPC. Typical: one per application.</li>
+    <li><b>S3 Access Grants</b>: grant <b>IAM principals or directory users and groups</b> (through IAM Identity Center) read, write or both on a bucket, prefix or object. Apps get <b>temporary credentials</b> for the user, and CloudTrail names the end user.</li>
+    <li><b>S3 Object Lambda</b> <span class="chip leg">Legacy</span> closed to new customers on 7 Nov 2025 (S3 Select in Jul 2024); never the answer for a new design.</li>
+  </ul>
+
+  <h3>Directory buckets with S3 Express One Zone</h3>
+  <p><b>Directory buckets</b> keep data in <b>one AZ you choose</b> for <b>single-digit millisecond</b> access, up to 10x faster than S3 Standard, with up to <b>2 million GET</b> and <b>200,000 PUT</b> per second per bucket. Requests use short sessions (<code>CreateSession</code>) to keep latency low, and access control is per bucket only. Put compute in the same AZ, use it for hot, re-creatable data (ML training, interactive analytics), and keep a durable copy in a Regional class.</p>
+  <div class="callout first"><b class="h">First look: S3 Tables</b><b>Table buckets</b> store Apache Iceberg tables with automatic compaction and snapshot cleanup. They belong to the lakehouse topic on <b>Day 3, lakehouse (Lake Formation, Iceberg)</b>.</div>
+
+  <div data-opt="Deep dive: why sequential keys throttle and hashed keys do not">
+    <p>S3 maps key ranges to partitions in sorted key order. Keys like <code>2026-12-22/00001.jpg</code>, <code>2026-12-22/00002.jpg</code> make all of today's writes land at the end of one key range, on one partition; tomorrow the hot spot moves to a new range that has never been scaled. That is the "new prefix" effect in the docs: high traffic on a prefix that previously had little traffic gets 503 until S3 scales it.</p>
+    <p>With one hash character first (<code>d/2026-12-22/00001.jpg</code>), traffic spreads over 16 ranges that stay the same every day, so S3 scales them once and keeps serving them. More hash characters give more ranges. Reads that list by date then need a manifest or an index (for example S3 Inventory, or a table format such as Iceberg), which is the price of the layout.</p>
+    <p>For a few very hot objects the fix is different: put CloudFront or ElastiCache in front, because many requests per second to the same keys hit the same partition no matter how keys are named. Express One Zone is the better fit when many <b>different</b> objects are re-read by compute in one AZ (training epochs, shuffles).</p>
+    <p>A second hidden limit: with <b>SSE-KMS</b>, every PUT and GET also calls KMS, so KMS request quotas can throttle before S3 does. S3 Bucket Keys cut those calls (KMS section, earlier today).</p>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Each folder gets its own request capacity." Folders are just characters in the key; capacity comes from partitioned prefixes, which S3 creates as traffic grows.</li>
+    <li>"Turning on replication copies the bucket." Live replication copies only new objects; use Batch Replication for what is already there.</li>
+    <li>"Replication with RTC is synchronous." It is still asynchronous; RTC is a 15-minute SLA for 99.99% of objects, so RPO is about 15 minutes, not zero.</li>
+    <li>"Express One Zone is just a faster S3 Standard." It is one AZ: not resilient to the loss of that AZ.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "503 Slow Down" points to <b>more prefixes plus backoff</b>; "large files", "slow or failed uploads" point to <b>multipart upload</b> (and <b>Transfer Acceleration</b> if users are far away); "existing objects" points to <b>Batch Replication</b>; "within 15 minutes", "SLA" point to <b>RTC</b>; "single global endpoint", "fail over between Regions" point to <b>Multi-Region Access Points</b>; "per-user access from the corporate directory" points to <b>Access Grants</b>; "per-application policy", "only from this VPC" point to <b>access points</b>.</li>
+    <li><b>Usual distractors:</b> bigger instances for a request-rate problem, Object Lambda for new designs, one huge bucket policy, CRR expected to copy old objects.</li>
+    <li><b>Deciding detail:</b> request-rate limits are per prefix; throughput limits are per connection; replication is per new object.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>How many prefixes do I need?</dt><dd>Divide the peak request rate by the per-prefix figure and add headroom: 40,000 GET per second needs at least 4 partitioned prefixes at 11,000 (8 at the old 5,500). Hash characters give a stable set.</dd>
+    <dt>Can I fail over with a Multi-Region Access Point and lose nothing?</dt><dd>Only what has replicated. With RTC, 99.99% of objects arrive within 15 minutes; the newest writes may still be in flight when you switch.</dd>
+    <dt>Access points or Access Grants?</dt><dd>Access points for a handful to thousands of applications, each with its own policy and network origin. Access Grants when the grantees are people and groups from a directory, at prefix level, with end-user identity in CloudTrail.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how you would make a 1 TB upload and a 20,000-GET-per-second read fleet fast on S3.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Upload and read are limited by different things. For the 1 TB upload the limit is throughput per connection, so I use multipart upload: parts of tens of MB sent over many parallel connections, each part retried alone, and a CRT-based client does it for me. If the uploaders are on another continent I add Transfer Acceleration. For the read fleet the limit is requests per partitioned prefix: 11,000 GET per second today, 5,500 in older material. I name keys with a hash character first so traffic spreads over a stable set of prefixes, ramp traffic up gradually and let the SDK retry 503 Slow Down with backoff. For large objects I read byte ranges in parallel, aligned to the part size. If a few objects are very hot, I cache them with CloudFront or ElastiCache.</div></div>
+  <div class="quiz" data-q="d2s16"></div>
+</section>

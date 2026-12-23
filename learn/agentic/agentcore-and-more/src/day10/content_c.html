@@ -1,0 +1,216 @@
+<!-- ================= D10S7 OPENAI AND ANTHROPIC AS PLATFORMS ================= -->
+<section class="sec" id="d10s7" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>OpenAI and Anthropic as platforms</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> both model labs now offer three levels, from raw model API to an SDK that runs your loop to a managed harness they run for you (OpenAI Agents API, Anthropic <span class="g" data-g="claudemanaged">Claude Managed Agents</span>), and both are reachable through AWS, with a different operator and data processor on each path.</p>
+
+  <h3>Three levels, side by side (Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Level</th><th>OpenAI</th><th>Anthropic</th><th>AWS counterpart</th></tr>
+    <tr><td class="nw">Model API</td><td>Responses API (hosted tools, conversation state)</td><td>Claude API, Messages API</td><td>Bedrock (Converse, Messages, OpenAI-compatible endpoints)</td></tr>
+    <tr><td class="nw">SDK in your app</td><td>Agents SDK (runner, tools, handoffs; your storage and sandbox)</td><td>Claude Agent SDK, the loop behind Claude Code (Day 2)</td><td>Strands</td></tr>
+    <tr><td class="nw">Managed harness</td><td>Agents API: OpenAI runs a managed Codex harness with compaction, multi-agent orchestration, programmatic tool calling and MCP; OpenAI-hosted, self-hosted or no sandbox</td><td>Claude Managed Agents <span class="chip prev">Beta</span>: agent, environment (Anthropic cloud sandbox or self-hosted), session, events</td><td>AgentCore Harness on Runtime</td></tr>
+    <tr><td class="nw">Chat UI kit</td><td>ChatKit</td><td>not compared</td><td>AG-UI on Runtime (Day 4)</td></tr>
+    <tr><td class="nw">Safety layer</td><td>Guardrails, an open-source library (Python and JavaScript)</td><td>not compared</td><td>Bedrock Guardrails</td></tr>
+  </table></div>
+  <div class="callout mis"><b class="h">OpenAI retirements <span class="chip chg">Changed 2026</span></b>OpenAI's AgentKit (Oct 2025) bundled Agent Builder, Connector Registry, ChatKit and Evals. On 2026-06-03 OpenAI announced that <b>Agent Builder and Evals</b> would wind down; they are unavailable from 2026-11-30. OpenAI recommends the Agents SDK for workflows in code and Workspace Agents in ChatGPT for natural-language use. Any customer deck showing Agent Builder is out of date.</div>
+
+  <h3>Claude through AWS: three paths</h3>
+  <div id="dg-d10claude"></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Path</th><th class="nw">Who operates it</th><th class="nw">Data processor</th><th class="nw">Billing</th><th>Notes</th></tr>
+    <tr><td class="nw">Claude in Amazon Bedrock</td><td class="nw">AWS</td><td class="nw">AWS</td><td class="nw">AWS service usage</td><td>bedrock-runtime or bedrock-mantle endpoints (Day 1); Anthropic points regulated customers needing FedRAMP High or AWS as sole processor here</td></tr>
+    <tr><td class="nw">Claude Platform on AWS</td><td class="nw">Anthropic</td><td class="nw">Anthropic</td><td class="nw">AWS Marketplace</td><td>Full Claude API, features typically the same day; IAM (SigV4) or API key; PrivateLink; separate capacity pool</td></tr>
+    <tr><td class="nw">Claude Managed Agents on Bedrock <span class="chip prev">Beta</span></td><td class="nw">AWS</td><td class="nw">AWS</td><td class="nw">AWS</td><td>Built-in tools run in a sandbox in your AWS account: AgentCore Runtime gives each session its own container; AgentCore Gateway supplies MCP tools; EventBridge Scheduler can start sessions</td></tr>
+  </table></div>
+  <p class="small">Sources: Claude docs "Claude Platform on AWS", "Claude Managed Agents overview" and "Claude Managed Agents for Amazon Bedrock", read 2026-12-22. Managed Agents is beta on the Claude API, Bedrock, Claude Platform on AWS and Anthropic-managed Google Cloud, and is not eligible for zero data retention except self-hosted under Legacy ZDR.</p>
+
+  <div class="callout claude"><b class="h">Claude lens (CCAR-F)</b>Know which layer each Anthropic product sits in: the Messages API is model access; the Agent SDK and Claude Code are the loop in your process (framework layer); Claude Managed Agents is a managed harness (runtime layer). When an exam scenario needs "the harness without running infrastructure", that is Managed Agents; when it needs custom control of every turn, that is the Messages API or the Agent SDK. On AWS, the sandbox for Managed Agents tools is AgentCore Runtime.</div>
+
+  <h3>OpenAI with AWS</h3>
+  <p>OpenAI models and the open-weight gpt-oss models are on Bedrock, and Bedrock Managed Agents for OpenAI is in <span class="chip prev">Preview</span> (Day 8). An OpenAI Agents SDK agent also runs on AgentCore Runtime like any other framework.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Claude Platform on AWS is just Bedrock with another name."</b> Anthropic operates it and is the data processor; AWS handles sign-in, IAM and Marketplace billing. On Bedrock, AWS operates the stack.</li>
+    <li><b>"A managed harness means no infrastructure in my account."</b> On Bedrock, Claude Managed Agents runs its built-in tools in a sandbox in your account (AgentCore Runtime) or on your own machine.</li>
+    <li><b>"OpenAI Agent Builder is the visual way to build OpenAI agents."</b> It is gone since 2026-11-30.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "we want Claude's own harness" or "we are on OpenAI"</summary><div class="in"><p>"You can have Anthropic's harness without leaving AWS: Claude Managed Agents on Bedrock runs with AWS as operator and IAM for access, and its tools run in AgentCore Runtime in your account. If you need Anthropic's newest beta features on day one, Claude Platform on AWS gives you the full Claude API billed through Marketplace, with Anthropic as processor. And if your code is the OpenAI Agents SDK, it runs on AgentCore Runtime as it is."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Which Claude path for a FedRAMP High workload?</dt><dd>Claude in Amazon Bedrock. Anthropic's own docs send FedRAMP High and "AWS as sole processor" requirements there.</dd>
+    <dt>Can we fail over between paths?</dt><dd>Anthropic says Claude Platform on AWS uses a separate capacity pool from the Claude API and Bedrock, and that you can run on more than one and fail over. Model IDs and features differ per path, so test both.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: the three ways to use Claude through AWS, and who processes the data on each.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Claude in Amazon Bedrock: AWS operates and processes, billed as AWS usage. Claude Platform on AWS: Anthropic operates and processes, AWS provides IAM and Marketplace billing. Claude Managed Agents on Bedrock (beta): Anthropic's harness operated and billed by AWS, with built-in tools running in AgentCore Runtime in your account and MCP tools through AgentCore Gateway.</div></div>
+  <div class="quiz" data-q="d10s7"></div>
+</section>
+
+<!-- ================= D10S8 SAAS AGENT PLATFORMS ================= -->
+<section class="sec" id="d10s8" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>SaaS agent platforms</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Salesforce Agentforce, ServiceNow and Microsoft Copilot Studio build agents that work inside their own application and data; they answer "agents for our sales, service or IT staff", not "agents inside the product we sell", and they connect to AWS-hosted agents over A2A and MCP.</p>
+
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Platform</th><th>What the vendor says (Dec 2026)</th><th>When it comes up</th></tr>
+    <tr><td class="nw">Salesforce <span class="g" data-g="agentforce">Agentforce</span></td><td>"The AI agent platform that delivers 24/7 autonomous support at enterprise scale" across service, contact center, field service, employee, sales and IT. Agentforce Builder (Feb 2026) on an enhanced Atlas Reasoning Engine; Agent Script for "hybrid reasoning"</td><td>CRM-centric support and sales; the customer's customers are already in Salesforce</td></tr>
+    <tr><td class="nw">ServiceNow AI agents</td><td>A founding member of the Linux Foundation A2A project (June 2025); its EVP named the "AI Agent Control Tower" in that announcement. Product pages were not readable for this page (not checked beyond this)</td><td>IT and employee service workflows</td></tr>
+    <tr><td class="nw">Microsoft Copilot Studio</td><td>"A graphical, low-code studio for building and managing AI-powered agents and workflows"; publishes to Teams, Microsoft Copilot, websites and mobile apps; some agents get their own account; the harness you choose (Microsoft Copilot, Customer Conversation or standard) changes reasoning, capabilities and billing</td><td>Microsoft 365 automation by business makers</td></tr>
+    <tr><td class="nw">Gemini Enterprise app</td><td>Google's employee agent app with partner agents from Oracle, Salesforce, ServiceNow and others</td><td>Google Workspace companies</td></tr>
+  </table></div>
+
+  <div class="two">
+    <div><h4>Where they overlap with AgentCore</h4><p>Little, for a startup building its own product: a SaaS platform's agents act inside that SaaS. The overlap is internal use cases, where AWS's own answer is AWS Quick for employee agents (Day 8).</p></div>
+    <div><h4>Where they connect</h4><p>Your product's agent can be called by their agents (A2A server on AgentCore Runtime, or an MCP server behind Gateway), or call into them (their MCP or APIs as Gateway targets). Snowflake's docs list Salesforce as an example MCP connector source, and Google lists Salesforce and ServiceNow agents in its partner gallery.</p></div>
+  </div>
+
+  <div class="callout biz"><b class="h">Business lens (AIB-C01): buy is a valid answer</b>If the use case is "help our support agents inside Salesforce", buying Agentforce can beat building. The AIB-C01 build, buy or partner decision (<a href="day8.html#d8s11">Business value (AIB-C01 lens)</a>, Day 8) applies: build on AgentCore when the agent is your product or differentiator; buy SaaS agents for commodity internal workflows; partner through AWS Marketplace when a specialist already sells the agent.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Agentforce competes with AgentCore for every deal."</b> Only for agents inside Salesforce. A startup's own customer-facing agent is a different decision.</li>
+    <li><b>"SaaS agents cannot talk to agents elsewhere."</b> Salesforce and ServiceNow helped found the A2A project; Copilot Studio and Agentforce both connect to outside tools.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "our sales team just bought Agentforce"</summary><div class="in"><p>"That is a good fit for agents that work inside Salesforce. The agent in your own product is a separate decision: it runs on AgentCore next to your app, and if Salesforce needs to ask it something, it can expose an A2A endpoint or an MCP tool. The two don't compete; they call each other."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How are SaaS agents priced?</dt><dd>Each vendor meters differently (Copilot Studio says billing depends on the harness). Prices were not checked for this page; do not quote them.</dd>
+    <dt>Can an AgentCore agent be listed in a SaaS vendor's agent gallery?</dt><dd>That depends on each vendor's partner program. What you can do on AWS is list it in the AWS Marketplace AI Agents and Tools category.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: when is a SaaS agent platform the right answer, and how does it connect to an agent on AWS?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>When the agent works inside that SaaS application for internal staff (service in Salesforce, IT tickets in ServiceNow, Microsoft 365 work in Copilot Studio) and is not the startup's differentiator: buy it. It connects to an AgentCore agent over A2A (the AgentCore agent as an A2A server) or MCP (tools behind AgentCore Gateway, or the SaaS vendor's MCP as a Gateway target).</div></div>
+  <div class="quiz" data-q="d10s8"></div>
+</section>
+
+<!-- ================= D10S9 HANDLING THE COMPARISON CONVERSATION ================= -->
+<section class="sec" id="d10s9" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Handling the comparison conversation</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> start from what the customer already runs, ask the questions that change the design, say plainly where each platform is strong, place AWS alongside their data platform with a named <span class="g" data-g="coexist">coexistence pattern</span>, and never run down a competitor.</p>
+
+  <h3>Discovery questions that decide the platform</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Ask</th><th>Why it matters</th><th>If the answer is...</th></tr>
+    <tr><td>Is the agent part of your product, or for your own staff?</td><td>Product agents need your app's identity, scale and cost control; staff agents may be a buy</td><td>Staff, inside one SaaS: consider that vendor's agents or AWS Quick</td></tr>
+    <tr><td>Where does the governed data live now?</td><td><span class="g" data-g="datagravity">Data gravity</span>: agents that read a lot should run close to it, or call it through one governed tool</td><td>Databricks or Snowflake: coexistence over MCP</td></tr>
+    <tr><td>Who signs your users in?</td><td>Identity decides the edge and on-behalf-of flows</td><td>Entra ID: AgentCore accepts Entra JWTs (Day 6)</td></tr>
+    <tr><td>Which framework does the team already know?</td><td>Rewrites kill timelines</td><td>LangGraph, ADK, OpenAI Agents SDK, Microsoft Agent Framework: keep it; check Runtime support</td></tr>
+    <tr><td>Which models, and does any rule require a specific operator or processor?</td><td>FedRAMP, residency and data processor terms differ per path</td><td>"AWS as sole processor": Bedrock, not Claude Platform on AWS</td></tr>
+    <tr><td>Where is the cloud commitment and the bill?</td><td>Startups rarely pay twice for the same layer</td><td>AWS credits or commit: Bedrock, AgentCore, Marketplace purchases</td></tr>
+    <tr><td>How many agents in a year, and who governs them?</td><td>Registry and policy matter at fleet scale</td><td>Many: AWS Agent Registry and AgentCore Policy early</td></tr>
+  </table></div>
+
+  <div id="w-d10choose"></div>
+
+  <h3>Honest strengths, as each vendor describes itself</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Platform</th><th>Strength to acknowledge</th><th>What to check before agreeing it fits</th></tr>
+    <tr><td class="nw">Microsoft Foundry</td><td>Deep Entra ID, Teams and Microsoft 365 integration; prompt, voice and hosted agent types</td><td>Which features are preview (memory, agent guardrails, optimizer)</td></tr>
+    <tr><td class="nw">Google agent platform</td><td>Complete build-scale-govern-optimize set; ADK; A2A origin; Gemini Enterprise app for staff</td><td>Which name the customer means; where their data and identity are</td></tr>
+    <tr><td class="nw">Databricks</td><td>Agents next to governed data; Unity Catalog lineage and permissions; MLflow</td><td>Customer-facing scale, end-user identity at the edge, latency from their app</td></tr>
+    <tr><td class="nw">Snowflake</td><td>Agents over semantic views and Cortex Search with Snowflake roles; no loop to run</td><td>Rate limits (1,000 requests per minute per account), what leaves Snowflake through MCP</td></tr>
+    <tr><td class="nw">OpenAI / Anthropic</td><td>Newest model features first; managed harnesses</td><td>Operator, data processor, retention terms; which features exist on the AWS path</td></tr>
+    <tr><td class="nw">AWS</td><td>Any framework and model; microVM per session; Identity with Cognito, Okta or Entra; Policy outside agent code; services usable one at a time; data and IAM already on AWS</td><td>That the team will own its framework code (or use Harness)</td></tr>
+  </table></div>
+
+  <h3>Coexistence patterns</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="30" width="50" height="34" rx="5" style="fill:#ff9900"/><text x="35" y="50" text-anchor="middle" font-size="8" font-weight="700">AgentCore</text><rect class="bx" x="90" y="30" width="50" height="34" rx="5"/><text x="115" y="50" text-anchor="middle" font-size="8">data platform</text><path d="M60,47 L88,47" style="stroke:#2d6be0" stroke-width="2" marker-end="url(#va)"/><text x="75" y="82" text-anchor="middle" class="m" font-size="8">MCP tool</text></svg></div><div><h4>1 Data platform as a tool</h4><p>Agents on AgentCore; Databricks or Snowflake behind one governed MCP tool in Gateway. Most common at startups.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="30" width="50" height="34" rx="5"/><text x="35" y="50" text-anchor="middle" font-size="8">data platform</text><rect x="90" y="30" width="50" height="34" rx="5" style="fill:#ff9900"/><text x="115" y="50" text-anchor="middle" font-size="8" font-weight="700">Bedrock</text><path d="M60,47 L88,47" style="stroke:#2d6be0" stroke-width="2" marker-end="url(#va)"/><text x="75" y="82" text-anchor="middle" class="m" font-size="8">external model</text></svg></div><div><h4>2 Bedrock inside the data platform</h4><p>Internal analytics agents stay in Databricks and call Bedrock models with an IAM role.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="30" width="50" height="34" rx="5" style="fill:#ff9900"/><text x="35" y="50" text-anchor="middle" font-size="8" font-weight="700">agent A</text><rect class="bx" x="90" y="30" width="50" height="34" rx="5"/><text x="115" y="50" text-anchor="middle" font-size="8">agent B</text><path d="M60,42 L88,42" style="stroke:#2d6be0" stroke-width="2" marker-end="url(#va)"/><path d="M88,54 L62,54" style="stroke:#2d6be0" stroke-width="2" marker-end="url(#va)"/><text x="75" y="82" text-anchor="middle" class="m" font-size="8">A2A</text></svg></div><div><h4>3 Agents on two platforms</h4><p>A SaaS or other-cloud agent and an AgentCore agent delegate tasks to each other over A2A.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="20" y="16" width="110" height="20" rx="4"/><text x="75" y="30" text-anchor="middle" font-size="8">one gateway</text><rect class="bx" x="20" y="54" width="32" height="22" rx="4"/><rect class="bx" x="59" y="54" width="32" height="22" rx="4"/><rect class="bx" x="98" y="54" width="32" height="22" rx="4"/><text x="75" y="92" text-anchor="middle" class="m" font-size="8">models from several vendors</text></svg></div><div><h4>4 Multi-vendor models, one front door</h4><p>Models from Bedrock and other providers behind AgentCore Gateway inference targets, or behind the customer's existing APIM.</p></div></div>
+  </div>
+
+  <div class="opt-blk" data-t="Coexistence playbook: what to set up first" data-min="6">
+    <ol>
+      <li><b>Pick the system of record for each layer</b> (data, traces, identity, agent catalog) and write it down. Two systems of record for one layer cause drift.</li>
+      <li><b>Same Region.</b> Put the AgentCore resources in the AWS Region of the Databricks workspace or Snowflake account.</li>
+      <li><b>One governed tool, not raw SQL.</b> Snowflake recommends exposing a Cortex Agent as the client-facing MCP tool; on Databricks use Genie or a Unity Catalog function. Keep raw SQL tools for analysts.</li>
+      <li><b>Least-privilege tokens.</b> OAuth from Gateway with a dedicated role on the data platform side; never a personal access token with an admin role.</li>
+      <li><b>Policy on the AWS side too.</b> AgentCore Policy decides which agents and users can call the data tool; the data platform decides which rows they see.</li>
+      <li><b>Trace across the hop.</b> Propagate trace context so one request shows up in both CloudWatch and the data platform's traces.</li>
+    </ol>
+  </div>
+
+  <h3>Rules for the conversation</h3>
+  <ul>
+    <li><b>Never disparage.</b> Say what AWS does and cite it; do not say what a competitor "can't do" unless their own docs say so, and then quote the docs and the date.</li>
+    <li><b>Separate fact from preview.</b> Many 2026 features on every platform are preview or beta. Label yours (Policy GA, Bedrock Gateway gated preview) as carefully as theirs.</li>
+    <li><b>Agree on the layer before the vendor.</b> "Which layer is the gap?" ends most platform debates.</li>
+    <li><b>Offer coexistence first.</b> Replacing a data platform is rarely the startup's priority; adding a customer-facing agent is.</li>
+  </ul>
+
+  <div id="w-d10claims"></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Winning means the customer moves everything to AWS."</b> For agents, winning is often the customer-facing agent on AgentCore while their data platform stays.</li>
+    <li><b>"A competitor feature list is a reason to switch."</b> Only if it fills the customer's gap layer, at production status, in their Region.</li>
+    <li><b>"If I don't know a competitor fact, I should guess."</b> Say you will check, then check the vendor's own docs.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "why not just do it all in Databricks (or Foundry, or Google)?"</summary><div class="in"><p>"You can do a lot there, and if your agents are mostly internal analytics, that may be the right home. For the agent your customers use, three things usually decide it: where your app and users are, which identity provider signs them in, and how you isolate and pay for sessions. If those are on AWS, run the agent on AgentCore and keep your data platform as the governed source behind one MCP tool. Nothing moves, and each side does what it is good at."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>The customer quotes a competitor price. What do I do?</dt><dd>Do not argue the number. Ask for the source and date, and model the AWS side with the Day 7 cost calculator on their real workload.</dd>
+    <dt>The customer is already committed to Azure. Is there still a fit?</dt><dd>Often for model choice (Bedrock models behind APIM, per Microsoft's docs) or a specific product agent. If not, say so and stay helpful.</dd>
+    <dt>How do I keep the map current?</dt><dd>Re-read the vendor pages in the sources list each quarter; update the date on every cell you change.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name three discovery questions and the coexistence pattern you would propose for a Snowflake customer building a support agent.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Is the agent part of your product or for staff? Where does the governed data live? Who signs users in? (Also: which framework, which models and processor rules, where the commitment is.) Pattern: the support agent runs on AgentCore Runtime with the company's identity provider at the edge; Snowflake exposes one Cortex Agent through the Snowflake-managed MCP server; AgentCore Gateway calls it with OAuth and a least-privileged role; AgentCore Policy limits which agents may call it; Snowflake enforces row policies.</div></div>
+  <div class="quiz" data-q="d10s9"></div>
+</section>
+
+<!-- ================= D10CP CHECKPOINT ================= -->
+<section class="sec" id="d10cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Deep dive B checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across this deep dive, some "choose two"; 80% marks it done, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d10cp"></div>
+</section>
+
+<!-- ================= TOOLKIT ================= -->
+<section class="sec" id="d10recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Deep dive B recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>Compare on 13 layers: model access, framework, runtime or harness, tool gateway, identity, memory, knowledge, guardrails, evaluation, observability, governance, data platform integration, pricing.</li>
+    <li>Map by function, not name: "Agent Runtime" exists at Google, Microsoft and Databricks; "AgentKit" at OpenAI (retired parts) and Databricks.</li>
+    <li>Microsoft Foundry: prompt, voice and hosted agents; Toolboxes as one MCP endpoint; guardrails with four intervention points; APIM AI gateway can front Bedrock.</li>
+    <li>Google: Vertex AI became Gemini Enterprise Agent Platform (docs: the Gemini platform); Agent Engine became Agent Runtime; ADK, Agent Gateway, Agent Identity, Model Armor.</li>
+    <li>A2A came from Google and has been a Linux Foundation project since 2025-06-23, with AWS as a founding member.</li>
+    <li>Databricks Agent Bricks: any framework and model, Agent Runtime on Databricks Apps, Lakebase memory, MLflow, Unity AI Gateway; Model Serving calls Bedrock with an IAM role.</li>
+    <li>Snowflake Cortex Agents: managed loop over Analyst and Search; managed MCP server with OAuth; Snowflake Intelligence now appears as Snowflake CoWork.</li>
+    <li>OpenAI: Responses API, Agents SDK, Agents API (managed Codex harness); Agent Builder and Evals gone since 2026-11-30.</li>
+    <li>Claude through AWS: Bedrock (AWS operates), Claude Platform on AWS (Anthropic operates, Marketplace billing), Managed Agents on Bedrock (beta, tools in AgentCore Runtime).</li>
+    <li>In the conversation: discovery first, honest strengths, coexistence pattern, cite dated sources, never disparage.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what this deep dive covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where this deep dive maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Choosing AWS services per layer for an agentic solution (Bedrock, AgentCore, Knowledge Bases, Guardrails); integrating with external data platforms and model providers; securing tool access with OAuth and least privilege</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 2 (build, buy or partner: build the product agent on AgentCore, buy SaaS agents for internal workflows, partner or procure through AWS Marketplace; pricing models: tokens, credits, consumption); Domain 3 (data processor and residency choices, governance across platforms); Domain 4 (adopt without replatforming: coexistence)</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Which Anthropic surface fits a scenario: Messages API, Agent SDK and Claude Code, Claude Managed Agents; Claude on Bedrock versus Claude Platform on AWS</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Three decisions to leave with the customer: <b>which layer is the gap</b> (not which vendor wins), <b>where each system of record lives</b> (data, identity, traces, agent catalog), and <b>how to buy</b> (AWS consumption, a Marketplace listing such as Claude Platform on AWS, or a SaaS subscription).</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Deep dive B flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Competitor facts were read on each vendor's own docs or blog on 2026-12-22. The hub has all cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Deep dive B hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Deep dive B sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <p class="small">All read 2026-12-22; competitor facts on this page are as of Dec 2026. Notes with every fact and tag: <code>research/12b-platforms.md</code>.</p>
+  <ul class="small">
+    <li>Microsoft: <a href="https://learn.microsoft.com/en-us/azure/foundry/agents/overview">Foundry Agent Service overview</a>, <a href="https://learn.microsoft.com/en-us/agent-framework/overview/">Microsoft Agent Framework</a>, <a href="https://learn.microsoft.com/en-us/azure/foundry/guardrails/guardrails-overview">Foundry guardrails</a>, <a href="https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/what-is-memory">Foundry memory</a>, <a href="https://learn.microsoft.com/en-us/azure/api-management/genai-gateway-capabilities">APIM AI gateway</a>, <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/fundamentals-what-is-copilot-studio">Copilot Studio</a></li>
+    <li>Google: <a href="https://cloud.google.com/blog/products/ai-machine-learning/the-new-gemini-enterprise-one-platform-for-agent-development">The new Gemini Enterprise (blog)</a>, <a href="https://docs.cloud.google.com/gemini-enterprise-agent-platform/overview">Gemini platform overview</a>, <a href="https://docs.cloud.google.com/model-armor/overview">Model Armor</a>, <a href="https://adk.dev/">ADK</a></li>
+    <li>A2A: <a href="https://developers.googleblog.com/en/google-cloud-donates-a2a-to-linux-foundation/">Linux Foundation A2A project (2025-06-23)</a>, <a href="https://a2a-protocol.org/latest/">a2a-protocol.org</a></li>
+    <li>Databricks: <a href="https://www.databricks.com/blog/agent-bricks-dais-2026">Agent Bricks at DAIS 2026 (blog)</a>, <a href="https://docs.databricks.com/aws/en/agents/concepts">Agent Bricks concepts</a>, <a href="https://docs.databricks.com/aws/en/vector-search/vector-search">AI Search</a>, <a href="https://docs.databricks.com/aws/en/generative-ai/external-models/">External models (Amazon Bedrock)</a></li>
+    <li>Snowflake: <a href="https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents">Cortex Agents</a>, <a href="https://docs.snowflake.com/en/user-guide/snowflake-cortex/snowflake-intelligence">Snowflake CoWork (Intelligence)</a>, <a href="https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp">Snowflake-managed MCP server</a>, <a href="https://docs.snowflake.com/en/user-guide/snowflake-cortex/cross-region-inference">Cross-region inference</a>, <a href="https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-search/cortex-search-overview">Cortex Search</a></li>
+    <li>OpenAI: <a href="https://developers.openai.com/api/docs/guides/agents">Agents guide (Agents API, Agents SDK, Responses API)</a>, <a href="https://openai.com/index/introducing-agentkit">Introducing AgentKit (with the 2026-06-03 update)</a></li>
+    <li>Anthropic: <a href="https://platform.claude.com/docs/en/managed-agents/overview">Claude Managed Agents</a>, <a href="https://platform.claude.com/docs/en/managed-agents/amazon-bedrock">Managed Agents for Amazon Bedrock</a>, <a href="https://platform.claude.com/docs/en/build-with-claude/claude-platform-on-aws">Claude Platform on AWS</a></li>
+    <li>Salesforce: <a href="https://www.salesforce.com/agentforce/">Agentforce</a>; Agentforce Builder details from research/08 (Salesforce admin blog, Feb 2026)</li>
+    <li>AWS: AgentCore, Bedrock, Guardrails, Gateway and Marketplace facts from <code>research/01</code>, <code>research/02</code>, <code>research/05</code>, <code>research/08</code> (URLs there)</li>
+    <li>Not verified and left out: pricing for Foundry, Google, Databricks and SaaS platforms; ServiceNow product details; ChatGPT Enterprise apps; which model vendors serve Cortex AI in commercial AWS regions</li>
+  </ul></div>
+</section>

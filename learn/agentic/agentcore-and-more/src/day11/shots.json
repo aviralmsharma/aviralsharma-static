@@ -1,0 +1,21 @@
+[
+ ["d11-01-top.png", "day11.html", "", "1440,900"],
+ ["d11-02-flow.png", "day11.html", "el=dg-d11flow&n=3", "1440,900"],
+ ["d11-03-flow-global-dark.png", "day11.html", "el=dg-d11flow&slot=profile:global&n=6&dark=1&adark=1", "1440,900"],
+ ["d11-04-flow-inregion.png", "day11.html", "el=dg-d11flow&slot=profile:inregion&n=5", "1440,900"],
+ ["d11-05-vector.png", "day11.html", "el=w-d11vector", "1440,900"],
+ ["d11-06-vector-filter-dark.png", "day11.html", "el=w-d11vector&click=[data-f=hyb]&dark=1", "1440,900"],
+ ["d11-07-pick.png", "day11.html", "el=w-d11pick&click=[data-q=join][data-v=yes]", "1440,900"],
+ ["d11-08-ops.png", "day11.html", "el=dg-d11ops&n=2", "1440,900"],
+ ["d11-09-ops-dark.png", "day11.html", "el=dg-d11ops&n=3&dark=1&adark=1", "1440,900"],
+ ["d11-10-residency.png", "day11.html", "el=w-d11residency", "1440,900"],
+ ["d11-11-residency-checks-dark.png", "day11.html", "el=w-d11residency&click=input[data-k=mem]&dark=1", "1440,900"],
+ ["d11-12-erase.png", "day11.html", "el=a-d11erase&n=5", "1440,900"],
+ ["d11-13-erase-end-dark.png", "day11.html", "el=a-d11erase&n=9&dark=1", "1440,900"],
+ ["d11-14-guard.png", "day11.html", "el=a-d11guard&n=3", "1440,900"],
+ ["d11-15-guard-end.png", "day11.html", "el=a-d11guard&n=8", "1440,900"],
+ ["d11-16-gmap-dark.png", "day11.html", "el=w-d11gmap&click=[data-f=managed]&dark=1", "1440,900"],
+ ["d11-17-870-flow.png", "day11.html", "el=dg-d11flow&n=6", "870,900"],
+ ["d11-18-phone-guard.png", "day11.html", "el=a-d11guard&n=6", "390,844"],
+ ["d11-19-phone-residency.png", "day11.html", "el=w-d11residency&dark=1", "390,844"]
+]

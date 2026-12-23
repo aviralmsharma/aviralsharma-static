@@ -1,0 +1,164 @@
+<!-- ================= D9S4 GOOGLE GEMINI AND GEMMA ================= -->
+<section class="sec" id="d9s4" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Google Gemini and Gemma</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Google's closed Gemini models run on the Gemini API and Google Cloud, not on Bedrock; its open-weight <span class="g" data-g="gemma4">Gemma 4</span> models are on Bedrock, but only on the mantle endpoint and only at the <code>/openai/v1</code> path.</p>
+
+  <div id="dg-d9gemini"></div>
+
+  <h3>Gemini 4 (closed weight) <span class="chip v">Dec 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Model</th><th class="nw">Model code</th><th>Google's description</th><th class="nw">Context / max output</th></tr>
+    <tr><td class="nw">Gemini Carbon</td><td class="nw"><code>gemini-4-carbon</code></td><td>Strongest reasoning: complex software engineering, multimodal knowledge work, science, cyber defence</td><td class="nw">1M / 64K (1M listed as a higher limit)</td></tr>
+    <tr><td class="nw">Gemini Neon</td><td class="nw"><code>gemini-4-neon</code></td><td>Frontier-level intelligence with fast task completion</td><td class="nw">1M / 64K</td></tr>
+    <tr><td class="nw">Gemini Helium</td><td class="nw"><code>gemini-helium</code></td><td>Speed and efficiency for high-volume workloads and parallel subagents</td><td class="nw">1M / 64K</td></tr>
+    <tr><td class="nw">Gemini Live 1</td><td class="nw"><code>gemini-live-1</code></td><td>Real-time audio and video conversation (WebRTC or WebSocket)</td><td class="nw">128K / 64K</td></tr>
+  </table></div>
+  <p class="small">Source: the Gemini API models page (ai.google.dev now redirects to aistudio.google.com/docs), read 2026-12-22. Inputs on Carbon, Neon and Helium: text, image, audio, video and documents. <code>gemini-4-argon</code> is deprecated: from 2026-12-15 existing projects are routed to <code>gemini-4-carbon</code> automatically, at Carbon rates <span class="chip chg">Changed 2026</span>.</p>
+
+  <h3>Where Gemini runs</h3>
+  <ul>
+    <li><b>Gemini API</b> (Google AI Studio keys) for direct use.</li>
+    <li><b>Google Cloud</b>: the Gemini Enterprise Agent Platform, which Google calls the evolution of Vertex AI (renamed 2026-04-22). It also hosts Claude (Claude Models on Google Cloud).</li>
+    <li><b>From an agent on AWS</b>: through the Strands Google provider (<a href="day2.html#d2s4">Model providers in Strands</a>), LiteLLM, or a gateway that has Gemini as an upstream. Traffic leaves AWS and Google is the processor.</li>
+  </ul>
+
+  <h3>Gemma 4 on Bedrock (open weight)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Fact</th><th>Gemma 4 31B (Bedrock card)</th></tr>
+    <tr><td class="nw">Size and type</td><td>30.7B dense, instruction tuned, built-in reasoning, native function calling. Siblings: 26B-A4B (MoE) and E2B</td></tr>
+    <tr><td class="nw">Context, modalities</td><td>256K tokens; text, image and video in, text out</td></tr>
+    <tr><td class="nw">Endpoint</td><td><b>bedrock-mantle only</b>, at <code>https://bedrock-mantle.{region}.api.aws/openai/v1</code>. A call to <code>/v1/chat/completions</code> is rejected ("isn't supported on this route")</td></tr>
+    <tr><td class="nw">APIs</td><td>Responses and Chat Completions; no Converse, Invoke or Messages</td></tr>
+    <tr><td class="nw">Licence, lifecycle</td><td>Apache 2.0 (link on the card); launched 2026-03-31, Active, EOL no sooner than 2027-03-31</td></tr>
+  </table></div>
+  <p>Gemma 3 (12B IT, 27B, 4B IT) is Legacy since 2026-09-30 with EOL 2027-03-30. The Strands Decider routing and guardrail models (Day 2) are built on Gemma 4 and Qwen3.5.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Gemini is on Bedrock because Google is a Bedrock provider."</b> The Google provider on Bedrock is Gemma only.</li>
+    <li><b>"Gemma 4 works with Converse like other open models."</b> It is mantle only, so no Converse, no Guardrails and no CRIS. Use the OpenAI SDK with the mantle <code>/openai/v1</code> base URL.</li>
+    <li><b>"A deprecated Gemini model just stops."</b> Google auto-routed <code>gemini-4-argon</code> to Carbon at Carbon rates: the call keeps working but the bill and behaviour change.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: a Google-first customer moving agents to AWS</summary><div class="in"><p>"Gemini itself stays on Google: your agent on AWS can still call it through Strands or a gateway, with Google as the processor. If what you liked is Google's open models, Gemma 4 is on Bedrock under Apache 2.0, billed per token on your AWS account. For the lead model, most teams compare Gemini Carbon with Claude Opus 5.6 or GPT-6.3 Astra on their own evals, then decide."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we fine-tune Gemma and run it on Bedrock?</dt><dd>Not through Custom Model Import: Gemma is not in its supported architecture list (Llama, Mistral, Mixtral, Flan, GPTBigCode, Qwen, GPT-OSS). Self-host it on SageMaker AI or EKS with vLLM instead.</dd>
+    <dt>Is Claude on Google Cloud the same as Claude on Bedrock?</dt><dd>Same model IDs as the Claude API, but Google-managed Google Cloud sets its own lifecycle dates, like Bedrock does.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: where do Gemini and Gemma run, and what is special about Gemma 4 on Bedrock?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Gemini (Carbon, Neon, Helium, Live 1) is closed weight and runs on the Gemini API and Google Cloud's Gemini Enterprise Agent Platform, not on Bedrock; an AWS agent reaches it through Strands, LiteLLM or a gateway, with Google as processor. Gemma 4 is open weight under Apache 2.0 and is on Bedrock, but only on bedrock-mantle at the /openai/v1 path with Responses and Chat Completions, so no Converse, Guardrails or CRIS. Gemma 3 is Legacy until 2027-03-30.</div></div>
+  <div class="quiz" data-q="d9s4"></div>
+</section>
+
+<!-- ================= D9S5 AMAZON NOVA AND ERGO ================= -->
+<section class="sec" id="d9s5" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Amazon Nova and Ergo</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Amazon has two model lines on Bedrock: the closed Nova 2 family (Nova 2 Lite for text and vision, Nova 2 and 2.5 Sonic for voice, Nova Multimodal Embeddings) and the open-weight <span class="g" data-g="ergo">Ergo-1.0</span>, a 1.1T-parameter MoE model for agents and coding at $1 / $3 per 1M tokens.</p>
+
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="45" y="12" width="60" height="36" rx="6" style="fill:#ff9900"/><text x="75" y="34" text-anchor="middle" font-size="9" font-weight="700">Nova 2 Lite</text><text x="75" y="66" text-anchor="middle" class="m" font-size="8">text . image . video in</text><text x="75" y="80" text-anchor="middle" class="m" font-size="8">1M ctx . 64K out</text></svg></div><div><h4>Nova 2 Lite</h4><p><code>amazon.nova-2-lite-v1:0</code>, profiles us., eu., jp., global. Reasoning off by default (<code>reasoningConfig</code>, effort low/medium/high). Client tools yes; no structured outputs and no mantle. Tiers Standard, Priority, Flex. Launched 2025-12-02, still Active.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><path d="M20,48 Q35,20 50,48 T80,48 T110,48 T140,48" fill="none" style="stroke:#2d6be0" stroke-width="2.5"/><text x="75" y="80" text-anchor="middle" class="m" font-size="8">bidirectional speech stream</text></svg></div><div><h4>Nova 2 Sonic and 2.5 Sonic</h4><p>Speech-to-speech for voice agents (<a href="day8.html#d8s5">voice on Day 8</a>). 2.5 Sonic (2026-10-05): better reasoning, instruction following and tool calling, lower latency; 256K context, 64K output, only <code>InvokeModelWithBidirectionalStream</code>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><circle cx="40" cy="40" r="6" style="fill:#159a5a"/><circle cx="62" cy="30" r="6" style="fill:#159a5a"/><circle cx="52" cy="58" r="6" style="fill:#2d6be0"/><circle cx="100" cy="36" r="6" style="fill:#e2680a"/><circle cx="112" cy="58" r="6" style="fill:#e2680a"/><text x="75" y="86" text-anchor="middle" class="m" font-size="8">text . image . video vectors</text></svg></div><div><h4>Nova Multimodal Embeddings</h4><p>One embedding space for text, image and video, for retrieval and memory. Titan Text Embeddings V2 remains listed. Cohere Embed v4 and Rerank 3.5 are the third-party alternatives.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="30" y="12" width="90" height="36" rx="6" style="fill:#232f3e"/><text x="75" y="34" text-anchor="middle" class="w" font-size="9" font-weight="700">Ergo-1.0</text><text x="75" y="66" text-anchor="middle" class="m" font-size="8">1.1T total . 55B active</text><text x="75" y="80" text-anchor="middle" class="m" font-size="8">weights on Hugging Face</text></svg></div><div><h4>Ergo-1.0 (open weight)</h4><p>GA 2026-12-01. MoE, 1M context, 131,072 output, text only, 400+ output tokens per second. Responses, Chat Completions, Converse, Invoke. Weights published as Amazon-FMR/Ergo.</p></div></div>
+  </div>
+
+  <h3>Ergo-1.0 card in one table <span class="chip v">new Dec 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Field</th><th>Value</th><th>What it means for an agent</th></tr>
+    <tr><td class="nw">IDs</td><td><code>amazon.ergo-1.0</code>; <code>us.amazon.ergo-1.0</code>, <code>global.amazon.ergo-1.0</code>; no In-Region</td><td>Plan for CRIS; IAM needs the profile and the destination model ARNs</td></tr>
+    <tr><td class="nw">Reasoning</td><td>Effort is fixed: low to max are accepted and ignored; <code>none</code> returns 400</td><td>Do not tune effort; do not send none</td></tr>
+    <tr><td class="nw">Features</td><td>Implicit and explicit caching (30-minute TTL, 1,024-token minimum), client tools, web-search server tool, structured outputs, Guardrails, batch, application inference profiles; no Knowledge Bases, IPR or Count tokens</td><td>A full agent worker: tools plus schema-checked output</td></tr>
+    <tr><td class="nw">Price (global / us.)</td><td>$1.00 / $1.10 input, $3.00 / $3.30 output, cache read $0.03 / $0.033, cache write $1.25 / $1.375 per 1M</td><td>Standard, Flex and Batch at the same rate: Flex gives no discount</td></tr>
+    <tr><td class="nw">Data</td><td>Zero data retention and Zero Operator Access; never used for training</td><td>Simpler privacy review than the aws_review mode on Opus 5.6</td></tr>
+    <tr><td class="nw">Lifecycle</td><td>New policy: "at least 45-day EOL notice"</td><td>A short runway: keep the ID in config and a fallback ready</td></tr>
+    <tr><td class="nw">Coding tools</td><td>Works with Codex, Kiro and OpenCode; Claude Code needs a LiteLLM proxy</td><td>A cheaper model for coding agents</td></tr>
+  </table></div>
+  <p class="small">Prices and features from the Bedrock Ergo-1.0 card, as of Dec 2026. Not in the Bedrock catalog index today: Nova 2 Pro, Nova Premier and Nova 2 Omni (no cards). Nova Micro, Lite and Pro (v1) are still listed and not Legacy; Nova Sonic v1 reached EOL on 2026-09-14 and Nova Canvas and Reel on 2026-09-30.</p>
+
+  <div class="callout aws"><b class="h">Which Amazon model for which job</b><ul>
+    <li><b>Agent worker or coding model, open weight:</b> Ergo-1.0.</li>
+    <li><b>Cheap multimodal steps with an EU profile:</b> Nova 2 Lite (eu. profile; reasoning optional).</li>
+    <li><b>Voice agent:</b> Nova 2.5 Sonic with a bidirectional stream (Strands BidiAgent, Day 2).</li>
+    <li><b>Retrieval and memory:</b> Nova Multimodal Embeddings.</li>
+    <li><b>Routing between two models of one family:</b> Intelligent Prompt Routing supports Nova Lite and Nova Pro (v1) pairs, not Nova 2 or Ergo.</li>
+  </ul></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Ergo is a Nova model."</b> It is a separate open-weight line with its own card; Nova 2 is closed weight.</li>
+    <li><b>"Nova 2 Lite does structured outputs."</b> Its card lists no structured outputs. Validate JSON yourself or use Ergo or Claude for schema-bound steps.</li>
+    <li><b>"Past the 'EOL no sooner than' date means EOL."</b> Nova 2 Lite passed its 2026-12-02 minimum date and is still Active. The minimum date is a floor, not a schedule.</li>
+    <li><b>"Flex is always cheaper."</b> On Ergo, Flex and Batch cost the same as Standard.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why look at Amazon's own models</summary><div class="in"><p>"For the many routine steps in an agent you want speed, a low price and simple data terms. Ergo is open weight, so you can rent it on Bedrock at a dollar per million input tokens with zero data retention and later fine-tune or self-host the same weights. Nova 2 Lite covers cheap image and video understanding with an EU profile, and Nova 2.5 Sonic is the voice option. Keep the frontier closed model for planning and the hard calls."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is there a Nova 2 Pro?</dt><dd>Not in the Bedrock catalog index as of 2026-12-22; plan with the models that have a card.</dd>
+    <dt>Can Ergo run in our VPC without Bedrock?</dt><dd>Yes: the weights are on Hugging Face, so you can host them yourself. At 1.1T total parameters that is a multi-GPU deployment; most teams start on Bedrock.</dd>
+    <dt>Does Ergo support thinking control?</dt><dd>No. Effort is fixed, and sending <code>none</code> fails.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name the Amazon models an agent team would use and what each is for.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Ergo-1.0: open-weight 1.1T MoE with 1M context, tools, structured outputs, ZDR, $1 in and $3 out on global, for workers and coding; effort is fixed and EOL notice is only 45 days. Nova 2 Lite: closed, cheap, text, image and video in, optional reasoning, eu. profile, no structured outputs. Nova 2.5 Sonic: speech-to-speech voice agents over a bidirectional stream. Nova Multimodal Embeddings: one vector space for text, image and video.</div></div>
+  <div class="quiz" data-q="d9s5"></div>
+</section>
+
+<!-- ================= D9S6 OPEN WEIGHT FAMILIES ================= -->
+<section class="sec" id="d9s6" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Open weight: Llama, DeepSeek, Qwen, Kimi, Mistral</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every major open-weight family is on Bedrock, but on 2026-09-30 AWS moved a large batch of them to Legacy (EOL 2027-03-30), and the newer models that replace them live on different endpoints, with different IDs and shorter lifecycle notice.</p>
+
+  <h3>The atlas</h3>
+  <p>Filter by family, status, endpoint or role. Each row comes from the model's Bedrock card or the lifecycle page, read 2026-12-22.</p>
+  <div id="w-d9atlas"></div>
+
+  <h3>Family by family <span class="chip chg">Changed 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Family</th><th>Active on Bedrock</th><th>Legacy on Bedrock (EOL)</th><th>Notes for agents</th></tr>
+    <tr><td class="nw">Meta Llama</td><td>No Llama 4 or 3.3 model; the index still links older 3.x cards (3.1 405B and the 3.2 family are past EOL), so check each card</td><td>Llama 4 Maverick 17B and Scout 17B, Llama 3.3 70B (2027-03-30)</td><td>Maverick: 128-expert MoE, 1M context but only 8K output, runtime only, Converse and Invoke. No newer Llama on Bedrock: plan a move to another family.</td></tr>
+    <tr><td class="nw">DeepSeek</td><td>DeepSeek V3.2 (MoE, 164K / 8K, runtime and mantle)</td><td>DeepSeek-R1, DeepSeek-V3.1 (2027-03-30)</td><td>V3.2: Chat Completions, Converse, Invoke; client tools, no server tools; text only</td></tr>
+    <tr><td class="nw">Qwen</td><td>Qwen3 Coder Next (256K / 16K), Qwen3 235B A22B 2507, Qwen3 32B, Qwen3 Next 80B A3B, Qwen3 VL 235B A22B</td><td>Qwen3 Coder 480B A35B, Qwen3-Coder-30B-A3B (2027-03-30)</td><td>Coder Next is the coding model to move to; no Responses API</td></tr>
+    <tr><td class="nw">Moonshot Kimi</td><td>Kimi K3.1 Pro - Highspeed (launched 2026-11-04, 1M, text and image)</td><td>Kimi K2 Thinking (2027-03-30); Kimi K2.5 (2027-04-25); Kimi K3 (Legacy 2026-12-16, EOL 2027-01-30)</td><td>K3 and K3.1 are runtime only and on the 45-day policy; AWS recommends Chat Completions for them</td></tr>
+    <tr><td class="nw">Mistral</td><td>Mistral Large 3 (675B, 256K / 32K, text and image), Ministral 3 family, Magistral Small 2509, Pixtral Large</td><td>Devstral 2 123B, Mistral 7B, Voxtral Mini and Small (2027-03-30)</td><td>Large 3: Chat Completions, Converse, Invoke on runtime and mantle</td></tr>
+    <tr><td class="nw">MiniMax, Z.AI GLM</td><td>MiniMax M2.5; GLM 5.4, 5.3, 5</td><td>MiniMax M2 (2027-03-30), M2.1; GLM 4.7 and 4.7 Flash (2027-03-30)</td><td>Cards for the Active models not read here: check tool and API support before use</td></tr>
+    <tr><td class="nw">NVIDIA Nemotron</td><td>Nemotron 3 Super 120B, Nemotron Nano 3 30B</td><td>Nemotron Nano v2 models</td><td>Listed in the catalog index</td></tr>
+  </table></div>
+  <p class="small">Lifecycle dates are for the main commercial Regions; some GovCloud rows differ (for example Legacy 2026-11-09, EOL 2027-05-09 in us-gov-west-1). "Active on Bedrock" means the newest card of the same family; AWS does not publish an official successor per Legacy model.</p>
+
+  <h3>Why so many moved at once</h3>
+  <ul>
+    <li>Models launched before 2026-09-07 follow the old lifecycle page: at least 6 months of Legacy, and "public extended access" after at least 3 months in which the provider may raise the price.</li>
+    <li>Models launched on or after 2026-09-07 (Kimi K3 and K3.1, Ergo, Nova 2.5 Sonic) follow the new policy: an "EOL no sooner than" date or a Legacy period that can be as short as 45 days. Kimi K3 went from launch (2026-09-18) to Legacy (2026-12-16) in under three months.</li>
+    <li>During Legacy, new customers are blocked and existing accounts can lose access after 15 days without traffic.</li>
+  </ul>
+
+  <h3>Where else they run</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Option</th><th>What you do</th><th>Fits when</th></tr>
+    <tr><td class="nw">Bedrock serverless</td><td>Call by model ID, pay per token</td><td>Default: no GPUs, IAM, CloudTrail, often Guardrails</td></tr>
+    <tr><td class="nw"><span class="g" data-g="custimport">Custom Model Import</span></td><td>Upload Hugging Face safetensors from S3; invoke on demand with InvokeModel</td><td>You fine-tuned a Llama 3.x, Mistral, Mixtral, Qwen2/2.5/3 or GPT-OSS model and want it serverless on Bedrock</td></tr>
+    <tr><td class="nw">SageMaker AI (JumpStart)</td><td>Deploy a public or proprietary foundation model to an endpoint; customise and fine-tune with the SageMaker Python SDK</td><td>You need a model or size Bedrock does not serve, or dedicated capacity</td></tr>
+    <tr><td class="nw">vLLM or SGLang on EKS</td><td>Run the weights on your own GPU nodes; vLLM supports tensor, expert and pipeline parallelism</td><td>Air-gapped data, heavy fine-tuning, steady high volume, or keeping a model after its Bedrock EOL</td></tr>
+    <tr><td class="nw">Provider API or OpenRouter</td><td>Call the model maker's API or an aggregator</td><td>Features or models not on AWS yet; data leaves AWS and a different processor applies</td></tr>
+  </table></div>
+
+  <div class="opt-blk" data-t="Deep dive: Custom Model Import limits" data-min="6">
+    <ul>
+      <li><b>Regions:</b> eu-central-1, us-east-1, us-east-2, us-west-2. GPT-OSS architecture: us-east-1 only.</li>
+      <li><b>Architectures:</b> Mistral, Mixtral, Flan, Llama 2 / 3 / 3.1 / 3.2 / 3.3 and Mllama, GPTBigCode, Qwen2 / 2.5 / 2-VL / 2.5-VL / Qwen3 (Qwen3ForCausalLM and Qwen3MoeForCausalLM; no Converse for Qwen3), GPT-OSS 20B and 120B. Not listed: Llama 4, DeepSeek, Kimi, Gemma.</li>
+      <li><b>Size and format:</b> weights under 200 GB (text) or 100 GB (multimodal); maximum context under 128K; Hugging Face format (<code>.safetensors</code>, <code>config.json</code>, tokenizer files) in S3; fine-tune with transformers 4.51.3.</li>
+      <li><b>Not supported:</b> batch inference, CloudFormation, embedding models.</li>
+      <li><b>Licences:</b> "Make sure that your import and use of the models in Amazon Bedrock complies with the terms or licenses applicable to the models."</li>
+    </ul>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Legacy means it still works until EOL, so we can wait."</b> New accounts are blocked, quiet agents can lose access after 15 days, and prices may rise in public extended access.</li>
+    <li><b>"The newest Kimi has the longest runway."</b> Kimi K3 was moved to Legacy 89 days after launch with EOL 2027-01-30. New-policy models can get only 45 days' notice.</li>
+    <li><b>"Same model, same ID everywhere."</b> DeepSeek V3.1 is <code>deepseek.v3-v1:0</code> on runtime and <code>deepseek.v3.1</code> on mantle; Kimi K2 Thinking is <code>moonshot.</code> on runtime and <code>moonshotai.</code> on mantle.</li>
+    <li><b>"We can import any open model we fine-tuned."</b> Custom Model Import takes listed architectures only; Llama 4 and DeepSeek are not among them.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: open-weight models on AWS in Dec 2026</summary><div class="in"><p>"All the big open families are on Bedrock, so you can try Qwen, DeepSeek, Kimi or Mistral per token with no GPUs. The catch is churn: on September 30 AWS moved Llama 4, DeepSeek R1 and V3.1, the older Qwen Coders and Kimi K2 Thinking to Legacy, ending March 30, and some of the newest models come with only 45 days' notice. So treat the model ID as configuration, keep a tested fallback for each role, and remember that with open weights you always have the option to host the model yourself."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>We built on Llama 4 Maverick. What now?</dt><dd>Bedrock has no newer Llama. Test the same prompts on an Active open model (for example Qwen3 235B, DeepSeek V3.2, Mistral Large 3 or Ergo-1.0) before 2027-03-30, or self-host Llama 4 on EKS or SageMaker AI.</dd>
+    <dt>Which open model for coding agents?</dt><dd>On Bedrock: Ergo-1.0 (works with Codex, Kiro, OpenCode), Qwen3 Coder Next, Kimi K3.1 Pro. Run your own task suite; benchmark claims differ by harness.</dd>
+    <dt>Do open models support tools on mantle?</dt><dd>DeepSeek V3.2, Qwen3 Coder Next, Mistral Large 3 and Kimi K2.5 cards list client-side tool calling on mantle but no server-side tools.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: what happened to open-weight models on Bedrock on 2026-09-30, and what are your three options for a team on Llama 4?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>AWS moved Llama 4 Maverick and Scout, Llama 3.3 70B, DeepSeek R1 and V3.1, Qwen3 Coder 30B and 480B, Kimi K2 Thinking, Devstral 2, Gemma 3, GLM 4.7 and others to Legacy, with EOL on 2027-03-30. Legacy blocks new customers, can drop access after 15 days of inactivity and may raise prices later. A Llama 4 team can migrate to an Active Bedrock model (Qwen3, DeepSeek V3.2, Mistral Large 3, Ergo) after testing, self-host Llama 4 with vLLM on EKS or SageMaker AI, or move to a provider API with different data terms.</div></div>
+  <div class="quiz" data-q="d9s6"></div>
+</section>

@@ -1,0 +1,100 @@
+<!-- ================= D4S14 COST VISIBILITY AND ALLOCATION ================= -->
+<section class="sec" id="d4s14" data-title="Cost visibility and allocation" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Cost visibility and allocation: tags, CUR 2.0, Cost Categories, Budgets and anomaly detection</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> you can only optimise what you can attribute, so give every dollar an owner (<b>accounts</b> first, then <b>activated cost allocation tags</b>, then <b>Cost Categories</b> and <b>split charges</b> for what is still shared), report it from <b>Cost Explorer</b> and <b>CUR 2.0</b>, and watch it with <b>Budgets</b> (known limits) and <b>Cost Anomaly Detection</b> (unknown surprises).</p>
+
+  <h3>Why it matters</h3>
+  <p>A typical exam stem: "finance cannot tell which business unit owns 40% of the bill", "shared platform costs must be charged to teams", or "a developer left a GPU fleet running over a weekend". Each has a specific tool. The traps are in the mechanics: tags that exist on resources but never reach the bill, enforcement that only <b>detects</b>, and a budget that people believe is a <b>hard cap</b>.</p>
+
+  <h3>The allocation chain</h3>
+  <div class="arch"><svg viewBox="0 0 900 250" role="img" aria-label="Cost allocation chain from usage to dashboards">
+    <defs><marker id="va14" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+    <rect x="10" y="40" width="140" height="70" rx="8" style="fill:#ED7100"/><text x="80" y="70" class="w" text-anchor="middle">Usage line items</text><text x="80" y="88" class="w" text-anchor="middle" style="font-size:11px">accounts, services</text>
+    <rect x="190" y="40" width="140" height="70" rx="8" style="fill:#E7157B"/><text x="260" y="70" class="w" text-anchor="middle">Cost allocation tags</text><text x="260" y="88" class="w" text-anchor="middle" style="font-size:11px">activated in Billing</text>
+    <rect x="370" y="40" width="140" height="70" rx="8" style="fill:#E7157B"/><text x="440" y="70" class="w" text-anchor="middle">Cost Categories</text><text x="440" y="88" class="w" text-anchor="middle" style="font-size:11px">rules + split charges</text>
+    <rect x="550" y="40" width="140" height="70" rx="8" style="fill:#8C4FFF"/><text x="620" y="70" class="w" text-anchor="middle">CUR 2.0 / FOCUS</text><text x="620" y="88" class="w" text-anchor="middle" style="font-size:11px">Data Exports to S3</text>
+    <rect x="730" y="40" width="160" height="70" rx="8" style="fill:#8C4FFF"/><text x="810" y="70" class="w" text-anchor="middle">Showback or</text><text x="810" y="88" class="w" text-anchor="middle">chargeback</text>
+    <line class="ln" x1="150" y1="75" x2="188" y2="75" marker-end="url(#va14)"/><line class="ln" x1="330" y1="75" x2="368" y2="75" marker-end="url(#va14)"/><line class="ln" x1="510" y1="75" x2="548" y2="75" marker-end="url(#va14)"/><line class="ln" x1="690" y1="75" x2="728" y2="75" marker-end="url(#va14)"/>
+    <rect class="bx" x="190" y="150" width="320" height="70" rx="8"/><text x="350" y="178" text-anchor="middle">Enforce tags (Day 1): tag policy, SCP, IaC hook</text><text x="350" y="198" class="m" text-anchor="middle">detect gaps: Config required-tags</text>
+    <rect class="bx" x="550" y="150" width="340" height="70" rx="8"/><text x="720" y="178" text-anchor="middle">Watch: Budgets (thresholds, actions)</text><text x="720" y="198" class="m" text-anchor="middle">Cost Anomaly Detection (ML, root causes)</text>
+    <line class="ln" x1="300" y1="150" x2="270" y2="112" marker-end="url(#va14)"/><line class="ln" x1="720" y1="150" x2="680" y2="112" marker-end="url(#va14)"/>
+  </svg><div class="cap2">Each step adds an owner to more line items. Cost Explorer, Budgets and Anomaly Detection read the same tags and Cost Categories.</div></div>
+
+  <h3>Tagging strategy for cost</h3>
+  <ul>
+    <li><b>Accounts are the strongest allocation key.</b> A workload in its own account needs no tag to be attributed; every line item already carries the account ID. Use tags inside shared accounts and for cross-cutting views.</li>
+    <li>Keep a <b>small, mandatory set</b>: <code>BusinessUnit</code> or <code>CostCenter</code>, <code>Project</code> or <code>Application</code>, <code>Environment</code>, <code>Owner</code>. Keys and values are <b>case sensitive</b>, so "costcenter" and "CostCenter" are two columns in the bill.</li>
+    <li>Tag at <b>creation</b> through IaC; tags added later do not rewrite earlier hours.</li>
+  </ul>
+  <div class="cmp">
+    <div><h4>User-defined cost allocation tags</h4><ul><li>Your resource tags. Appear in reports with the <code>user:</code> prefix.</li><li>Only the <b>management account</b> activates them, for all member accounts.</li><li>New keys can take <b>up to 24 hours</b> to appear for activation. Up to 500 active keys by default.</li></ul></div>
+    <div><h4>AWS-generated tag (aws:createdBy)</h4><ul><li>Set by AWS from CloudTrail: who created the resource (root, IAM user, assumed role).</li><li>Must be activated too, then applies only to resources <b>created after</b> activation, on supported resource types and Regions, best effort.</li><li>Visible only in Billing tools; does not count toward the 50-tag limit.</li></ul></div>
+  </div>
+  <p><b>Activation is the step people miss.</b> A tag on a resource is not in Cost Explorer or CUR until it is activated, and it applies from activation onward. <b>Backfill</b> then re-applies the current activation status to the current month or any of the <b>previous 12 months</b> (once every 24 hours).</p>
+
+  <h3>Enforcing tags (recap from Day 1)</h3>
+  <p>Day 1, RCPs, declarative and other org policies, built the toolkit; here is how it maps to cost:</p>
+  <div class="tw"><table class="t">
+    <tr><th>Tool</th><th>What it stops or finds</th><th>Kind</th></tr>
+    <tr><td>Tag policy with enforcement</td><td>Wrong values or key case on create and tag calls. Does <b>not</b> require a tag to exist</td><td>Preventive</td></tr>
+    <tr><td>Tag policy required keys + CloudFormation hook (<code>AWS::TagPolicies::TaggingComplianceValidator</code>, WARN or FAIL), Terraform, Pulumi <span class="chip v">2025-11</span></td><td>Missing keys in IaC deployments</td><td>Preventive in the pipeline</td></tr>
+    <tr><td>SCP: Deny create when <code>aws:RequestTag/CostCenter</code> is Null</td><td>Missing keys on any create call by your principals (actions that support tag on create)</td><td>Preventive</td></tr>
+    <tr><td>Config managed rule <code>required-tags</code> (up to 6 keys)</td><td>Existing untagged resources; pair with remediation</td><td>Detective</td></tr>
+  </table></div>
+
+  <h3>Reporting: Cost Explorer, CUR 2.0, FOCUS, billing views</h3>
+  <ul>
+    <li><b>Cost Explorer</b>: 13 months by default, up to 38 months at monthly granularity, optional 14 days of resource-level daily data. Forecasts <b>18 months</b> monthly (3 months daily) with an 80% prediction interval <span class="chip v">2025-11</span> (12 months before).</li>
+    <li><b>CUR 2.0</b> through <b>Data Exports</b>: the line-item truth, delivered to S3 and queried with Athena or a BI tool. Fixed schema with nested columns (tags, cost categories), SQL column selection and row filters.</li>
+    <li><b>FOCUS 1.2 export</b> <span class="chip v">2025-11</span>: the same data in the vendor-neutral FinOps schema, for multi-cloud tools.</li>
+    <li><b>Custom billing views</b>: give a member account (via RAM) a filtered multi-account view of cost, without access to the management account.</li>
+    <li><b>Billing Conductor</b>: a <b>pro forma</b> bill with your own billing groups and pricing rules (for resellers or internal re-pricing); the AWS invoice does not change.</li>
+  </ul>
+
+  <h3>Cost Categories and split charges</h3>
+  <p>A <b>Cost Category</b> is a key-value pair stamped on <b>every line item</b> by rules over account, service, charge type, tags or other categories (for example Team = Payments when the account is in a list or the tag <code>CostCenter</code> = 4410). Unmatched cost gets a <b>default value</b>. Categories nest (teams into business units), appear in Cost Explorer, Budgets, CUR and Anomaly Detection, and apply from the <b>start of the current month</b> when you edit them.</p>
+  <p><b>Split charge rules</b> move shared cost (Support, a shared networking account, untaggable items) from a source value to targets: <b>even</b>, <b>fixed percentage</b> or <b>proportional</b> to each target's own spend.</p>
+  <p><b>Split cost allocation data</b> solves the other shared item: one EC2 cluster running many teams' containers. Turned on in Cost Management preferences, it adds line items per <b>ECS task</b> and <b>EKS pod</b>, priced from the instance's amortized cost and each container's share of CPU and memory. For EKS it also weighs <b>GPUs, Trainium and Inferentia</b> (a GPU counts 9:1 against CPU and memory).</p>
+
+  <div class="cmp">
+    <div><h4>Showback</h4><ul><li>Teams <b>see</b> their cost; no money moves.</li><li>Good first step: builds trust in the data and the tags.</li></ul></div>
+    <div><h4>Chargeback</h4><ul><li>Cost is <b>billed</b> to the team's budget or P&amp;L.</li><li>Needs high allocation coverage, agreed rules for shared cost and a choice of cost basis (usually amortized, so Savings Plans and RIs are spread fairly).</li></ul></div>
+  </div>
+
+  <h3>Budgets and Cost Anomaly Detection</h3>
+  <div class="cmp">
+    <div><h4>AWS Budgets: a known limit</h4><ul><li>Types: <b>cost</b>, <b>usage</b>, <b>RI</b> and <b>Savings Plans utilization and coverage</b>.</li><li>Alerts on <b>actual</b> or <b>forecasted</b> amounts to email or SNS.</li><li><b>Actions</b>: apply an IAM policy, apply an <b>SCP</b>, or stop chosen EC2 or RDS instances, automatically or after approval.</li><li>Data refreshes up to 3 times a day, so a budget is an alarm with a delay, not a hard cap.</li><li>Pricing: 2 action-enabled budgets free, then $0.10 per day each.</li></ul></div>
+    <div><h4>Cost Anomaly Detection: the unknown surprise</h4><ul><li>Machine learning on net unblended cost, about 3 runs a day, up to 24 hours lag; a new service needs 10 days of history.</li><li><b>AWS managed monitors</b> track every value of one dimension (services, linked accounts, a cost allocation tag key or a Cost Category, top 5,000 values) <span class="chip v">2025-11</span>. <b>Customer managed</b>: up to 10 chosen values.</li><li>Alerts: individual (SNS) or daily and weekly summaries; absolute and percentage thresholds combined with AND or OR.</li><li>Each anomaly lists ranked <b>root causes</b>: service, account, Region, usage type.</li></ul></div>
+  </div>
+
+  <div class="anim" id="a-d4s14-flow"></div>
+
+  <div data-opt="Deep dive: which cost to charge back (unblended, amortized, net)">
+    <p><b>Unblended</b> cost shows charges when they post: an All Upfront Savings Plan lands as one large fee in the month of purchase, and covered usage then shows almost zero. That punishes the account that bought the plan and rewards the accounts that consumed it.</p>
+    <p><b>Amortized</b> cost spreads upfront and recurring commitment fees over the hours the commitment covers, so each team pays for the discounted usage it actually ran. <b>Net</b> variants subtract negotiated discounts. Most chargeback models use <b>net amortized</b> cost; Budgets and Cost Explorer can use any of these.</p>
+    <p>Commitments float across the organization by default; the owning account benefits first. Since Nov 2025 you can restrict RI and Savings Plans sharing to groups of accounts, and in Nov 2026 the same controls were extended to credits using Cost Categories <span class="chip v">2026-11</span>. Restricting sharing can lower total savings, so do it only when the chargeback model requires it.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Allocate in layers: account structure first (no effort, 100% accurate), enforced tags at creation second, Cost Categories with split charges for the remainder, split cost allocation data for shared clusters. Measure <b>allocation coverage</b> (percent of spend with an owner) and start with showback before chargeback.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Tagging the resource is enough." Until the management account activates the key, it is not in Cost Explorer or CUR; backfill reaches back at most 12 months.</li>
+    <li>"A tag policy forces every resource to have a CostCenter tag." It only checks keys and values that are present; requiring the key takes an SCP on aws:RequestTag or the IaC hook.</li>
+    <li>"A Config required-tags rule prevents untagged resources." It is detective; it reports after creation.</li>
+    <li>"A budget stops spend at the limit." Budgets alert with a delay; actions can attach an SCP or stop instances, but spend already incurred is not undone.</li>
+    <li>"Anomaly Detection replaces budgets." It finds unusual patterns without thresholds; budgets track known plans and commitment coverage. Use both.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "allocate shared costs" points to <b>Cost Categories split charges</b>; "per pod" or "per ECS task" to <b>split cost allocation data</b>; "re-price", "reseller", "pro forma" to <b>Billing Conductor</b>; "line-item detail", "Athena" to <b>CUR 2.0 via Data Exports</b>; "multi-cloud FinOps tool" to <b>FOCUS</b>; "unexpected spike", "no thresholds to maintain" to <b>Cost Anomaly Detection AWS managed monitors</b>; "automatically prevent further provisioning" to <b>Budgets actions</b>.</li>
+    <li><b>Usual distractors:</b> Config rule as the preventive control, tag policy alone to require tags, Trusted Advisor or Compute Optimizer for allocation, a Lambda that parses the legacy CUR instead of Cost Categories.</li>
+    <li><b>Deciding detail:</b> preventive (SCP, hook) vs detective (Config); activation and backfill for history; Budgets for known limits, Anomaly Detection for unknown spikes.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Tags or accounts for allocation?</dt><dd>Accounts first: every line item carries the account ID, including untaggable charges such as data transfer and support. Tags then split shared accounts and add views (environment, project) across accounts.</dd>
+    <dt>How do I charge teams for the shared networking account?</dt><dd>Create a Cost Category for teams, make the networking account's cost the source of a split charge rule and allocate it proportionally to each team's spend (or by fixed percentages agreed with finance).</dd>
+    <dt>Why is part of my EKS cluster cost "unallocated"?</dt><dd>Split cost allocation data charges each pod its share of the node's CPU and memory; capacity no pod accounts for on the nodes stays with the cluster. Rightsizing nodes or Karpenter consolidation shrinks it.</dd>
+    <dt>Budget or anomaly monitor for a new Bedrock project?</dt><dd>Both: a cost budget with a forecast alert and an action for the agreed limit, and an anomaly monitor on the project's tag or Cost Category for sudden token spikes. AI-specific budgets are covered in AI cost and chargeback, earlier today.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds how a resource's CostCenter tag becomes a team's showback number, and what could break on the way.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The tag must be applied at creation, ideally enforced by an SCP that denies creates without aws:RequestTag/CostCenter or by the tag policy IaC hook, with a Config required-tags rule to find old gaps. The management account then activates CostCenter as a cost allocation tag; it appears within 24 hours and applies from then on, and backfill can re-apply it to up to 12 earlier months. A Cost Category maps tag values and accounts to teams, gives unmatched cost a default value, and split charge rules spread shared costs such as support. CUR 2.0 from Data Exports lands in S3 with the tag and category columns, and a dashboard groups by team. Breaks: the key never activated, wrong case, untaggable charges, and shared clusters without split cost allocation data.</div></div>
+  <div class="quiz" data-q="d4s14"></div>
+</section>

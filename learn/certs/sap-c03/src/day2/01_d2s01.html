@@ -1,0 +1,144 @@
+<!-- ================= D2S01 DIRECT CONNECT ================= -->
+<section class="sec" id="d2s01" data-title="Direct Connect" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Direct Connect: a private, dedicated path from your network into AWS</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> AWS Direct Connect (DX) is a physical Ethernet link from your router to an AWS router at a <b>DX location</b>, split into VLANs called <b>virtual interfaces</b> (private, public, transit), each with its own BGP session; a global <b>Direct Connect gateway</b> lets one link reach VPCs in many Regions, and the link is <b>not encrypted by default</b>.</p>
+
+  <h3>Why it matters</h3>
+  <p>A VPN over the internet is encrypted but has no predictable latency or bandwidth. Large data flows, latency-sensitive apps and "must not traverse the public internet" rules lead to Direct Connect. The exam tests which VIF reaches what, where the DX gateway fits, encryption, BGP limits and cost. The next section adds resiliency.</p>
+
+  <h3>What DX is, and what it is not</h3>
+  <div class="cmp">
+    <div><h4>It is</h4><ul>
+      <li>A <b>dedicated Ethernet link</b> (single-mode fiber) from your router, or a partner's, to an AWS DX router.</li>
+      <li><b>Private</b>: off the public internet, so latency and throughput are consistent.</li>
+      <li>Carved into <b>802.1Q VLANs</b>; each VLAN is a <b>virtual interface (VIF)</b> with one eBGP session.</li>
+    </ul></div>
+    <div><h4>It is not</h4><ul>
+      <li><b>Encrypted</b> by default. You add MACsec, IPsec or TLS.</li>
+      <li><b>Redundant</b> by default: one connection is one port on one device in one building.</li>
+      <li><b>Instant</b>: someone must patch a physical cross-connect.</li>
+    </ul></div>
+  </div>
+
+  <h3>The physical layer: locations, cross-connects, connections</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="16" width="130" height="64" rx="6"/><text x="18" y="32" class="m">DX location</text><rect x="22" y="44" width="40" height="24" rx="3" style="fill:#8C4FFF"/><text x="42" y="60" class="w" text-anchor="middle" style="font-size:9px">AWS</text><rect x="88" y="44" width="40" height="24" rx="3" style="fill:var(--soft2);stroke:var(--line2)"/><text x="108" y="60" text-anchor="middle" style="font-size:9px;fill:var(--ink)">yours</text></svg></div><div><h4>DX location</h4><p>A colocation data center where AWS has routers. Each location has an <b>associated Region</b>, but it can reach every Region (through a DX gateway).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="14" y="36" width="40" height="24" rx="3" style="fill:#8C4FFF"/><rect x="96" y="36" width="40" height="24" rx="3" style="fill:var(--soft2);stroke:var(--line2)"/><path d="M54,48 H96" style="stroke:var(--accent);stroke-width:3"/><text x="75" y="30" text-anchor="middle" class="m">fiber patch</text></svg></div><div><h4>Cross-connect</h4><p>The fiber between the AWS port and your (or your provider's) equipment. You download a <b>LOA-CFA</b> from AWS and give it to the facility, which patches it.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="24" width="34" height="48" rx="3" style="fill:#8C4FFF"/><rect x="106" y="24" width="34" height="48" rx="3" style="fill:var(--soft2);stroke:var(--line2)"/><path d="M44,34 H106 M44,46 H106 M44,58 H106" style="stroke:var(--accent);stroke-width:2"/><ellipse cx="75" cy="46" rx="16" ry="20" style="fill:none;stroke:var(--muted);stroke-dasharray:3 2"/></svg></div><div><h4>LAG</h4><p>A <b>link aggregation group</b>: several dedicated connections of the same speed on the same AWS device, bundled with LACP into one logical connection.</p></div></div>
+  </div>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Dedicated connection</th><th>Hosted connection</th></tr>
+    <tr><td>Ordered from</td><td>AWS (console, API, Resiliency Toolkit)</td><td>A DX Partner, who creates it in your account; you accept it</td></tr>
+    <tr><td>Speeds</td><td>1, 10, 100 and <b>400 Gbps</b> ports (400G at select locations since Jul 2024)</td><td>50 Mbps to 25 Gbps, in steps set by the Partner</td></tr>
+    <tr><td>VIFs</td><td>Up to <b>50 private or public VIFs plus up to 4 transit VIFs, 51 in total</b> (51 is a hard limit)</td><td><b>Exactly 1 VIF</b> of any type</td></tr>
+    <tr><td>MACsec</td><td>Yes on 10, 100 and 400 Gbps at select locations</td><td>No</td></tr>
+    <tr><td>DX SLA</td><td>Counts toward the SLA</td><td>Excluded from the SLA</td></tr>
+  </table></div>
+  <p><b>LAG rules:</b> up to 4 connections below 100 Gbps, or 2 at 100 or 400 Gbps, all the same speed on the same AWS device. A LAG adds bandwidth and survives a port failure, but it shares one device and one building, so it is <b>not</b> location resiliency. For the SLA a LAG counts as one connection.</p>
+  <div class="callout aws"><b class="h">Hosted VIF is not hosted connection</b>A <b>hosted connection</b> is bandwidth a Partner gives your account. A <b>hosted VIF</b> is a VIF that a connection owner creates for <b>another</b> account on its own connection. Both are excluded from the DX SLA.</div>
+
+  <h3>Virtual interfaces: three kinds, three destinations</h3>
+  <div class="tw"><table class="t">
+    <tr><th>VIF</th><th>Reaches</th><th>Attaches to</th><th>Addresses advertised</th></tr>
+    <tr><td><b>Private VIF</b></td><td>One VPC (through its VGW), or up to 20 VPCs in any Regions through a DX gateway</td><td>A virtual private gateway (same Region) or a Direct Connect gateway</td><td>Your private or public prefixes in; VPC CIDRs out</td></tr>
+    <tr><td><b>Public VIF</b></td><td>AWS <b>public</b> endpoints in all public Regions (S3, DynamoDB, service APIs, public IPs of your EC2 and load balancers), not the internet</td><td>Nothing; it is not used with a DX gateway</td><td>Public prefixes <b>you own</b> in (max 1,000); AWS public ranges out</td></tr>
+    <tr><td><b>Transit VIF</b></td><td>Transit gateways (up to 6 per DX gateway) or a Cloud WAN core network, and everything attached to them</td><td>A Direct Connect gateway only</td><td>Your prefixes in; "allowed prefixes" from each TGW out</td></tr>
+  </table></div>
+  <p>Transit VIFs work on dedicated and hosted connections of any speed. The <b>MTU</b> can be 1500 or jumbo: up to 9001 on a private VIF and 8500 on a transit VIF (the TGW maximum).</p>
+  <p>Recall from Day 1 (Connecting VPCs) that a TGW is a Regional router. A DX gateway attaches to it like a VPC: routes from your router <b>propagate</b> into the TGW route tables you choose, and AWS advertises back only the <b>allowed prefixes</b> you set on the association.</p>
+
+  <div class="arch"><svg viewBox="0 0 900 330" aria-hidden="true">
+    <rect x="10" y="40" width="150" height="250" rx="10" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:6 4"/><text x="22" y="60">Your data center</text>
+    <rect x="35" y="140" width="100" height="50" rx="6" style="fill:var(--soft2);stroke:var(--line2)"/><text x="85" y="162" text-anchor="middle">Customer</text><text x="85" y="178" text-anchor="middle">router</text>
+    <rect x="200" y="40" width="190" height="250" rx="10" style="fill:none;stroke:#8C4FFF;stroke-width:2"/><text x="212" y="60">DX location (colocation)</text>
+    <rect x="300" y="140" width="76" height="50" rx="6" style="fill:#8C4FFF"/><text x="338" y="162" class="w" text-anchor="middle">AWS DX</text><text x="338" y="178" class="w" text-anchor="middle">router</text>
+    <rect x="215" y="140" width="66" height="50" rx="6" style="fill:var(--soft2);stroke:var(--line2)"/><text x="248" y="162" text-anchor="middle" style="font-size:11px">carrier</text><text x="248" y="176" text-anchor="middle" style="font-size:11px">or your rack</text>
+    <line class="ln" x1="135" y1="165" x2="213" y2="165"/><text x="174" y="155" class="m" text-anchor="middle">circuit</text>
+    <line x1="281" y1="165" x2="300" y2="165" style="stroke:var(--accent);stroke-width:3"/><text x="290" y="210" class="m" text-anchor="middle">1 cross-connect</text>
+    <rect x="440" y="150" width="120" height="50" rx="6" style="fill:#8C4FFF"/><text x="500" y="172" class="w" text-anchor="middle">DX gateway</text><text x="500" y="188" class="w" text-anchor="middle" style="font-size:11px">global</text>
+    <line class="ln" x1="376" y1="150" x2="638" y2="50" marker-end="url(#va)"/><text x="470" y="100" class="m" text-anchor="middle">2 private VIF</text>
+    <line class="ln" x1="376" y1="175" x2="438" y2="175" marker-end="url(#va)"/><text x="407" y="168" class="m" text-anchor="middle">2 transit VIF</text>
+    <line class="ln" x1="376" y1="185" x2="618" y2="312" marker-end="url(#va)"/><text x="470" y="262" class="m" text-anchor="middle">2 public VIF</text>
+    <rect x="620" y="10" width="270" height="150" rx="10" style="fill:none;stroke:var(--muted);stroke-width:1.5"/><text x="632" y="26" style="font-size:12px">Region A (associated with this location)</text>
+    <rect x="640" y="34" width="70" height="34" rx="6" style="fill:#8C4FFF"/><text x="675" y="56" class="w" text-anchor="middle">VGW</text>
+    <rect x="760" y="34" width="110" height="34" rx="6" style="fill:var(--card);stroke:#8C4FFF;stroke-width:2"/><text x="815" y="56" text-anchor="middle">VPC A0</text>
+    <line class="ln" x1="710" y1="51" x2="758" y2="51"/>
+    <rect x="640" y="100" width="70" height="40" rx="20" style="fill:#8C4FFF"/><text x="675" y="125" class="w" text-anchor="middle">TGW A</text>
+    <rect x="760" y="88" width="110" height="26" rx="6" style="fill:var(--card);stroke:#8C4FFF;stroke-width:2"/><text x="815" y="106" text-anchor="middle">VPC A1</text>
+    <rect x="760" y="122" width="110" height="26" rx="6" style="fill:var(--card);stroke:#8C4FFF;stroke-width:2"/><text x="815" y="140" text-anchor="middle">VPC A2</text>
+    <line class="ln" x1="710" y1="114" x2="758" y2="101"/><line class="ln" x1="710" y1="126" x2="758" y2="135"/>
+    <rect x="620" y="175" width="270" height="110" rx="10" style="fill:none;stroke:var(--muted);stroke-width:1.5"/><text x="632" y="193" style="font-size:12px">Region B (another Region)</text>
+    <rect x="640" y="212" width="70" height="40" rx="20" style="fill:#8C4FFF"/><text x="675" y="237" class="w" text-anchor="middle">TGW B</text>
+    <rect x="760" y="202" width="110" height="28" rx="6" style="fill:var(--card);stroke:#8C4FFF;stroke-width:2"/><text x="815" y="221" text-anchor="middle">VPC B1</text>
+    <rect x="760" y="240" width="110" height="28" rx="6" style="fill:var(--card);stroke:#8C4FFF;stroke-width:2"/><text x="815" y="259" text-anchor="middle">VPC B2</text>
+    <line class="ln" x1="710" y1="226" x2="758" y2="216"/><line class="ln" x1="710" y1="238" x2="758" y2="254"/>
+    <line class="ln" x1="560" y1="165" x2="638" y2="122" marker-end="url(#va)"/><line class="ln" x1="560" y1="188" x2="638" y2="232" marker-end="url(#va)"/><text x="598" y="206" class="m" text-anchor="middle">3 TGW assoc.</text>
+    <rect x="620" y="298" width="270" height="30" rx="6" style="fill:var(--soft2);stroke:var(--line2)"/><text x="755" y="318" text-anchor="middle">AWS public endpoints (S3, APIs), all Regions</text>
+  </svg><div class="cap2">One dedicated connection with (1) a cross-connect and (2) three VIFs: a private VIF straight to one VPC's VGW, a transit VIF to a global DX gateway that (3) is associated with a TGW in each Region, and a public VIF to AWS public endpoints. A DX gateway serves either VGWs or TGWs, never both.</div></div>
+
+  <div class="anim" id="a-d2s01-build"></div>
+
+  <h3>Direct Connect gateway</h3>
+  <ul>
+    <li>A <b>global</b> object (any Region, including GovCloud, not China). It acts as a distributed set of <b>BGP route reflectors</b> and sits <b>outside the data path</b>, so it is not a single point of failure and you never need two for availability.</li>
+    <li><b>Associations</b> per DX gateway (hard limits): up to <b>20 VGWs</b> (reached through private VIFs) <b>or</b> up to <b>6 TGWs</b> (reached through transit VIFs), never both on one gateway; up to <b>30 private or transit VIFs</b>. A DX gateway can also attach to a Cloud WAN core network. One TGW can associate with up to 20 DX gateways; use a unique ASN on each TGW when they are in different Regions.</li>
+    <li><b>Cross-account</b>: the VPC or TGW owner sends an <b>association proposal</b>; the DX gateway owner accepts it and can edit the allowed prefixes, so the network account keeps control of routing.</li>
+    <li>VPCs behind one DX gateway <b>must not have overlapping CIDRs</b> (Day 1, IP planning).</li>
+    <li><b>No transit through it.</b> VPCs on the same DX gateway cannot talk to each other through it, and neither can two VIFs on it. Use a TGW for VPC-to-VPC and SiteLink for site-to-site. (Edge case: an on-premises supernet such as 10.0.0.0/8 that covers the VPCs can make VPC traffic hairpin through your router, so advertise specific prefixes.)</li>
+  </ul>
+
+  <h3>SiteLink</h3>
+  <p><b>SiteLink</b> sends traffic between two DX locations over the AWS backbone <b>without entering a Region</b>, so your sites can use AWS as their WAN. You switch it on per private or transit VIF attached to a DX gateway (not public VIFs). It costs <b>$0.50 per hour per SiteLink-enabled VIF</b>, plus SiteLink data transfer.</p>
+
+  <h3>Encryption options</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Option</th><th>Where it encrypts</th><th>Fits when</th></tr>
+    <tr><td><b>MACsec</b> (IEEE 802.1AE)</td><td>Layer 2, only on the hop between your router and the AWS DX device</td><td>Dedicated <b>10, 100 or 400 Gbps</b> connections or LAGs at MACsec-capable locations; line rate, no tunnel overhead. Not on hosted connections. You supply and rotate 256-bit keys; mode <code>must_encrypt</code> or <code>should_encrypt</code> (default).</td></tr>
+    <tr><td><b>IPsec VPN over DX</b></td><td>End to end between your VPN device and AWS</td><td>Hosted or 1 Gbps links, or an IPsec mandate. A Site-to-Site VPN over a <b>public VIF</b>, or a <b>private IP VPN</b> over a transit VIF to a TGW. VPN tunnel limits apply (next section).</td></tr>
+    <tr><td><b>TLS</b></td><td>Client to server</td><td>Always a good extra layer; it also protects data inside your own network.</td></tr>
+  </table></div>
+  <p>AWS encrypts at the physical layer between DX locations and Regions, but your hop to the DX device is clear text unless you add one of these.</p>
+
+  <h3>BGP on a VIF</h3>
+  <ul>
+    <li>Each VIF runs one <b>eBGP session</b> per address family. Your side uses a public ASN you own or a private one (for example 64512-65534). The AWS side is the ASN of the VGW or DX gateway (private and transit VIFs) or <b>7224</b> (public VIFs).</li>
+    <li><b>Public VIF</b>: you advertise only public prefixes registered to you (AWS checks), up to <b>1,000 routes</b>; AWS advertises its public prefixes and never re-advertises yours to the internet.</li>
+    <li><b>Private and transit VIF, on-premises to AWS</b>: <span class="chip chg">Changed Aug 2026</span> before 20 Aug 2026 a VIF accepted at most <b>100 prefixes</b> per address family, so the classic answer was to summarize. Now <b>inbound prefix controls</b> let you allocate up to <b>1,000 per address family</b> per VIF; the default stays 100. Advertise more than the allocation and the BGP session goes <b>idle</b>: the whole VIF stops.</li>
+    <li><b>AWS to on-premises</b> over a transit VIF: at most <b>200 prefixes per TGW</b> (the allowed prefixes).</li>
+  </ul>
+
+  <h3>Pricing model</h3>
+  <ul>
+    <li><b>Pay as you go</b>: an hourly <b>port fee</b> by speed, plus <b>data transfer out</b> per GB, priced by DX location and source Region (illustrative: $0.02 per GB at a contiguous-US location). <b>Data in is free.</b> DTO is billed to the account that owns the sending resource. DX DTO is cheaper than internet DTO, which is often part of the business case.</li>
+    <li><span class="chip v">Sep 2026</span> <b>Flat-rate pricing</b> for 10 and 100 Gbps <b>dedicated</b> connections: one fixed monthly price that includes DTO within a chosen geographic tier (five tiers, same metro to global), with an optional free standby <b>port-pair</b>. Practice questions here do not depend on it.</li>
+  </ul>
+
+  <div data-opt="Deep dive: BGP details, rate limiters, associated Regions and AWS Interconnect">
+    <p><b>BGP details.</b> MD5 authentication is always on; TTL must be 1 (no multihop BGP). Private long ASNs 4200000000-4294967294 also work. Your ASN must differ from the AWS side. On a public VIF, AWS tags its routes with communities (7224:8100 same Region, 7224:8200 same continent) so you can filter, and you can tag yours (7224:9100 local Region, 9200 continent, 9300 global) to limit how far AWS spreads them. A Cloud WAN DX gateway attachment can advertise up to 5,000 prefixes to on-premises.</p>
+    <p><b>VIF rate limiters</b> <span class="chip v">Jun 2026</span> cap the bandwidth one VIF can use on a dedicated connection or LAG, so a backup job on one VIF cannot starve production on another. Excess traffic is dropped; 10 per dedicated connection (adjustable).</p>
+    <p><b>Associated Region.</b> Every DX location has one. By default a Region sending traffic to your network prefers VIFs on locations associated with that same Region (AWS sets the medium local preference community 7224:7200 on them and a lower value elsewhere). This is why a Frankfurt DX location is the natural primary path for eu-central-1 even if you also have a location in London. The next section uses this when choosing paths.</p>
+    <p><b>AWS Interconnect</b> <span class="chip v">2026</span> is a separate, newer family: <b>Interconnect - multicloud</b> (GA Apr 2026 with Google Cloud, Microsoft Azure Nov 2026) gives managed private links between AWS and another cloud, and <b>Interconnect - last mile</b> (GA Nov-Dec 2026 with AT&amp;T and Megaport) is provider-delivered access to AWS from 1 to 100 Gbps, provisioned by default as 4 links across 2 DX locations. Both are too new to be exam answers yet.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>One DX gateway in the network account, a transit VIF to one TGW per Region (shared through RAM, Day 1), and allowed prefixes that summarize each Region's IPAM pool. Add a public VIF only when you need AWS public endpoints over DX.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Direct Connect is encrypted because it is private." No. It is unencrypted unless you add MACsec, IPsec or TLS.</li>
+    <li>"A public VIF gives internet access." No. It reaches AWS public prefixes only.</li>
+    <li>"A DX gateway lets my VPCs talk to each other." No. It does not route between its associations. Use a TGW.</li>
+    <li>"A LAG of four ports is highly available." It survives a port failure, not a device or location failure.</li>
+    <li>"A DX gateway is Regional, so I need one per Region." It is global; one gateway serves many Regions.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "consistent network performance", "must not traverse the internet", "large volumes of data daily" point to <b>DX</b>; "VPCs in several Regions over one connection" points to a <b>DX gateway</b>; "many VPCs" plus DX points to a <b>transit VIF to a TGW</b>; "access S3 or public AWS endpoints over DX" points to a <b>public VIF</b>; "encrypt DX at 10/100 Gbps" points to <b>MACsec</b>; "encrypt end to end" or "hosted connection" points to <b>IPsec VPN over DX</b>.</li>
+    <li><b>Usual distractors:</b> a private VIF per VPC (does not scale), VPC-to-VPC through a DX gateway, a public VIF for private addresses, MACsec on a hosted or 1 Gbps connection.</li>
+    <li><b>Deciding detail:</b> what the VIF must reach (VPC, TGW, or public endpoint) and whether the connection is dedicated or hosted.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Private VIFs to VGWs, or a transit VIF to a TGW?</dt><dd>Private VIFs through a DX gateway reach up to 20 VPCs without per-GB TGW processing. A transit VIF to a TGW scales to thousands of VPCs, gives route-table segmentation and lets VPN and DX share one hub, at $0.02 per GB processed by the TGW.</dd>
+    <dt>Can several accounts share one DX connection?</dt><dd>Yes. Either create hosted VIFs for them, or, more commonly, keep the DX gateway in the network account and accept association proposals from their VGWs or TGWs.</dd>
+    <dt>What happens if I advertise 150 prefixes on a VIF with the default allocation?</dt><dd>The BGP session goes idle and the VIF stops carrying traffic. Raise the allocation with inbound prefix controls (Aug 2026), or summarize.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how traffic from a server in your data center reaches VPCs in two Regions over one Direct Connect connection.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Our router connects through a carrier circuit to a DX location, where a cross-connect patches it to an AWS DX router. On that dedicated connection we create a transit VIF, which is a VLAN with its own eBGP session, and attach it to a Direct Connect gateway. The DX gateway is global: we associate it with a transit gateway in each Region, and list the summarized VPC ranges of each Region as allowed prefixes. Our router learns those prefixes over BGP and advertises our data center ranges, which propagate into the TGW route tables. Packets then go router to DX location to the DX gateway's path to the right Region's TGW and on to the VPC. The DX gateway only reflects routes; it does not let the VPCs talk to each other. The link is unencrypted, so we either turn on MACsec on the 10 or 100 Gbps port or run IPsec on top.</div></div>
+  <div class="quiz" data-q="d2s01"></div>
+</section>

@@ -1,0 +1,148 @@
+<!-- ================= D10S4 GOOGLE CLOUD ================= -->
+<section class="sec" id="d10s4" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Google Cloud agent platform</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Google folded Vertex AI into <span class="g" data-g="gemplat">Gemini Enterprise Agent Platform</span> in April 2026, with ADK as the framework, Agent Runtime as the host, Agent Gateway and Agent Identity for governance, Model Armor for safety and the Gemini Enterprise app as the employee front end; Google also created A2A and gave it to the Linux Foundation.</p>
+
+  <div class="callout mis"><b class="h">Names that moved <span class="chip chg">Changed 2026</span></b><ul>
+    <li><b>Vertex AI</b> became part of Gemini Enterprise Agent Platform ("our new developer platform and evolution of Vertex AI", Google Cloud Next 2026).</li>
+    <li><b>Vertex AI Agent Engine</b> is now <b>Agent Runtime</b>.</li>
+    <li>Google's Dec 2026 docs overview calls the whole thing <b>"the Gemini platform (or, simply Gemini)"</b>. Expect customers to use all three names.</li>
+    <li>Older blogs say "Vertex AI Agent Builder"; the current docs name the low-code tool <b>Studio</b> (Agent Studio in the launch blog).</li>
+  </ul></div>
+
+  <div class="anim" id="a-d10renames"></div>
+
+  <h3>The four pillars, as of Dec 2026</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Pillar</th><th>Google pieces (from Google's docs)</th><th>Closest AWS piece</th></tr>
+    <tr><td class="nw">Build</td><td>Agent Development Kit (ADK); Studio (low-code canvas); Agent Garden (prebuilt agents); Model Garden (over 200 foundation models); RAG Engine; Vector Search; Managed Agents API (config-driven agents in a managed sandbox)</td><td>Strands; AgentCore Harness; Bedrock; Knowledge Bases; S3 Vectors</td></tr>
+    <tr><td class="nw">Scale</td><td>Agent Runtime (sub-second cold starts, long-running agents); Sessions; Memory Bank; Code Execution sandbox</td><td>AgentCore Runtime; Memory; Code Interpreter</td></tr>
+    <tr><td class="nw">Govern</td><td>Agent Registry (agents, tools, MCP servers); Agent Identity (a unique identity per agent); Agent Gateway (central policy point for agent tool calls); Model Armor; threat and vulnerability scanning</td><td>AWS Agent Registry; AgentCore Identity; Gateway plus Policy; Bedrock Guardrails</td></tr>
+    <tr><td class="nw">Optimize</td><td>Agent evaluation (multi-turn autoraters, online evaluation); simulation with personas; Observability (Unified Trace Viewer); prompt optimization</td><td>AgentCore Evaluations; Observability; Optimization</td></tr>
+  </table></div>
+  <p class="small">Sources: Google Cloud blog "The new Gemini Enterprise: one platform for agent development" and the Gemini platform docs overview, both read 2026-12-22.</p>
+
+  <h3>ADK, Model Armor and the employee app</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="36" width="30" height="22" rx="4"/><text x="23" y="50" text-anchor="middle" font-size="7.5">START</text><rect class="bx" x="46" y="36" width="30" height="22" rx="4"/><text x="61" y="50" text-anchor="middle" font-size="7.5">agent</text><rect class="bx" x="84" y="36" width="30" height="22" rx="4"/><text x="99" y="50" text-anchor="middle" font-size="7.5">code</text><rect x="120" y="36" width="24" height="22" rx="4" style="fill:#ff9900"/><text x="132" y="50" text-anchor="middle" font-size="7">end</text><text x="75" y="84" text-anchor="middle" class="m" font-size="8">Workflow(edges=[...])</text></svg></div><div><h4>ADK</h4><p>Model-agnostic framework. The 2026 ADK mixes agents with deterministic code steps in a <code>Workflow</code> graph, and <code>agents-cli</code> scaffolds, evaluates and deploys to Agent Runtime, Cloud Run or GKE. ADK agents also run on AgentCore Runtime (Day 2).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="8" y="34" width="34" height="26" rx="4"/><text x="25" y="50" text-anchor="middle" font-size="7.5">prompt</text><rect x="58" y="24" width="34" height="46" rx="5" style="fill:#2d6be0"/><text x="75" y="50" text-anchor="middle" class="w" font-size="7.5">screen</text><rect class="bx" x="108" y="34" width="34" height="26" rx="4"/><text x="125" y="50" text-anchor="middle" font-size="7.5">LLM</text><text x="75" y="88" text-anchor="middle" class="m" font-size="8">in and out, any cloud</text></svg></div><div><h4>Model Armor</h4><p>Screens prompts and responses for prompt injection and jailbreaks, harmful content, sensitive data, and text in PDFs and images, with template thresholds. Google says it works for apps "in Google Cloud or other cloud providers". The AWS counterpart is Bedrock Guardrails, which also has a standalone API.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="14" y="12" width="122" height="68" rx="6"/><rect x="22" y="20" width="30" height="52" rx="3" class="bx"/><rect x="58" y="20" width="70" height="14" rx="3" class="bx"/><rect x="58" y="40" width="70" height="14" rx="3" class="bx"/><rect x="58" y="60" width="70" height="12" rx="3" style="fill:#ff9900"/><text x="75" y="92" text-anchor="middle" class="m" font-size="8">agents for every employee</text></svg></div><div><h4>Gemini Enterprise app</h4><p>The employee front end: Agent Designer (no-code), Inbox for long-running agents, Projects, Canvas, and partner agents (Adobe, Oracle, Salesforce, ServiceNow, Workday) from Google Cloud Marketplace. The AWS counterpart for employee agents is AWS Quick (Day 8).</p></div></div>
+  </div>
+
+  <h3>A2A: where it came from</h3>
+  <p>Google created the <span class="g" data-g="a2a">Agent2Agent (A2A)</span> protocol. On 2025-06-23 the Linux Foundation formed the Agent2Agent project with AWS, Cisco, Google, Microsoft, Salesforce, SAP and ServiceNow, seeded with Google's spec, SDKs and tooling; more than 100 companies supported it then. The spec is at v1.0 with official SDKs in Python, Go, Java, JavaScript, C#/.NET and Rust. AgentCore Runtime serves A2A on port 9000 (Day 4 and Day 5). So "A2A is a Google protocol" is history, not governance: it is a neutral Linux Foundation project that AWS helped found.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"ADK only deploys to Google."</b> ADK is a model-agnostic framework; AgentCore Runtime documents ADK as a supported framework.</li>
+    <li><b>"A2A locks you into Google."</b> It is governed by the Linux Foundation; AWS, Microsoft, Salesforce and ServiceNow are founding members.</li>
+    <li><b>"Vertex AI Agent Engine and Agent Runtime are different products."</b> Same product, renamed.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: a startup whose team learned ADK</summary><div class="in"><p>"Keep ADK. It is model-agnostic and AgentCore Runtime runs ADK agents, so you can pick Bedrock models or keep Gemini through your framework. Your agent gets a microVM per session, Entra, Okta or Cognito sign-in, and Gateway for tools, next to the data and IAM you already have on AWS. If you also run agents on Google, A2A lets them talk to each other."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is Memory Bank the same as AgentCore Memory?</dt><dd>Same job (memory across sessions). Compare extraction strategies, namespaces and retention on each vendor's docs before claiming parity.</dd>
+    <dt>Can Model Armor protect an app on AWS?</dt><dd>Google says it works for AI in other clouds. Most AWS customers use Bedrock Guardrails because it sits on the model call and in AgentCore Policy at the gateway.</dd>
+    <dt>What does it cost?</dt><dd>Not checked for this page; use Google's pricing pages.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: give Google's current names for the framework, the runtime, the safety filter and the employee app, plus one rename.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Framework: Agent Development Kit (ADK). Runtime: Agent Runtime (formerly Vertex AI Agent Engine). Safety: Model Armor. Employee app: Gemini Enterprise app. Rename: Vertex AI became Gemini Enterprise Agent Platform in April 2026, and the docs now call it the Gemini platform.</div></div>
+  <div class="quiz" data-q="d10s4"></div>
+</section>
+
+<!-- ================= D10S5 DATABRICKS ================= -->
+<section class="sec" id="d10s5" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Databricks</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="agentbricks">Agent Bricks</span> is now Databricks' full developer agent platform (any framework, any model, Agent Runtime on Databricks Apps, Lakebase-backed memory, MLflow tracing, Unity AI Gateway), and because Databricks runs on AWS and can call Bedrock as an external model, the usual startup answer is coexistence, not replacement.</p>
+
+  <h3>Agent Bricks after DAIS 2026</h3>
+  <div class="kpis">
+    <div class="kpi"><b>100k+</b><span>agents built since the 2025 launch (Databricks blog)</span></div>
+    <div class="kpi"><b>1+ quadrillion</b><span>agent tokens per year (Databricks blog)</span></div>
+    <div class="kpi"><b>Any</b><span>framework or harness, any model</span></div>
+  </div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Layer</th><th>Databricks piece (docs, Dec 2026)</th><th>Closest AWS piece</th></tr>
+    <tr><td class="nw">Model access</td><td>Unity Gateway and Foundation Model APIs: one API for hosted and external models (OpenAI, Anthropic, Gemini, Qwen, Kimi; Grok announced)</td><td>Bedrock; AgentCore Gateway inference targets</td></tr>
+    <tr><td class="nw">Framework</td><td>Bring your own: LangGraph, Agno, CrewAI, Claude Code SDK, OpenAI Agents SDK; Omnigent meta-harness (open source, managed version)</td><td>Strands or any framework</td></tr>
+    <tr><td class="nw">Runtime</td><td>Agent Runtime runs your agent server on Databricks Apps; DurableAgentServer adds background runs and crash recovery; Databricks Sandbox for agent-written code</td><td>AgentCore Runtime; Code Interpreter</td></tr>
+    <tr><td class="nw">Tools / MCP</td><td>Databricks-managed MCP servers (Genie Agents, AI Search, Unity Catalog functions, SQL); MCP in Unity Catalog for Google Drive, JIRA, Slack, GitHub</td><td>AgentCore Gateway</td></tr>
+    <tr><td class="nw">Memory</td><td>Agent memory and sessions, managed stores backed by Lakebase</td><td>AgentCore Memory</td></tr>
+    <tr><td class="nw">Retrieval</td><td>Databricks AI Search (the docs page that was Vector Search): vector, hybrid and full-text <span class="chip prev">Beta</span> search with reranking, synced from Delta tables</td><td>Knowledge Bases, S3 Vectors, OpenSearch</td></tr>
+    <tr><td class="nw">Quality</td><td>MLflow Tracing, evaluation (LLM judges, custom scorers, expert feedback), production monitoring; traces stored in Unity Catalog</td><td>AgentCore Observability and Evaluations</td></tr>
+    <tr><td class="nw">Governance</td><td><span class="g" data-g="unitycat">Unity Catalog</span> registry for agents, tools and models; Unity AI Gateway policies, per-user budgets, guardrails; contextual policies in SQL</td><td>AWS Agent Registry, AgentCore Policy, Amazon Bedrock Gateway <span class="chip prev">Gated preview</span></td></tr>
+  </table></div>
+  <p class="small">Sources: Databricks blog "Agent Bricks: Data + AI Summit 2026" and Databricks on AWS docs (Agent Bricks concepts, AI Search, external models), read 2026-12-22. Customers named by Databricks: AstraZeneca, 7-Eleven, Fox Corporation, Block.</p>
+
+  <div class="callout mis"><b class="h">What changed <span class="chip chg">Changed 2026</span></b><ul>
+    <li>Agent Bricks started (2025) as an agent builder; Databricks now positions it as a code-first developer platform. Databricks' docs say the earlier <b>Knowledge Assistant and Supervisor Agent</b> builders are no longer recommended for new agents.</li>
+    <li>No-code agents are now <b>Genie Agents</b>; <b>Genie One</b> is the business-user experience.</li>
+    <li>The Vector Search docs page now reads <b>Databricks AI Search</b>.</li>
+    <li>Databricks' "AgentKit" (durable execution for agent servers) is unrelated to OpenAI's 2025 AgentKit bundle.</li>
+  </ul></div>
+
+  <h3>Databricks with AWS</h3>
+  <div id="dg-d10coexist"></div>
+  <ul>
+    <li><b>Databricks calls Bedrock.</b> Model Serving external models support the provider <code>amazon-bedrock</code>. Auth is a Unity Catalog service credential that references an IAM role (or an instance profile, or access keys); private connectivity uses AWS PrivateLink through a network connectivity configuration. Databricks warns that some external models may process data outside the origin Region.</li>
+    <li><b>AWS agents call Databricks.</b> An agent on AgentCore can reach Databricks-managed MCP servers (Genie, AI Search, SQL) as Gateway MCP targets with OAuth outbound auth. This pairing is a design pattern from this guide: check the Databricks MCP auth docs for the exact token flow before you build it.</li>
+    <li><b>Both run in the same AWS Region.</b> Keep the Databricks workspace and the AgentCore resources in one Region to cut latency and data transfer.</li>
+  </ul>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Databricks customers cannot use Bedrock."</b> Databricks documents Bedrock as an external model provider, governed in Unity Catalog.</li>
+    <li><b>"Agent Bricks is only no-code."</b> That was the 2025 picture. In Dec 2026 the docs say it is "built for developers who write code".</li>
+    <li><b>"Pick Databricks or AgentCore."</b> Many teams keep Unity Catalog as the source of truth for data and run customer-facing agents on AWS, close to their app, users and IAM.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "we are a Databricks shop"</summary><div class="in"><p>"Great: your data, lineage and permissions stay in Unity Catalog. The question is where the agent that faces your customers runs. On AgentCore it gets a microVM per session, your users' sign-in, Gateway for tools, and it calls Databricks through MCP for governed data. Inside Databricks, you can use Bedrock models through Model Serving with an IAM role. You don't have to move data to get either."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Where should agent traces live?</dt><dd>Databricks argues for the Lakehouse (MLflow traces in Unity Catalog). On AgentCore they go to CloudWatch as OTEL; you can export OTEL to other backends (Day 7). Pick one system of record per agent.</dd>
+    <dt>Is Lakebase relevant to agents?</dt><dd>Databricks uses Lakebase to back agent memory and sessions. Beyond that, this page does not compare it.</dd>
+    <dt>What does Agent Bricks cost?</dt><dd>Not checked for this page.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: two ways Databricks and AWS work together for agents, with the auth on each hop.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>One: Databricks Model Serving calls Bedrock as an external model, authenticated with a Unity Catalog service credential that references an IAM role (or an instance profile), optionally over PrivateLink. Two: an agent on AgentCore calls Databricks-managed MCP servers (Genie, AI Search, SQL) through AgentCore Gateway, with OAuth outbound auth to Databricks, so Unity Catalog permissions still apply to the data.</div></div>
+  <div class="quiz" data-q="d10s5"></div>
+</section>
+
+<!-- ================= D10S6 SNOWFLAKE ================= -->
+<section class="sec" id="d10s6" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Snowflake</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="cortexagents">Cortex Agents</span> runs a managed plan, use tools, reflect loop inside Snowflake over Cortex Analyst (SQL on semantic views) and Cortex Search, governed by Snowflake roles; a Snowflake-managed MCP server exposes those agents and tools to outside agents, which is the cleanest bridge to an agent on AWS.</p>
+
+  <h3>Cortex AI pieces, as of Dec 2026</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Piece</th><th>What Snowflake's docs say</th><th>Closest AWS piece</th></tr>
+    <tr><td class="nw">Cortex Agents</td><td>A fully managed agent platform inside Snowflake: an agent object bundles model, tools and instructions; threads keep context; REST <code>agent:run</code>; model <code>auto</code> recommended</td><td>AgentCore Harness on Runtime</td></tr>
+    <tr><td class="nw">Cortex Analyst</td><td>Natural language to SQL over semantic views</td><td>Text-to-SQL agent over Athena (Day 8 data analyst)</td></tr>
+    <tr><td class="nw">Cortex Search</td><td>Hybrid vector and keyword search with no embedding or index maintenance; the retrieval layer for agents</td><td>Bedrock Knowledge Bases</td></tr>
+    <tr><td class="nw">Agent tools</td><td>Code execution (Python sandbox), Data to Chart, custom tools (stored procedures, UDFs), agent skills, MCP connectors, agent toolsets, web search</td><td>Code Interpreter, Lambda tools via Gateway</td></tr>
+    <tr><td class="nw">Snowflake-managed MCP server</td><td><code>CREATE MCP SERVER</code> exposes Cortex Agents, Analyst, Search, SQL and custom tools; Snowflake OAuth by default or External OAuth with your IdP; RBAC per tool</td><td>A Gateway MCP target</td></tr>
+    <tr><td class="nw">Snowflake CoWork</td><td>The ready-to-use business-user app powered by the Cortex Agent API; Deep Research mode, user memory, automations</td><td>AWS Quick</td></tr>
+  </table></div>
+  <div class="callout mis"><b class="h">Name check <span class="chip chg">Changed 2026</span></b>Snowflake's docs page for <b>Snowflake Intelligence</b> now opens as "Overview of Snowflake CoWork". Customers may use either name. "CoCo" in Snowflake docs is Cortex Code.</div>
+
+  <div class="anim" id="a-d10mcpbridge"></div>
+
+  <h3>Snowflake with AWS</h3>
+  <ul>
+    <li><b>AgentCore agent to Snowflake over MCP.</b> Snowflake recommends exposing one Cortex Agent as the client-facing MCP tool. Register the server as an AgentCore Gateway MCP target with OAuth (External OAuth lets Snowflake trust your IdP). Snowflake's own warnings apply: results leave Snowflake to the client and its model provider, so decide what each tool returns; give each token the least-privileged role; avoid loops (Snowflake caps recursion at 10).</li>
+    <li><b>Cross-region inference stays on AWS if you ask.</b> <code>CORTEX_ENABLED_CROSS_REGION</code> can be <code>AWS_GLOBAL</code> or <code>AWS_US</code> and similar, so inference payloads stay on the AWS backbone; credits bill in the requesting region with no egress charge. In Snowflake's US government regions processing runs on FIPS infrastructure "such as AWS Bedrock FIPS endpoints".</li>
+    <li><b>Limits to plan for.</b> Cortex Agents REST calls are limited to 1,000 requests per minute per account (500 burst), shared by all agents; each <code>agent:run</code> counts once however many tools it calls.</li>
+  </ul>
+
+  <h3>The pricing shape</h3>
+  <p>Snowflake bills Cortex Agents in credits: orchestration by tokens, Cortex Analyst by tokens, Cortex Search by index size and time, custom tools by warehouse time, plus whatever other tools consume. Budgets exist per run, per agent object and per user. Rates are in the Snowflake Service Consumption Table (not quoted here). On AWS the same agent would be Bedrock tokens plus Runtime vCPU and memory hours plus Gateway calls (Day 5).</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Cortex Agents means the data never leaves Snowflake."</b> Most tools run inside Snowflake, but web search and MCP connectors go over the public internet, and MCP tool results go to the external client.</li>
+    <li><b>"Access to the MCP server gives access to its tools."</b> Snowflake grants each tool separately.</li>
+    <li><b>"Snowflake Intelligence was discontinued."</b> The docs show the same business-user app under the name Snowflake CoWork.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "our analytics live in Snowflake"</summary><div class="in"><p>"Keep them there. Your analysts can use Cortex Agents and CoWork inside Snowflake. For the agent in your product, run it on AgentCore and give it one governed Snowflake tool through the managed MCP server: Snowflake still enforces roles and row policies, and you add per-session isolation, your users' identity and Gateway policy on the AWS side."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Which models does Cortex use on AWS?</dt><dd>Not checked for this page beyond the government-region note; see Snowflake's model availability page.</dd>
+    <dt>MCP or the Cortex Agents REST API?</dt><dd>Snowflake's cookbook covers both. MCP fits when the caller is an agent with an MCP client (Gateway); REST fits an application calling one agent directly.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: how would an agent on AgentCore query Snowflake data safely?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Create a Snowflake-managed MCP server that exposes one Cortex Agent (with its Analyst and Search tools) as a tool. Register it as an AgentCore Gateway MCP target with OAuth outbound auth, ideally External OAuth against the company IdP, and a least-privileged Snowflake role. Snowflake enforces roles and row policies; Gateway and Policy decide which agents may call the tool. Remember results leave Snowflake, and avoid circular agent calls.</div></div>
+  <div class="quiz" data-q="d10s6"></div>
+</section>

@@ -1,0 +1,97 @@
+<!-- ================= D3S07 EVENT ROUTING ACROSS ACCOUNTS AND REGIONS ================= -->
+<section class="sec" id="d3s07" data-title="Event routing across accounts and Regions" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Event routing across accounts and Regions: bus-to-bus, direct targets, a central bus and global endpoints</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an EventBridge event crosses an account or Region when a <b>rule in the sender</b> (with an IAM role) targets a bus or a resource-policy target in the receiver, and the <b>receiver's resource policy</b> (often scoped with <b>aws:PrincipalOrgID</b>) allows it; events travel <b>one hop</b> only, and a <b>global endpoint</b> fails ingestion over to a second Region.</p>
+
+  <h3>Why it matters</h3>
+  <p>A multi-account organization (Day 1, Accounts and Organizations) produces events everywhere: GuardDuty findings, deployment events, business events. Security wants them in one place, and teams in other accounts want to consume them. Skill 1.1.5 asks you to wire this with the fewest moving parts and the right permissions on both sides.</p>
+
+  <h3>Ways an event crosses an account boundary</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Mechanism</th><th>Sender side</th><th>Receiver side</th><th>Use when</th></tr>
+    <tr><td><b>Bus-to-bus</b> (classic bus)</td><td>Rule whose target is the receiver bus ARN, with an <b>IAM role</b> allowed to call <code>events:PutEvents</code> on it</td><td><b>Bus resource policy</b> allows the account or organization; receiver rules deliver to local targets</td><td>Receiver wants its own rules; cross-Region delivery; central bus pattern</td></tr>
+    <tr><td><b>Direct cross-account target</b> <span class="chip v">Jan 2025</span></td><td>Rule targets an SQS queue, SNS topic, Lambda function, Kinesis stream or API Gateway API in the other account, with an <b>execution role</b></td><td><b>Resource policy on the target</b> allows that execution role</td><td>Receiving team owns only a queue or function and runs no EventBridge</td></tr>
+    <tr><td><b>Enhanced custom event bus</b> shared with AWS RAM <span class="chip v">Sep 2026</span></td><td>Publishers in any shared account send to the one bus</td><td>Each team creates its own <b>Subscriber</b> on the same bus</td><td>One organization-wide backbone, no bus-to-bus routing (new; know it exists)</td></tr>
+    <tr><td><b>SNS or SQS across accounts</b></td><td>Topic policy allows <code>sns:Subscribe</code> for the queue owner</td><td>Queue policy allows <code>sns.amazonaws.com</code> with <code>aws:SourceArn</code> of the topic</td><td>Plain fan-out without content routing</td></tr>
+  </table></div>
+
+  <h3>The central event bus pattern</h3>
+  <div class="arch"><svg viewBox="0 0 900 300" role="img" aria-label="Workload accounts in two Regions send events to a central security bus in us-east-1">
+    <rect x="10" y="10" width="300" height="130" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/><text x="20" y="30">Workload account A, us-west-2</text>
+    <rect x="25" y="45" width="110" height="44" rx="6" fill="#DD344C"/><text class="w" x="80" y="72" text-anchor="middle">GuardDuty</text>
+    <rect x="165" y="45" width="130" height="44" rx="6" fill="#E7157B"/><text class="w" x="230" y="65" text-anchor="middle">default bus</text><text class="w" x="230" y="81" text-anchor="middle" font-size="11">rule + IAM role</text>
+    <path class="ln" d="M135,67 L163,67" marker-end="url(#va)"/>
+    <text class="m" x="20" y="120" font-size="11">1 finding lands on the default bus</text>
+    <rect x="10" y="160" width="300" height="130" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/><text x="20" y="180">Workload account B, eu-west-1</text>
+    <rect x="25" y="195" width="110" height="44" rx="6" fill="#ED7100"/><text class="w" x="80" y="222" text-anchor="middle">app events</text>
+    <rect x="165" y="195" width="130" height="44" rx="6" fill="#E7157B"/><text class="w" x="230" y="215" text-anchor="middle">app bus</text><text class="w" x="230" y="231" text-anchor="middle" font-size="11">rule + IAM role</text>
+    <path class="ln" d="M135,217 L163,217" marker-end="url(#va)"/>
+    <rect x="420" y="40" width="470" height="230" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/><text x="430" y="60">Security account, us-east-1</text>
+    <rect x="440" y="110" width="170" height="70" rx="8" fill="#E7157B"/><text class="w" x="525" y="138" text-anchor="middle">security-central bus</text><text class="w" x="525" y="156" text-anchor="middle" font-size="11">policy: aws:PrincipalOrgID</text>
+    <rect x="700" y="80" width="170" height="44" rx="6" fill="#E7157B"/><text class="w" x="785" y="107" text-anchor="middle">SQS: SIEM ingest</text>
+    <rect x="700" y="170" width="170" height="44" rx="6" fill="#ED7100"/><text class="w" x="785" y="197" text-anchor="middle">Lambda: page on-call</text>
+    <path class="ln" d="M295,67 L438,130" marker-end="url(#va)"/><path class="ln" d="M295,217 L438,160" marker-end="url(#va)"/>
+    <path class="ln" d="M610,135 L698,104" marker-end="url(#va)"/><path class="ln" d="M610,155 L698,190" marker-end="url(#va)"/>
+    <text class="m" x="320" y="95" font-size="11">2 PutEvents, cross-account</text><text class="m" x="320" y="250" font-size="11">2 cross-Region too</text>
+    <text class="m" x="625" y="240" font-size="11">3 central rules, local targets</text>
+  </svg><div class="cap2">Each workload account has a rule that targets the central bus ARN. One bus policy admits the whole organization, so new accounts need no policy edit.</div></div>
+<pre><code>{
+  "Sid": "AllowOrgAccountsToPutEvents",
+  "Effect": "Allow",
+  "Principal": "*",
+  "Action": "events:PutEvents",
+  "Resource": "arn:aws:events:us-east-1:999988887777:event-bus/security-central",
+  "Condition": {"StringEquals": {"aws:PrincipalOrgID": "o-a1b2c3d4e5"}}
+}</code></pre>
+  <ul>
+    <li><b>Role on the sender:</b> new cross-account bus targets (since 2 Mar 2023) need an IAM role. That puts the call under the sender's SCPs, so the organization can limit where events may go (Day 1, Data perimeters).</li>
+    <li><b>One hop only:</b> an event that arrived from another account is <b>not</b> forwarded on to a third account, and the same applies to a third Region. A target DLQ shows <code>THIRD_ACCOUNT_HOP_DETECTED</code> or <code>THIRD_REGION_HOP_DETECTED</code>. Design flat: every source sends straight to where events must end up.</li>
+    <li><b>Cross-Region:</b> a rule can target a bus in any commercial Region, in the same or another account.</li>
+    <li><b>Receiver hygiene:</b> rules match events from every allowed account unless the pattern lists <code>account</code>. Add it when only certain senders should trigger a rule.</li>
+    <li><b>Cost and failures:</b> the <b>sending account pays</b> for events sent to another account. Permission errors are not retried; they go straight to the target's DLQ, which must be in the rule's Region.</li>
+  </ul>
+  <div class="anim" id="a-d3s07-route"></div>
+
+  <h3>Global endpoints: surviving a Regional problem</h3>
+  <ul>
+    <li>A <b>global endpoint</b> sits in front of a custom bus in a primary and a secondary Region. Both buses must have the <b>same name in the same account</b>.</li>
+    <li>A <b>Route 53 health check</b>, normally driven by a CloudWatch alarm on the primary bus, decides. When it turns unhealthy, <b>custom events</b> are routed to the secondary Region within minutes. Failover is about the custom events your producers publish through the endpoint.</li>
+    <li><b>Event replication</b> sends every custom event to both Regions (asynchronously, at extra cost). AWS recommends it: it proves the secondary works, and without it you must <b>reset the health check manually</b> before traffic returns to the primary.</li>
+    <li>Following AWS alarm guidance, expect an <b>RTO and RPO of 360 seconds</b>, at most 420. Producers call <code>PutEvents</code> with the <b>endpoint ID</b>; the SDK needs the AWS Common Runtime and signs with <b>SigV4A</b>. The endpoint itself has no extra charge.</li>
+  </ul>
+
+  <div data-opt="Deep dive: the enhanced custom event bus (Sep 2026)">
+    <p>Launched on 24 Sep 2026, so expect few exam items on it. The console now offers <b>Custom event bus</b> (new, eventsv2 API) and <b>Custom event bus - classic</b> (everything above).</p>
+    <ul>
+      <li><b>Sharing:</b> one bus shared through <b>AWS RAM</b> with accounts, OUs, the organization, or IAM roles and users. Publishers and subscribers in those accounts use the same bus; no bus-to-bus routing or cross-account rules.</li>
+      <li><b>Subscriber</b> resource: filter, target, retry policy and DLQ in one unit, created by the consuming team. Default quota 10,000 subscribers per bus. Retry defaults are much shorter than classic: <b>5 attempts or 300 s</b> (configurable up to 185 attempts and 86,400 s).</li>
+      <li><b>Ordering</b> per <code>EventGroupId</code> for subscribers that ask for it, <b>content-based deduplication</b> within 5 minutes, retained events with replay from a chosen start, JSONata transforms, Avro and Protobuf decoding.</li>
+      <li><b>Pricing</b> by ingress and egress throughput: publishers pay for events in, subscribers for events out.</li>
+      <li><b>Limits to know:</b> available in a subset of Regions at launch, and <b>global endpoints accept only classic bus ARNs</b> (they reject the <code>event-busv2</code> ARN).</li>
+    </ul>
+  </div>
+
+  <h3>SNS and SQS across accounts</h3>
+  <p><b>SNS to SQS:</b> the queue policy must allow <code>sqs:SendMessage</code> from <code>sns.amazonaws.com</code> with <code>aws:SourceArn</code> set to the topic. If the <b>queue owner</b> subscribes (the topic policy allows it <code>sns:Subscribe</code>), no confirmation is needed; if the topic owner subscribes a foreign queue, someone must read the confirmation message and confirm it. <b>SQS alone:</b> a queue policy can grant another account send or receive; a Lambda event source mapping may read a queue in another account but must be in the <b>same Region</b>.</p>
+
+  <div class="callout tip"><b class="h">Design tip</b>For organization-wide routing on classic buses: one central bus per purpose (security, audit, business events) in a dedicated account, a bus policy with <code>aws:PrincipalOrgID</code>, sender rules and roles deployed to every account and Region by infrastructure as code, a DLQ on every cross-account target, and an alarm on <code>FailedInvocations</code>. Use direct cross-account targets when the receiver needs only a queue.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"The central account can create a rule that pulls events from member buses." Buses do not pull. The <b>sender</b> owns the rule that pushes.</li>
+    <li>"A central bus can redistribute received events to other accounts." The one-hop rule blocks a third account or third Region. A consumer that calls <code>PutEvents</code> again creates a new event, which is allowed.</li>
+    <li>"The bus policy alone is enough." New cross-account bus targets also need an IAM role in the sender, and direct targets need both the execution role and the target's resource policy.</li>
+    <li>"A global endpoint replicates AWS service events and fails back automatically." It covers custom events, and automatic recovery needs replication.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "all accounts in the organization, including new ones" points to a bus policy with aws:PrincipalOrgID; "another team's SQS queue, no EventBridge in their account" points to a direct cross-account target; "events from every Region to one Region" points to cross-Region rules targeting the central bus; "continue ingesting events during a Regional outage" points to a global endpoint with replication.</li>
+    <li><b>Usual distractors:</b> listing hundreds of account IDs in the bus policy; a Lambda bridge with stored credentials; chaining buses through a hub to a third account; a Route 53 failover record in front of the EventBridge API; a global endpoint without replication when the stem says "automatic recovery".</li>
+    <li><b>Deciding detail:</b> who owns the rule (always the sender) and how many hops the path needs (only one).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Bus-to-bus or direct cross-account target?</dt><dd>Direct targets are simpler and faster when the receiver just needs a queue or function. Bus-to-bus lets the receiving account write its own rules, add targets later, and archive what arrives.</dd>
+    <dt>One central bus in one Region, or one per Region?</dt><dd>One central Region is simplest for security analysis. Data residency rules or latency may require a bus per Region or geography; remember that the central bus cannot forward again.</dd>
+    <dt>Should we move to the enhanced custom event bus now?</dt><dd>For new organization-wide backbones in supported Regions it removes bus-to-bus wiring and adds ordering. Check Region coverage and the lack of global endpoint support first; classic buses keep working unchanged.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain what has to exist in each account for a GuardDuty finding in a workload account in us-west-2 to reach an SQS queue behind a central bus in a security account in us-east-1.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>GuardDuty puts the finding on the default bus of the workload account in us-west-2. That account needs a rule on its default bus matching source aws.guardduty, with the central bus ARN in us-east-1 as its target and an IAM role allowed to call events:PutEvents on that ARN; the role keeps the call under our SCPs. In the security account, the central bus has a resource policy allowing events:PutEvents for our organization through aws:PrincipalOrgID, so every current and future account is covered. A rule on the central bus matches the findings and targets the SQS queue, whose policy allows events.amazonaws.com from that rule. This is one hop, cross-account and cross-Region at once. The central rule could not forward the finding to a bus in a third account, and the sending account pays for the event.</div></div>
+  <div class="quiz" data-q="d3s07"></div>
+</section>

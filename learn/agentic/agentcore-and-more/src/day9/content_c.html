@@ -1,0 +1,241 @@
+<!-- ================= D9S7 WHERE EACH MODEL RUNS ================= -->
+<section class="sec" id="d9s7" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Where each model runs</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the same model can be reached through several doors (bedrock-runtime, bedrock-mantle, Claude Platform on AWS, the provider's own API, another cloud, SageMaker AI or your own GPUs), and the door decides the model ID, the APIs, the features, who processes the data and when the model retires.</p>
+
+  <div id="dg-d9where"></div>
+
+  <h3>The matrix <span class="chip v">as of Dec 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Model or family</th><th class="nw">bedrock-runtime</th><th class="nw">bedrock-mantle</th><th class="nw">Provider or partner platforms</th><th class="nw">Self-host the weights</th></tr>
+    <tr><td class="nw">Claude Opus 5.6, Sonnet 5.6, Fable 5.2</td><td class="nw">Yes (CRIS only)</td><td class="nw">No</td><td>Claude API, Claude Platform on AWS, Claude Models on Google Cloud, Microsoft Foundry</td><td class="nw">No (closed)</td></tr>
+    <tr><td class="nw">Claude Haiku 5.5</td><td class="nw">Yes (In-Region only eu-west-2)</td><td class="nw">Yes (<code>/anthropic/v1/messages</code>)</td><td>Same as above</td><td class="nw">No</td></tr>
+    <tr><td class="nw">GPT-6.x, GPT-5.6</td><td class="nw">Yes (GPT-5.6 Sol CRIS only)</td><td class="nw">Yes (In-Region)</td><td>OpenAI API</td><td class="nw">No</td></tr>
+    <tr><td class="nw">gpt-oss-120b / 20b</td><td class="nw">Yes</td><td class="nw">Yes (Responses here)</td><td>OpenAI publishes the weights</td><td class="nw">Yes; Custom Model Import (GPT-OSS)</td></tr>
+    <tr><td class="nw">Gemini 4</td><td class="nw">No</td><td class="nw">No</td><td>Gemini API, Google Cloud (Gemini Enterprise Agent Platform)</td><td class="nw">No</td></tr>
+    <tr><td class="nw">Gemma 4</td><td class="nw">No</td><td class="nw">Yes (<code>/openai/v1</code> only)</td><td>Google publishes the weights</td><td class="nw">Yes (Apache 2.0)</td></tr>
+    <tr><td class="nw">Nova 2 Lite, Nova 2.5 Sonic</td><td class="nw">Yes</td><td class="nw">No</td><td>AWS only</td><td class="nw">No</td></tr>
+    <tr><td class="nw">Ergo-1.0</td><td class="nw">Yes (CRIS only)</td><td class="nw">not checked</td><td>AWS; weights on Hugging Face</td><td class="nw">Yes</td></tr>
+    <tr><td class="nw">Llama 4 Maverick (Legacy)</td><td class="nw">Yes until 2027-03-30</td><td class="nw">No</td><td>Meta publishes the weights</td><td class="nw">Yes (not via Custom Model Import)</td></tr>
+    <tr><td class="nw">DeepSeek V3.2, Qwen3 Coder Next, Mistral Large 3</td><td class="nw">Yes</td><td class="nw">Yes</td><td>Each provider's own API</td><td class="nw">Yes; Custom Model Import for Qwen3 and Mistral architectures</td></tr>
+    <tr><td class="nw">Kimi K3.1 Pro - Highspeed</td><td class="nw">Yes</td><td class="nw">No</td><td>Moonshot's own platform</td><td class="nw">Weights on Hugging Face</td></tr>
+  </table></div>
+  <p class="small">From the Bedrock model cards and Anthropic's models overview (the "Amazon Bedrock ID" column shows the mantle ID, or the inference profile ID when Bedrock serves the model only on bedrock-runtime), read 2026-12-22. Aggregators such as OpenRouter and SageMaker JumpStart model lists change weekly and were not checked per model: look them up before you promise one.</p>
+
+  <h3>What changes when you switch doors</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Door</th><th>Processor</th><th>Auth</th><th>Lifecycle set by</th><th>Gains / losses</th></tr>
+    <tr><td class="nw">bedrock-runtime</td><td>AWS</td><td>IAM SigV4 or Bedrock API key</td><td>Bedrock card</td><td>Guardrails, CRIS, application inference profiles, Knowledge Bases; fewer server tools</td></tr>
+    <tr><td class="nw">bedrock-mantle</td><td>AWS</td><td>IAM (<code>bedrock-mantle:CreateInference</code>) or API key</td><td>Bedrock card</td><td>Server-side tools, background Responses, Projects; no Guardrails, no CRIS</td></tr>
+    <tr><td class="nw"><span class="g" data-g="cpoa">Claude Platform on AWS</span></td><td>Anthropic</td><td>AWS IAM, Marketplace billing</td><td>Anthropic</td><td>Anthropic features the same day; Claude API model IDs</td></tr>
+    <tr><td class="nw">Provider API (Anthropic, OpenAI, Google, DeepSeek...)</td><td>The provider</td><td>Provider API key</td><td>The provider</td><td>Newest features and betas; internet egress and separate terms</td></tr>
+    <tr><td class="nw">Another cloud (Google Cloud, Foundry)</td><td>That cloud or the provider</td><td>That cloud's identity</td><td>Google-managed sets its own; Foundry follows Anthropic</td><td>Fits a team already on that cloud</td></tr>
+    <tr><td class="nw">SageMaker AI or EKS with vLLM</td><td>You, in your VPC</td><td>Your IAM and network</td><td>You (weights do not expire)</td><td>Full control and tuning; you run GPUs, scaling and patching</td></tr>
+  </table></div>
+
+  <div class="callout aws"><b class="h">One agent, several doors</b>A gateway or the framework's provider layer lets one agent use more than one door: for example Claude Opus 5.6 on bedrock-runtime for the lead, gpt-oss-120b on mantle for a step that needs server tools, and a self-hosted fine-tuned Qwen3 on EKS for a private extraction step. Gateways, routers and fallbacks are covered in Deep dive D (<a href="day12.html">Gateways, routers, caching and cost</a>).</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Claude on Bedrock is reachable on mantle like Haiku."</b> Only Haiku 5.5 is; Opus 5.6, Sonnet 5.6 and Fable 5.2 are runtime only, through CRIS profiles.</li>
+    <li><b>"A provider's retirement date applies to Bedrock."</b> Bedrock sets its own: Sonnet 4.5 is retired on the Claude API but callable on bedrock-runtime until 2027-04-08.</li>
+    <li><b>"Self-hosting is cheaper."</b> Only at steady, high utilisation. Idle GPUs cost money; per-token pricing does not.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why the door matters as much as the model</summary><div class="in"><p>"Picking Claude or Qwen is half the decision. The other half is where you call it from. On Bedrock, AWS is the processor and you get IAM, Guardrails and cross-Region capacity. On the provider's own platform you get new features first but a different processor. On your own GPUs you control everything and pay for it. Write that choice down per agent role, because it decides your security review, your bill and the date your model retires."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we use the Anthropic SDK against Bedrock?</dt><dd>Yes: base URL <code>https://bedrock-runtime.{region}.amazonaws.com/anthropic</code> with a Bedrock API key, or mantle <code>/anthropic/v1/messages</code> for Haiku 5.5.</dd>
+    <dt>We are on Azure. Can we still use Claude?</dt><dd>Yes, Microsoft Foundry serves Claude with the Claude API model IDs and Anthropic's lifecycle schedule.</dd>
+    <dt>Which door for the strictest data residency?</dt><dd>In-Region on Bedrock where the card offers it (Haiku 5.5 in eu-west-2, gpt-oss In-Region), geo profiles (eu.) next, or self-hosting in your own Region.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: pick one model and list three doors to it, with one thing that changes per door.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>gpt-oss-120b: on bedrock-runtime with ID openai.gpt-oss-120b-1:0, AWS processes the data and I get Guardrails and Converse but no Responses API; on bedrock-mantle with openai.gpt-oss-120b I get Responses and server-side tools but no Guardrails or CRIS; self-hosted with vLLM on EKS the data never leaves my VPC and the model never retires, but I run the GPUs. For Claude the doors are Bedrock, Claude Platform on AWS (Anthropic processes, same-day features), the Claude API, Google Cloud and Foundry.</div></div>
+  <div class="quiz" data-q="d9s7"></div>
+</section>
+
+<!-- ================= D9S8 PICKING MODELS FOR AGENT ROLES ================= -->
+<section class="sec" id="d9s8" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Picking models for agent roles</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> assign a model per role, not per system: a frontier model to plan and check, a fast model for the many tool calls, a small or open model for routing and extraction, a speech model for voice, and judge every choice by <span class="g" data-g="costtask">cost per completed task</span> on your own evaluation set.</p>
+
+  <div id="w-d9pick"></div>
+
+  <h3>Starting points per role</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Role</th><th>Needs</th><th>Bedrock starting points</th><th>Outside Bedrock</th></tr>
+    <tr><td class="nw">Lead / orchestrator</td><td>Planning, long context, reliable tool choice, self-checking</td><td>Claude Opus 5.6; Fable 5.2 when evals at higher effort still fail; GPT-6.3 Astra</td><td>Gemini Carbon</td></tr>
+    <tr><td class="nw">Tool-heavy worker</td><td>Speed, many parallel calls, structured output</td><td>Claude Sonnet 5.6; Ergo-1.0; GPT-6.2 Sol</td><td>Gemini Neon or Helium</td></tr>
+    <tr><td class="nw">Router / classifier</td><td>Lowest latency, short output</td><td>Claude Haiku 5.5; Nova 2 Lite; GPT-6 Luna</td><td>Strands Decider models (Gemma 4 / Qwen3.5 based) self-hosted</td></tr>
+    <tr><td class="nw">Extraction to a schema</td><td>Structured outputs, low price, often residency</td><td>Haiku 5.5 (eu. profile); Ergo-1.0; Claude 5.x strict tools</td><td>A fine-tuned open model on SageMaker AI or EKS</td></tr>
+    <tr><td class="nw">Coding agent</td><td>Long output, repository context, tool use</td><td>Opus 5.6; Ergo-1.0 (Codex, Kiro, OpenCode); Qwen3 Coder Next; Kimi K3.1 Pro</td><td>Provider coding plans</td></tr>
+    <tr><td class="nw">Voice</td><td>Speech in and out, barge-in, tools</td><td>Nova 2.5 Sonic (bidirectional stream)</td><td>Gemini Live 1</td></tr>
+    <tr><td class="nw">Embeddings and rerank</td><td>Retrieval quality per language and modality</td><td>Nova Multimodal Embeddings; Cohere Embed v4 and Rerank 3.5</td><td>Open embedding models self-hosted</td></tr>
+    <tr><td class="nw">Side calls (summaries, judges, memory extraction)</td><td>Cheap and consistent</td><td>Strands <code>aux_model</code> pointing to Haiku 5.5 or Ergo</td><td>-</td></tr>
+  </table></div>
+  <p class="small">AWS's guidance for the 5.6 launch: Opus 5.6 or Fable 5.2 as the lead with many parallel Sonnet 5.6 workers. Anthropic's: start with Opus 5.6 for most workloads and use Haiku 5.5 for classification, extraction and routing. Everything else in the table is a starting point for your evals, not a ranking.</p>
+
+  <h3>Cost per task: a worked example <span class="chip v">list prices, Dec 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Step</th><th class="nw">Tokens (in / out)</th><th class="nw">All Claude</th><th class="nw">Workers on Ergo</th></tr>
+    <tr><td class="nw">Router</td><td class="nw">2,000 / 100</td><td class="nw">Haiku 5.5: $0.0003</td><td class="nw">Haiku 5.5: $0.0003</td></tr>
+    <tr><td class="nw">Lead (plan + final answer)</td><td class="nw">20,000 / 3,000</td><td class="nw">Opus 5.6: $0.14</td><td class="nw">Opus 5.6: $0.14</td></tr>
+    <tr><td class="nw">5 workers</td><td class="nw">15,000 / 2,000 each</td><td class="nw">Sonnet 5.6: $0.25</td><td class="nw">Ergo global: $0.105</td></tr>
+    <tr><td class="nw"><b>Per task</b></td><td class="nw"></td><td class="nw"><b>about $0.39</b></td><td class="nw"><b>about $0.25</b></td></tr>
+  </table></div>
+  <p class="small">Illustrative arithmetic, no caching, no retries. Claude prices are Anthropic's Claude API list prices ($4 / $20 Opus 5.6, $2 / $10 Sonnet 5.6, $0.10 / $0.50 Haiku 5.5 per 1M); check Bedrock rates on the Bedrock pricing page. Ergo is $1.00 / $3.00 on global CRIS (Bedrock card). Thinking tokens count as output. Divide by the share of tasks that actually complete: at 80% success the all-Claude task costs about $0.49 per completed task, and a cheaper worker that fails more often can cost more.</p>
+
+  <div class="callout tip"><b class="h">Levers before you change models</b><ul>
+    <li>Cache the shared prefix (system prompt, tool list): Claude 5.x caches from 512 tokens, cache reads cost 5% of input on Opus and Sonnet 5.6, and cache reads do not count against TPM.</li>
+    <li>Lower <code>effort</code> on workers before moving them to a smaller model.</li>
+    <li>Batch the offline parts (50% off where the model supports batch; Haiku 5.5 does not on Bedrock).</li>
+    <li>Cascade: a cheap model with strict structured output first, escalate to a larger one only when validation fails.</li>
+  </ul></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Use the best model everywhere and you are safe."</b> Multi-agent systems use about 15 times the tokens of a chat; the lead's price multiplies through every turn.</li>
+    <li><b>"Cheapest per token wins."</b> A model that needs two retries or a human fix costs more per completed task.</li>
+    <li><b>"One model per company."</b> Mixing providers per role is normal; frameworks and gateways make the model a configuration value.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: model per role, for a founder</summary><div class="in"><p>"We do not pick one model for the product; we pick one per job. The expensive model plans and checks, the fast ones do the many steps, and a small one routes. We then measure dollars per completed task on your real cases, because a cheap model that fails costs more than a pricier one that succeeds. And every choice is a config value, so when a better or cheaper model arrives we test it and switch in a day."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How many eval cases do we need to choose?</dt><dd>Anthropic's research team started with about 20 real queries and an LLM judge with a 0.0-1.0 rubric; grow the set as failures appear.</dd>
+    <dt>Can the platform pick the model per request?</dt><dd>Bedrock smart routing (gated preview) routes Anthropic and OpenAI models by task complexity; Intelligent Prompt Routing works only within a Nova or Llama pair. Deep dive D covers routers.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: assign models to lead, worker, router and voice roles, and explain why cost per completed task beats price per token.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Lead: Claude Opus 5.6 (Fable 5.2 if evals still fail), or GPT-6.3 Astra. Workers: Sonnet 5.6 or Ergo-1.0. Router: Haiku 5.5 or Nova 2 Lite. Voice: Nova 2.5 Sonic. Price per token ignores how many tokens a model needs, how often it fails and what a retry or human fix costs; cost per completed task divides the full spend by tasks that actually finished, so a cheap model with a low success rate shows its real cost.</div></div>
+  <div class="quiz" data-q="d9s8"></div>
+</section>
+
+<!-- ================= D9S9 LIFECYCLE ================= -->
+<section class="sec" id="d9s9" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Lifecycle, end of life, migration</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a Bedrock model goes Active, then <span class="g" data-g="legacy">Legacy</span>, then EOL, when calls fail; Legacy can last six months or only 45 days, so pin IDs in configuration, watch the lifecycle field and test the replacement on your own evals before the date.</p>
+
+  <div class="anim" id="a-d9migrate"></div>
+
+  <h3>The states and the two policies</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">State</th><th>What you can do</th><th>Watch out</th></tr>
+    <tr><td class="nw">Active</td><td>Everything on the card</td><td>"EOL no sooner than" is a floor, not a date: Nova 2 Lite passed its 2026-12-02 floor and is still Active</td></tr>
+    <tr><td class="nw">Legacy</td><td>Existing users keep calling</td><td>New customers blocked; access can be lost after 15 days without traffic; no new fine-tuning or Provisioned Throughput; <span class="g" data-g="pubext">public extended access</span> may raise prices</td></tr>
+    <tr><td class="nw">EOL</td><td>Nothing: calls fail ("This model version has reached the end of its life")</td><td>No automatic migration to a newer model</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Launched before 2026-09-07:</b> at least 6 months of Legacy; for EOL dates after 2026-02-01, public extended access starts after at least 3 months of Legacy.</li>
+    <li><b>Launched on or after 2026-09-07:</b> an "EOL no sooner than" date (12 months after launch on the Claude 5.6, GPT-6.3 Astra and Nova 2.5 Sonic cards) or "at least 45-day EOL notice" (Ergo, Kimi K3 and K3.1).</li>
+    <li>Dates can differ by Region (GovCloud rows are often later). Read <code>modelLifecycle</code> from <code>GetFoundationModel</code> or <code>ListFoundationModels</code>, not the catalog index.</li>
+  </ul>
+
+  <h3>Dates to know <span class="chip chg">Changed 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">EOL date</th><th>Models (main Regions)</th></tr>
+    <tr><td class="nw">2027-01-08</td><td>Claude Opus 4.1</td></tr>
+    <tr><td class="nw">2027-01-30</td><td>Kimi K3 (Legacy since 2026-12-16)</td></tr>
+    <tr><td class="nw">2027-03-30</td><td>Llama 4 Maverick and Scout, Llama 3.3 70B, DeepSeek R1 and V3.1, Qwen3 Coder 30B and 480B, Kimi K2 Thinking, Devstral 2, Mistral 7B, Voxtral, Gemma 3, MiniMax M2, GLM 4.7 and 4.7 Flash</td></tr>
+    <tr><td class="nw">2027-04-08</td><td>Claude Sonnet 4.5</td></tr>
+    <tr><td class="nw">2027-04-25</td><td>Kimi K2.5</td></tr>
+    <tr><td class="nw">2027-05-23</td><td>Claude Opus 4.5 (public extended access from 2027-02-23)</td></tr>
+  </table></div>
+
+  <h3>What breaks in a migration</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Area</th><th>Example</th></tr>
+    <tr><td class="nw">Request parameters</td><td>Claude 4.x code that sends <code>temperature: 0.2</code>, <code>top_k</code>, extended thinking or a forced tool fails on Opus 5.6 with 400</td></tr>
+    <tr><td class="nw">IDs and doors</td><td>Opus 5.6 needs a CRIS profile; Gemma 4 needs mantle <code>/openai/v1</code>; Kimi K3.1 is runtime only</td></tr>
+    <tr><td class="nw">Limits</td><td>Max output (8K on Llama 4 Maverick vs 32K on Mistral Large 3), context, image payload size</td></tr>
+    <tr><td class="nw">Tokens and quota</td><td>A new tokenizer changes token counts (Anthropic: 1M tokens is about 555K words since Opus 4.7, about 750K before); 10x output burndown on Claude 5.x changes TPM math</td></tr>
+    <tr><td class="nw">Caching</td><td>Minimum prefix and TTL differ (4,096 tokens on Opus 4.5 vs 512 on Claude 5.x; 30 minutes on Ergo and GPT-5.6)</td></tr>
+    <tr><td class="nw">Data terms and Regions</td><td>Opus 5.6 needs aws_review and has no eu. profile; the old model may have had both</td></tr>
+    <tr><td class="nw">Behaviour</td><td>Different tool-calling style, verbosity, refusals: only evals catch these</td></tr>
+  </table></div>
+
+  <h3>How to test a migration</h3>
+  <ol>
+    <li><b>Inventory:</b> find every model ID in code, agent configs and environment variables; confirm with invocation logs or CloudTrail which IDs are actually called.</li>
+    <li><b>Read both cards:</b> list differences in parameters, limits, APIs, endpoints, Regions, tiers and data terms.</li>
+    <li><b>Offline evals:</b> run your evaluation set (tasks, tool trajectories, structured-output validity) on old and new models; compare success rate, cost per completed task and latency.</li>
+    <li><b>Shadow or canary:</b> send a copy of live traffic, or a small share behind a config flag, to the new model.</li>
+    <li><b>Switch by configuration</b> with an alarm on error rate and cost, and keep the old ID as rollback until its EOL.</li>
+  </ol>
+
+  <div class="opt-blk" data-t="Lab: list Legacy models in your account (read-only)" data-min="5">
+    <p class="small">Sandbox account. IAM: <code>bedrock:ListFoundationModels</code> and <code>bedrock:GetFoundationModel</code>. No cost, nothing to clean up. Check the output shape in your CLI version before scripting on it.</p>
+<pre class="cp"><code><span class="c"># every model Bedrock lists as LEGACY in this Region</span>
+aws bedrock list-foundation-models --region us-east-1 \
+  --query "modelSummaries[?modelLifecycle.status=='LEGACY'].[modelId,providerName]" --output table
+
+<span class="c"># one model's lifecycle block</span>
+aws bedrock get-foundation-model --region us-east-1 \
+  --model-identifier meta.llama4-maverick-17b-instruct-v1:0 \
+  --query "modelDetails.modelLifecycle"</code></pre>
+    <p class="small">Compare the IDs with the ones your agents send. Repeat per Region you use: lifecycle state can differ by Region.</p>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"AWS will move us to the new version."</b> There is no automatic migration; after EOL the call fails.</li>
+    <li><b>"Legacy is a warning, nothing changes yet."</b> New accounts cannot start, idle access can lapse after 15 days, and public extended access can cost more.</li>
+    <li><b>"A newer version of the same family is a drop-in."</b> Claude 4.x to 5.6 changes sampling, thinking, tool_choice, quota burndown and data retention.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: model lifecycle for an operations lead</summary><div class="in"><p>"Models now retire on a schedule measured in months. Treat a model like a dependency with an end-of-support date: keep its ID in configuration, alarm when it goes Legacy, and keep an evaluation suite that tells you within a day whether the replacement is as good. Then a retirement is a config change and a canary, not an incident."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we keep a Legacy model forever with Provisioned Throughput?</dt><dd>No. Legacy blocks new Provisioned Throughput and fine-tuning, and existing deployments stop at EOL. Self-hosting open weights is the only way to keep a model past its Bedrock EOL.</dd>
+    <dt>How much notice do we get?</dt><dd>At least 6 months of Legacy for models launched before 2026-09-07; for newer ones the card says, and it can be 45 days.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: walk through Active, Legacy and EOL, and the five steps to test a migration.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Active: full use; the "EOL no sooner than" date is only a floor. Legacy: existing users keep calling, new customers are blocked, idle access can lapse after 15 days, no new fine-tuning or Provisioned Throughput, and public extended access may raise prices; it lasts at least 6 months for older models or as little as 45 days for some new ones. EOL: calls fail and nothing migrates for you. Steps: inventory the IDs actually called, compare the two cards, run offline evals on cost per completed task and success, shadow or canary live traffic, then switch by configuration with alarms and keep the old ID as rollback.</div></div>
+  <div class="quiz" data-q="d9s9"></div>
+</section>
+
+<!-- ================= D9CP CHECKPOINT ================= -->
+<section class="sec" id="d9cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Deep dive A checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across this deep dive, some "choose two"; 80% marks it done, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d9cp"></div>
+</section>
+
+<!-- ================= RECAP ================= -->
+<section class="sec" id="d9recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Deep dive A recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>Closed weight = rent through an API; open weight = published weights under a licence that you can host and tune. Both run per token on Bedrock.</li>
+    <li>Read ten fields on a card: context, max output, modalities, reasoning and effort, tools, structured output, caching, burndown, endpoints and Regions, lifecycle.</li>
+    <li>Claude: Fable 5.2 ($8 / $40), Opus 5.6 ($4 / $20), Sonnet 5.6 ($2 / $10), Haiku 5.5 (from $0.10 / $0.50), all 1M / 128K. On Bedrock 5.6: no temperature, tool_choice auto or none, aws_review for Opus 5.6 and Fable 5.2.</li>
+    <li>OpenAI on Bedrock: GPT-6.3 Astra (1,050,000 / 130,000), GPT-5.6 Sol ($4 / $20 global, CRIS only on runtime), gpt-oss Responses only on mantle.</li>
+    <li>Gemini is not on Bedrock; Gemma 4 is, on mantle <code>/openai/v1</code> only, Apache 2.0.</li>
+    <li>Amazon: Nova 2 Lite (cheap multimodal, eu.), Nova 2.5 Sonic (voice), Nova Multimodal Embeddings, Ergo-1.0 (open weight, 1.1T MoE, $1 / $3, ZDR, 45-day notice).</li>
+    <li>2026-09-30: Llama 4, DeepSeek R1 and V3.1, Qwen3 Coder, Kimi K2 Thinking and others went Legacy, EOL 2027-03-30. Kimi K3 went Legacy after 89 days.</li>
+    <li>The door decides ID, APIs, features, processor and lifecycle: runtime (Guardrails, CRIS), mantle (server tools), Claude Platform on AWS, provider APIs, other clouds, self-host.</li>
+    <li>Pick per role and judge by cost per completed task; cache, lower effort and cascade before changing models.</li>
+    <li>Active, Legacy, EOL; no auto-migration; pin IDs in config, read modelLifecycle, run evals and a canary before the date.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what this deep dive covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where it maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Domain 1 (FM integration: selecting foundation models by capability, context, modality, Region and cost; inference profiles); Domain 2 (calling models through Bedrock APIs, Custom Model Import, SageMaker AI hosting); Domain 4 (cost optimisation: caching, batch, tiers, model cascades); Domain 5 (evaluating a model before switching)</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 1 (open vs closed models, model cards); Domain 2 (cost per task, build vs buy, avoiding lock-in through model choice); Domain 3 (data retention terms, licences, vendor lifecycle risk); Domain 4 (planning model migrations as an operating practice)</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Agentic architecture (Claude model per role: Opus or Fable lead, Sonnet subagents, Haiku routing; effort instead of extended thinking); Prompt engineering and structured output (JSON outputs and strict tools instead of forced tool_choice); Context management and reliability (1M context, thinking-block handoffs, model retirement planning)</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Three decisions come out of this deep dive: <b>which model per job</b> (measured as cost per completed task), <b>which door</b> (who processes the data, which features, whose lifecycle) and <b>how to stay reversible</b> (model IDs in configuration, an evaluation suite, and open-weight options that you can host yourself if a vendor retires a model).</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Deep dive A flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on primary sources on 2026-12-22. The hub has all cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Deep dive A hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Deep dive A sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>Bedrock: <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html">Models at a glance</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-lifecycle.html">Model lifecycle</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-lifecycle-legacy.html">Model lifecycle (Legacy)</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html">Endpoints</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-customization-import-model.html">Custom Model Import</a></li>
+    <li>Bedrock model cards: <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html">Claude Opus 5.6</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html">Sonnet 5.6</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html">Fable 5.2</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html">Haiku 5.5</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-3-astra.html">GPT-6.3 Astra</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-56-sol.html">GPT-5.6 Sol</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-oss-120b.html">gpt-oss-120b</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-google-gemma-4-31b.html">Gemma 4 31B</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html">Ergo-1.0</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-2-lite.html">Nova 2 Lite</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-2-5-sonic.html">Nova 2.5 Sonic</a></li>
+    <li>Open-weight cards: <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-meta-llama-4-maverick-17b-instruct.html">Llama 4 Maverick</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-deepseek-deepseek-v3-2.html">DeepSeek V3.2</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-qwen-qwen3-coder-next.html">Qwen3 Coder Next</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-moonshot-ai-kimi-k3-1-highspeed.html">Kimi K3.1 Pro - Highspeed</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-moonshot-ai-kimi-k3.html">Kimi K3</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-moonshot-ai-kimi-k2-5.html">Kimi K2.5</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-mistral-ai-mistral-large-3.html">Mistral Large 3</a></li>
+    <li>Providers: <a href="https://platform.claude.com/docs/en/about-claude/models/overview">Claude models overview</a>, <a href="https://developers.openai.com/api/docs/models">OpenAI models</a>, <a href="https://aistudio.google.com/docs/models">Gemini API models</a>, <a href="https://www.llama.com/llama4/license/">Llama 4 licence</a>, <a href="https://ai.google.dev/gemma/apache_2">Gemma licence</a></li>
+    <li>Hosting: <a href="https://docs.aws.amazon.com/sagemaker/latest/dg/jumpstart-foundation-models.html">SageMaker JumpStart foundation models</a>, <a href="https://docs.vllm.ai/en/latest/models/supported_models.html">vLLM supported models</a></li>
+    <li>Research notes with every fact, URL and tag: <code>research/12a-models.md</code> and <code>research/05-models-and-providers.md</code></li>
+  </ul></div>
+</section>

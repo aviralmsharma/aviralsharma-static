@@ -1,0 +1,28 @@
+  var rs=document.getElementById('w-d10rosetta'); chk('rosetta drawn', rs && rs._rows && rs._rows.length===13);
+  var rcells=rs.querySelectorAll('[data-c]').length; chk('rosetta 91 cells '+rcells, rcells===91, String(rcells));
+  var rls=rs.querySelector('select[data-r=lay]'); rls.value='2'; rls.dispatchEvent(new Event('change',{bubbles:true})); var r1=rs.querySelectorAll('[data-c]').length; chk('rosetta layer filter '+r1, r1===7, String(r1));
+  chk('rosetta layer 3 shows Harness', /AgentCore Runtime/.test(rs.textContent) && /Claude Managed Agents/.test(rs.textContent));
+  rs.querySelector('[data-v=oa]').click(); rs.querySelector('[data-v=an]').click(); var r2=rs.querySelectorAll('[data-c]').length; chk('rosetta vendor chips '+r2, r2===5, String(r2));
+  rls.value='all'; rls.dispatchEvent(new Event('change',{bubbles:true}));
+  var rst=rs.querySelector('select[data-r=st]'); rst.value='p'; rst.dispatchEvent(new Event('change',{bubbles:true})); chk('rosetta preview filter hides GA text', !/Model Garden, over 200 models/.test(rs.textContent) && /Memory: user profile/.test(rs.textContent));
+  rst.value='all'; rst.dispatchEvent(new Event('change',{bubbles:true})); rs.querySelector('[data-v=oa]').click(); rs.querySelector('[data-v=an]').click();
+  chk('rosetta not-checked cells', /not checked - do not quote/.test(rs.textContent) && /As of Dec 2026/.test(rs.textContent));
+  rs.querySelector('[data-c]').click(); chk('rosetta cell detail', !rs.querySelector('[data-r=det]').hidden && /Read 2026-12-22/.test(rs.querySelector('[data-r=det]').textContent));
+  var ch=document.getElementById('w-d10choose'); chk('chooser 5 questions', ch && ch.querySelectorAll('[data-q]').length===19, String(ch.querySelectorAll('[data-q]').length));
+  chk('chooser default build on AgentCore', /Build the product agent on AgentCore Runtime/.test(ch.textContent) && /Databricks behind one governed MCP tool/.test(ch.textContent));
+  ch.querySelector('[data-q=q1][data-o=b]').click(); ch.querySelector('[data-q=q3][data-o=b]').click(); ch.querySelector('[data-q=q5][data-o=b]').click();
+  chk('chooser reacts: buy, Entra, Bedrock path', /Agentforce, ServiceNow, Copilot Studio/.test(ch.textContent) && /Entra ID JWTs/.test(ch.textContent) && /Claude in Amazon Bedrock, not Claude Platform/.test(ch.textContent));
+  chk('chooser selection glow', /box-shadow: 0px 0px 0px 2px|0 0 0 2px/.test(ch.querySelector('[data-q=q1][data-o=b]').getAttribute('style')));
+  ch.querySelector('[data-q=q4][data-o=c]').click(); chk('chooser keep framework', /Keep the framework/.test(ch.textContent));
+  var cl=document.getElementById('w-d10claims'); chk('claims first card', cl && /Claim 1 of 12/.test(cl.textContent) && cl.querySelectorAll('[data-k]').length===4);
+  for (var ci=0; ci<12; ci++){ cl.querySelector('[data-k=wrong]').click(); var nx=cl.querySelector('[data-r=next]'); if(ci===0) chk('claims reveal shows source', /Source:/.test(cl.textContent) && /Out of date/.test(cl.querySelector('[data-r=rev]').textContent)); nx.click(); }
+  chk('claims score 6 / 12', /6 \/ 12/.test(cl.textContent), cl.textContent.slice(0,120));
+  cl.querySelector('[data-r=retry]').click(); chk('claims retry missed', /Claim 1 of 6/.test(cl.textContent));
+  cl.querySelector('[data-k=acc]').click(); cl.querySelector('[data-r=next]').click();
+  var fo=document.getElementById('dg-d10foundry'); fo._setSlot('ftype','voice'); chk('foundry voice swaps right node', /Runtime \+ Nova Sonic/.test(fo.querySelector('svg').textContent) && /Nova Sonic bidirectional/.test(fo.textContent)); fo._setSlot('ftype','prompt');
+  var co=document.getElementById('dg-d10coexist'); co._setSlot('dp','none'); chk('coexist none draws S3', /S3 \+ Athena/.test(co.querySelector('svg').textContent)); co._setSlot('dp','snow'); chk('coexist snow note', /CORTEX_ENABLED_CROSS_REGION/.test(co.textContent)); co._setSlot('dp','dbx');
+  var cd=document.getElementById('dg-d10claude'); cd._setSlot('cpath','cma'); chk('claude cma draws 6 nodes', cd.querySelectorAll('g.nd').length===6, String(cd.querySelectorAll('g.nd').length)); cd._setSlot('cpath','cpaws'); chk('claude cpaws Marketplace', /Marketplace/.test(cd.querySelector('svg').textContent) && /Operator: Anthropic/.test(cd.textContent)); cd._setSlot('cpath','bedrock');
+  chk('3 animations', document.querySelectorAll('.anim').length===3, String(document.querySelectorAll('.anim').length));
+  chk('4 diagrams', document.querySelectorAll('.arch').length===4, String(document.querySelectorAll('.arch').length));
+  chk('as of Dec 2026 on visuals', ['dg-d10families','dg-d10foundry','dg-d10claude'].every(function(id){ var n=document.getElementById(id).nextElementSibling; return n && /Dec 2026/.test(n.textContent); }));
+  chk('deep dive 10 selected in dropdown', !!document.querySelector('#daysel option[value="day10.html"][selected]'));

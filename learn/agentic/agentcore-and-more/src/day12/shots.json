@@ -1,0 +1,20 @@
+[
+ ["d12-01-top.png", "day12.html", "", "1440,900"],
+ ["d12-02-gw-acg.png", "day12.html", "el=dg-d12gateway&n=4", "1440,900"],
+ ["d12-03-gw-or.png", "day12.html", "el=dg-d12gateway&slot=gw:or&n=4", "1440,900"],
+ ["d12-04-gw-cag.png", "day12.html", "el=dg-d12gateway&slot=gw:cag&n=2", "1440,900"],
+ ["d12-05-gw-lite-dark.png", "day12.html", "el=dg-d12gateway&slot=gw:lite&n=5&dark=1&adark=1", "1440,900"],
+ ["d12-06-gw-bgw.png", "day12.html", "el=dg-d12gateway&slot=gw:bgw&n=6", "1440,900"],
+ ["d12-07-route.png", "day12.html", "el=a-d12route&n=6", "1440,900"],
+ ["d12-08-matrix.png", "day12.html", "el=w-d12gwmatrix&click=[data-f=bud]", "1440,900"],
+ ["d12-09-failover.png", "day12.html", "el=a-d12failover&n=5", "1440,900"],
+ ["d12-10-cache5.png", "day12.html", "el=a-d12cache&n=5", "1440,900"],
+ ["d12-11-cache10-dark.png", "day12.html", "el=a-d12cache&n=10&dark=1", "1440,900"],
+ ["d12-12-cache7.png", "day12.html", "el=a-d12cache&n=7", "1440,900"],
+ ["d12-13-trim.png", "day12.html", "el=a-d12trim&n=7", "1440,900"],
+ ["d12-14-cost.png", "day12.html", "el=w-d12cost", "1440,900"],
+ ["d12-15-trace.png", "day12.html", "el=a-d12trace&n=6", "1440,900"],
+ ["d12-16-870-gw.png", "day12.html", "el=dg-d12gateway&n=4&dark=1", "870,900"],
+ ["d12-17-phone-matrix.png", "day12.html", "el=w-d12gwmatrix", "390,844"],
+ ["d12-18-phone-cache.png", "day12.html", "el=a-d12cache&n=9", "390,844"]
+]

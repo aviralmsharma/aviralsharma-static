@@ -1,0 +1,272 @@
+<!-- ================= D7S1 OBSERVABILITY ================= -->
+<section class="sec" id="d7s1" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Observability for agents</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> AgentCore gives you metrics, logs and <span class="g" data-g="otelspan">spans</span> for Runtime, Gateway, Memory, tools and Identity once you turn on <span class="g" data-g="transsearch">CloudWatch Transaction Search</span>; your agent's own span tree (agent &gt; cycle &gt; model and tool calls) comes from ADOT plus your framework, joined by a session id, and you read it on the <span class="g" data-g="genaiobs">GenAI observability page</span>.</p>
+
+  <div class="callout tip"><b class="h">Coming from Day 6</b>On Day 6 you put tools behind the Gateway and added Identity, Policy and Memory. Today is about running that system: seeing what it does, measuring its quality, attacking and defending it, isolating tenants, paying for it and keeping it up. On Day 2 you saw that Strands emits OpenTelemetry spans; this section is where those spans land.</div>
+
+  <h3 id="planh">Today's plan</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>What you get, and what you have to switch on</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Source</th><th>What you get</th><th>What you do</th></tr>
+    <tr><td class="nw">AgentCore Runtime</td><td>Built-in metrics (invocations, latency, errors, <code>ActiveSessionCount</code>; <code>OverheadLatency</code> on V2), service spans such as <code>AgentCore.Runtime.Invoke</code>, a log group created for you</td><td>Enable Transaction Search once per account and Region</td></tr>
+    <tr><td class="nw">Gateway, Memory, built-in tools, Identity</td><td>Built-in metrics in the <code>AWS/Bedrock-AgentCore</code> namespace; service spans; vended logs</td><td>Pick a log destination for Memory and Gateway (console default <code>/aws/vendedlogs/bedrock-agentcore/{memory|gateway}/APPLICATION_LOGS/&lt;id&gt;</code>). Memory spans also need tracing on when the memory is created</td></tr>
+    <tr><td class="nw">Your agent code</td><td>The span tree of each request: agent, cycles, model calls with tokens, tool calls</td><td>Add ADOT (<code>aws-opentelemetry-distro&gt;=0.18.0</code>) and start with <code>opentelemetry-instrument</code>. Strands, LangChain and CrewAI emit GenAI spans themselves; other frameworks use OpenInference, Openllmetry, OpenLit or Traceloop</td></tr>
+    <tr><td class="nw">Bedrock model calls</td><td><code>AWS/Bedrock</code> metrics per model; prompt and response bodies only through model invocation logging</td><td>Turn on invocation logging (off by default) to CloudWatch Logs and/or S3 in the same account and Region; bodies over 100 KB and binary data go only to S3. It does not cover bedrock-mantle calls</td></tr>
+  </table></div>
+  <p class="small">Memory and Gateway have one-click observability enablement since Mar 2026.</p>
+  <h3>Model-side metrics to alarm on</h3>
+  <ul>
+    <li><code>InvocationThrottles</code> are not counted in <code>Invocations</code>; requests rejected by a quota show up as <code>InvocationClientErrors</code>, so alarm on both.</li>
+    <li><code>TimeToFirstToken</code> exists for streaming calls only. <code>EstimatedTPMQuotaUsage</code> is approximate, not the reservation that drives throttling.</li>
+    <li><code>CacheReadInputTokenCount</code> does not count toward TPM; <code>CacheWriteInputTokenCount</code> does.</li>
+  </ul>
+
+  <div id="dg-d7obs"></div>
+
+  <h3>Turn it on</h3>
+<pre class="cp"><code><span class="c"># 1. Once per account and Region: Transaction Search (or CloudWatch console: Application Signals (APM) &gt; Transaction search)</span>
+aws logs put-resource-policy --policy-name TransactionSearchXRay --policy-document file://xray-to-logs.json
+aws xray update-trace-segment-destination --destination CloudWatchLogs
+<span class="c"># optional: index more than the free 1% of spans as trace summaries</span>
+aws xray update-indexing-rule --name "Default" --rule '{"Probabilistic": {"DesiredSamplingPercentage": 5}}'
+
+<span class="c"># 2. In the agent: requirements.txt has  aws-opentelemetry-distro&gt;=0.18.0  then start it with</span>
+opentelemetry-instrument python main.py</code></pre>
+<pre class="cp"><code><span class="c"># 3. Agents outside Runtime (ECS, EKS, Lambda, on premises): join spans into a session</span>
+from opentelemetry import baggage, context
+
+ctx = baggage.set_baggage("session.id", session_id)   <span class="c"># on Runtime, send X-Amzn-Bedrock-AgentCore-Runtime-Session-Id instead</span>
+token = context.attach(ctx)
+try:
+    result = agent(prompt)
+finally:
+    context.detach(token)
+<span class="c"># plus env: AGENT_OBSERVABILITY_ENABLED=true, OTEL_PYTHON_DISTRO=aws_distro, OTEL_PYTHON_CONFIGURATOR=aws_configurator,</span>
+<span class="c">#   OTEL_EXPORTER_OTLP_TRACES_HEADERS=x-aws-log-group=&lt;group&gt;,x-aws-log-stream=spans, OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf</span></code></pre>
+  <p class="small">Transaction Search moves X-Ray span ingestion to CloudWatch Logs pricing for the whole account. Every span is stored as a structured log; 1% are also indexed as trace summaries for free. The AgentCore CLI v1 turns Transaction Search on when it deploys.</p>
+
+  <h3>Read the span tree</h3>
+  <div class="anim" id="a-d7trace"></div>
+  <p>Two questions you ask of every slow or expensive session: <b>which span is on the critical path</b> (parallel work does not add up), and <b>which model call has the most input tokens</b> (usually a big tool result pasted into context). Sub-agents that return short summaries keep the parent's context small; that is visible in the token counts.</p>
+
+  <h3>What changed in 2026 <span class="chip chg">Changed 2026</span></h3>
+  <ul>
+    <li><b>Per-agent log groups.</b> Since 20 Jul 2026 new agents write spans to <code>/aws/bedrock-agentcore/runtimes/&lt;id&gt;-&lt;endpoint&gt;</code> (stream <code>spans</code>) instead of the shared <code>aws/spans</code>. ADOT before 0.18.0 ignores this and keeps writing to <code>aws/spans</code>. <code>UNIFIED_TRACES_DESTINATION_ENABLED</code> toggles it.</li>
+    <li><b><span class="g" data-g="semconv">OTel GenAI conventions</span> are still "Development".</b> They moved to the <code>open-telemetry/semantic-conventions-genai</code> repository and some span and metric names changed (for example <code>gen_ai.client.inference</code>). Pin instrumentation versions; Strands opts in with <code>OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_latest_experimental</code>. Message content SHOULD NOT be captured by default (opt in per attribute); <code>gen_ai.provider.name</code> (value <code>aws.bedrock</code>) replaces <code>gen_ai.system</code>, and <code>gen_ai.usage.input_tokens</code> / <code>output_tokens</code> replace the prompt and completion token names.</li>
+    <li><b>Cross-account monitoring</b> (Apr 2026): one monitoring account reads up to 100,000 log groups; a source account can feed 5 monitoring accounts. Trace put-to-get latency is under 10 seconds.</li>
+    <li><b><span class="g" data-g="costvis">Cost visibility</span></b> <span class="chip prev">Preview</span> (re:Invent 2026): estimated cost per session, trace and span, split into inference, compute, memory, gateway and tools, as CloudWatch metrics you can alarm on; us-east-1, us-east-2 and us-west-2. Fleet cost per agent shows in AWS Agent Registry (preview).</li>
+  </ul>
+
+  <div class="callout aws"><b class="h">What observability costs</b>AgentCore Observability bills at CloudWatch rates for ingestion, storage, queries and PII masking. The AgentCore pricing page example: 200,000 invocations a month, 10 GB of spans at $0.35/GB and 6 GB of event logs at $0.50/GB, about <b>$6.50 a month</b>. Set retention on the log groups; spans can contain prompts and tool payloads, so treat them as sensitive data.</div>
+  <div class="callout tip"><b class="h">Mental map: agent tracing elsewhere</b>
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>AgentCore Observability, CloudWatch GenAI observability</td><td>Foundry observability with Application Insights</td><td>Agent Observability (Unified Trace Viewer)</td><td>MLflow tracing, traces storable in Unity Catalog</td><td>Not checked</td><td>OpenAI Agents SDK built-in tracing (off under ZDR)</td><td>LangSmith, Langfuse and others that accept OTLP</td></tr>
+    </table></div>
+    As of Dec 2026. More: <a href="day12.html#d12s8">Deep dive D: OpenTelemetry and CloudWatch for model traffic</a>, <a href="day10.html#d10s2">Deep dive B: The layers to compare</a>.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Spans show up as soon as the agent runs."</b> Not until Transaction Search is enabled in that account and Region, and not for Memory unless tracing was on at creation.</li>
+    <li><b>"1% indexing means 99% of traces are lost."</b> All spans are ingested as logs. The 1% is the free trace-summary index; raise it with an indexing rule.</li>
+    <li><b>"Using Datadog means no CloudWatch."</b> With <code>DISABLE_ADOT_OBSERVABILITY=true</code> your SDK exports the agent's spans where you like, but AgentCore's own service metrics and logs still go to CloudWatch.</li>
+    <li><b>"Tracing is a debugging tool."</b> The same traces feed evaluations, cost per session and tenant reports. They are the raw data for the rest of today.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why agent tracing is not optional</summary><div class="in"><p>"An agent decides its own steps, so when an answer is slow, wrong or expensive, the logs of one HTTP request will not tell you why. A trace shows every model call with its tokens and every tool call with its latency, nested under the session. On AgentCore you switch on Transaction Search once, add the OpenTelemetry distro to the agent, and the CloudWatch GenAI observability page shows sessions and span trees. It is OpenTelemetry, so the same spans can go to Datadog or Grafana if that is where your team already looks."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Do we need AgentCore Runtime to get this?</dt><dd>No. Agents on ECS, EKS, Lambda or outside AWS export with ADOT and the OTEL variables above, with <code>session.id</code> in baggage. Evaluations also accept those traces.</dd>
+    <dt>Will prompts end up in logs?</dt><dd>Model payloads and tool request and response data can be on spans. Apply log retention, KMS on log groups and CloudWatch Logs data protection for PII, and limit who can query the log groups.</dd>
+    <dt>How do we see cost per conversation?</dt><dd>Token counts are on every model span today. The cost visibility preview adds an estimated dollar figure per session and span with alarms. For billing-grade numbers use Bedrock cost attribution (<a href="#d7s7">Cost engineering</a>).</dd>
+  </dl></div></details>
+  <div class="yt" data-id="4_d8lxSO9LY" data-title="Gain Complete Visibility into AI Agents | AgentCore Observability | Amazon Web Services" data-ch="Amazon Web Services" data-len="5:49" data-min="6" data-why="OpenTelemetry traces of an agent in CloudWatch, in six minutes."></div>
+  <div class="teach"><p class="tq">Teach it back: what do you switch on, and what do you add to the agent, to see a span tree for every session in CloudWatch?</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Enable CloudWatch Transaction Search once per account and Region, so X-Ray spans are stored in CloudWatch Logs. In the agent, add aws-opentelemetry-distro 0.18.0 or later and start it with opentelemetry-instrument; Strands, LangChain and CrewAI emit GenAI spans themselves. Carry the session id: the Runtime session header, or session.id in OTel baggage outside Runtime. Configure log destinations for Gateway and Memory, and turn on tracing when you create a memory. Then read sessions and span trees on the GenAI observability page.</div></div>
+  <div class="quiz" data-q="d7s1"></div>
+</section>
+
+<!-- ================= D7S2 EVALUATING AGENTS ================= -->
+<section class="sec" id="d7s2" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Evaluating agents</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> score agents at three levels (session, trace, tool call) with <span class="g" data-g="llmjudge">LLM judges</span>, programmatic <span class="g" data-g="trajeval">trajectory checks</span> and code evaluators; run them offline in CI against a dataset with <span class="g" data-g="groundtruth">ground truth</span> as a deploy gate, and <span class="g" data-g="onlineeval">online</span> on sampled production traffic with alarms.</p>
+
+  <h3>Three levels, and the AgentCore built-ins</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Level</th><th>The question</th><th>Built-in evaluators (<code>Builtin.&lt;Name&gt;</code>)</th></tr>
+    <tr><td class="nw">Session</td><td>Did the user get what they came for? Did the agent take the right path?</td><td>GoalSuccessRate (uses <code>assertions</code>); TrajectoryExactOrderMatch, TrajectoryInOrderMatch, TrajectoryAnyOrderMatch (programmatic, use <code>expected_trajectory</code>)</td></tr>
+    <tr><td class="nw">Trace (one turn)</td><td>Was this answer good and safe?</td><td>Coherence, Conciseness, Correctness (uses <code>expected_response</code>), Faithfulness, Harmfulness, Helpfulness, InstructionFollowing, Refusal, ResponseRelevance, Stereotyping</td></tr>
+    <tr><td class="nw">Tool call (span)</td><td>Right tool, right arguments, right skill?</td><td>ToolSelectionAccuracy, ToolParameterAccuracy, SkillSelectionAccuracy, SkillInstructionFollowing</td></tr>
+    <tr><td class="nw">Across sessions</td><td>Why do sessions fail?</td><td>FailureAnalysis (insight evaluator): groups failures with root causes and suggested fixes</td></tr>
+  </table></div>
+  <p class="small">AgentCore Evaluations went GA in March 2026 with 13 built-ins; the docs now list 15 LLM-judge built-ins (two of them for skills), the 3 trajectory evaluators and FailureAnalysis <span class="chip chg">Changed 2026</span>. A <code>Builtin.ContextRelevance</code> appears in one AWS blog but not on the docs list: do not plan around it. Built-in ARNs look like <code>arn:aws:bedrock-agentcore:::evaluator/Builtin.Helpfulness</code>.</p>
+
+  <div id="dg-d7eval"></div>
+
+  <h3>Ways to run them</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Mode</th><th>What it does</th><th class="nw">Use it for</th></tr>
+    <tr><td class="nw">On-demand</td><td>Scores the sessions, traces or spans you name by ID</td><td class="nw">CI gates, investigating a complaint</td></tr>
+    <tr><td class="nw">Online</td><td>Samples and scores a share of live traces continuously</td><td class="nw">Production quality, alarms</td></tr>
+    <tr><td class="nw">Batch</td><td>Scores many sessions in one job; results include <code>insightResults</code></td><td class="nw">Nightly or weekly reviews</td></tr>
+    <tr><td class="nw">Dataset evaluation <span class="chip prev">Preview</span></td><td>Runs a dataset of scenarios (up to 1,000 per dataset); results in CloudWatch Logs</td><td class="nw">Regression suites</td></tr>
+    <tr><td class="nw">Dataset generation <span class="chip prev">Preview</span>, simulation</td><td>Turns traces into scenarios; simulated users drive multi-turn tests</td><td class="nw">Growing the test set</td></tr>
+    <tr><td class="nw">A/B tests, recommendations</td><td>Compare two configurations on live traffic (1 A/B test per gateway); suggested prompt and tool-description changes</td><td class="nw">Prompt and model changes</td></tr>
+  </table></div>
+  <p>Custom evaluators: an LLM judge with your rubric and model (multi-dimension since Oct 2026), or code in Lambda (Python or JavaScript) for checks you can compute. DeepEval and AutoEval are available as third-party evaluators (Aug 2026). Evaluations read OTel GenAI or OpenInference spans from Strands, LangGraph, OpenAI Agents, LlamaIndex, Google ADK, the Claude Agent SDK and TypeScript agents, including agents that do not run on AgentCore.</p>
+  <p class="small">The improve loop (AgentCore Optimization): recommendations, batch evaluation and A/B tests are GA since Jun 2026; Failure Insights is <span class="chip prev">Preview</span>. Insights and recommendations are free; experiments bill the underlying services. A/B tests compare versioned configuration bundles (CloudFormation <code>ConfigurationBundle</code>).</p>
+
+  <div class="callout tip"><b class="h">Model lens: choosing a judge</b>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Family</th><th>What matters for a judge (Dec 2026)</th></tr>
+      <tr><td class="nw">Claude 5.x</td><td>On Bedrock sampling is fixed (temperature 1.0, top_p 0.99), so scores vary run to run: average several runs. Anthropic positions Haiku 5.5 for high-volume classification</td></tr>
+      <tr><td class="nw">OpenAI GPT, gpt-oss</td><td>OpenAI positions GPT-6 Luna for cost-sensitive, high-volume work; gpt-oss-120b has a reasoning level (low, medium, high) and is text only</td></tr>
+      <tr><td class="nw">Gemini, Gemma</td><td>Gemini is not on Bedrock; Gemma 4 31B (Apache 2.0) is, through bedrock-mantle with Responses or Chat Completions</td></tr>
+      <tr><td class="nw">Nova, Ergo</td><td>Nova 2 Lite: reasoning off by default and no structured outputs, so parse the score from text. Ergo-1.0: effort is fixed</td></tr>
+      <tr><td class="nw">Open weight</td><td>DeepSeek V3.2, Qwen3 Coder Next and Mistral Large 3 have no Responses API on Bedrock; Llama Guard 4 is a safety classifier, not a quality judge</td></tr>
+    </table></div>
+    More: <a href="day9.html#d9s8">Deep dive A: Picking models for agent roles</a>.</div>
+  <div class="callout tip"><b class="h">Mental map: agent evaluation elsewhere</b>
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>AgentCore Evaluations and Optimization</td><td>Foundry evaluations, agent optimizer (preview)</td><td>Multi-Turn AutoRaters, Online Evaluation, Agent Simulation</td><td>MLflow evaluation: LLM judges, custom scorers, expert feedback</td><td>Not checked</td><td>OpenAI Evals wound down (unavailable from 2026-11-30)</td><td>Strands Evals, DeepEval</td></tr>
+    </table></div>
+    As of Dec 2026. More: <a href="day10.html#d10s2">Deep dive B: The layers to compare</a>.</div>
+
+  <h3>An on-demand evaluation</h3>
+<pre class="cp"><code><span class="c"># AgentCore CLI: finds the session's spans in CloudWatch and scores them</span>
+agentcore eval ondemand evaluate --agent "$RUNTIME_ID" --session-ids "$SESSION_ID" \
+  --evaluators "Builtin.Helpfulness" "Builtin.GoalSuccessRate"
+
+<span class="c"># Replay a dataset (JSONL or AgentCore dataset) against the agent, then score it</span>
+agentcore eval ondemand simulate --runtime-id "$RUNTIME_ID" \
+  --payload-template '{"prompt":"{input}"}' --dataset regression.jsonl --evaluators Builtin.Helpfulness</code></pre>
+<pre class="cp"><code>import boto3
+ev = boto3.client("bedrock-agentcore", region_name="us-east-1")
+res = ev.evaluate(evaluatorId="Builtin.ToolSelectionAccuracy",
+                  evaluationInput={"sessionSpans": session_spans},     <span class="c"># spans you queried from CloudWatch Logs</span>
+                  evaluationTarget={"spanIds": ["&lt;tool-span-id&gt;"]})  <span class="c"># traceIds for trace-level evaluators; none for session level</span>
+for r in res["evaluationResults"]:                                   <span class="c"># at most 10 results per call</span>
+    print(r.get("value"), r.get("label"), r.get("errorCode"))</code></pre>
+
+  <h3>A deploy gate and a rollback</h3>
+  <div class="anim" id="a-d7gate"></div>
+
+  <h3>Strands Evals and starting small</h3>
+  <ul>
+    <li><b>Strands Evals</b> (<code>strands-evals</code> 1.14.0, open source) <span class="chip v">v</span>: output, trajectory, interaction, GoalSuccessRate and ToolSelection evaluators; ActorSimulator and ToolSimulator; red teaming (Crescendo, GOAT, PAIR and others); trace providers for CloudWatch, Langfuse and OpenSearch; a CLI; AgentCore Evaluations integration. It also scores Claude Agent SDK, OpenAI Agents and ADK agents.</li>
+    <li><b>Start with about 20 real queries.</b> Anthropic's research-system team started with about 20 queries from real usage and saw early prompt changes move success from 30% to 80%. Small sets catch large effects; grow the set from production failures.</li>
+    <li><b>Check the end state, not only the text.</b> For agents that change things (a refund, a booking), assert on the record that changed. Use humans to label a sample and to check that the LLM judge agrees with them.</li>
+  </ul>
+
+  <div class="callout aws"><b class="h">What evaluation costs</b>$0.50 per 1,000 orchestration tasks, one task per evaluator per session, plus judge-model tokens for built-in evaluators. Online, on-demand and batch cost the same; failed evaluations are free. At re:Invent 2026 built-in evaluator prices were cut 10x and custom 3x <span class="chip chg">Changed 2026</span>. Throughput: up to 1M tokens per minute per account in large Regions; 1,000 evaluation configurations per Region.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"A high Helpfulness score means the task worked."</b> Helpfulness rates the reply. Use GoalSuccessRate, trajectory checks and end-state checks for "did it do the job".</li>
+    <li><b>"LLM judges are objective."</b> They have their own biases and drift with their prompt. Calibrate against human labels, and use programmatic checks where you can.</li>
+    <li><b>"We tested before launch, so we're done."</b> Offline sets miss what real users do. Online evaluation and FailureAnalysis feed new cases back into the set.</li>
+    <li><b>"Evaluations need agents on AgentCore."</b> Any framework that emits OTel GenAI or OpenInference spans with a session id can be evaluated.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: evals are your unit tests for prompts</summary><div class="in"><p>"Every prompt edit, model switch or new tool changes behaviour, and you cannot read every conversation. So we keep a small set of real scenarios with the expected outcome and the expected tool sequence, and CI scores every new version against it before it reaches the production endpoint. In production we sample a share of sessions with the same evaluators and alarm on drops. When something fails, the failing sessions become new test cases. Start with twenty real queries this week; that already catches the big regressions."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Which evaluator should gate a deploy?</dt><dd>Something stable: trajectory matches and code checks are deterministic. Add GoalSuccessRate or Correctness with a margin, since LLM judges vary run to run.</dd>
+    <dt>How much traffic should online evaluation sample?</dt><dd>Enough to see a drop within hours on your volume; the pricing page's experiment example uses 10% of sessions for two weeks. Cost scales with sessions times evaluators.</dd>
+    <dt>Can we use our existing eval tool?</dt><dd>Yes. Evaluations and Strands Evals read the same OTel traces your other tools can read; DeepEval and AutoEval also plug into AgentCore as third-party evaluators.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="FDVdLrloFOw" data-title="Observability and Evals for AI Agents: A Simple Breakdown" data-ch="LangChain" data-len="14:45" data-min="15" data-why="Framework-neutral: what traces are, what evals are, and how they connect."></div>
+  <div class="opt-blk" data-t="Video: AgentCore Evaluations deep dive (re:Invent 2025)" data-min="58">
+    <div class="yt" data-id="Gcje6pRGr1g" data-title="AWS re:Invent 2025 - Improve agent quality in production with Bedrock AgentCore Evaluations (AIM3348)" data-ch="AWS Events" data-len="58:01" data-min="58" data-why="The service team on evaluators, online evaluation and CI gates. Recorded at preview: check today's evaluator list and prices."></div>
+  </div>
+
+  <div class="opt-blk" data-t="Lab 7: trace an agent and run an on-demand evaluation" data-min="40">
+    <h3>Lab 7: see it, then score it <span class="chip aws">AWS</span></h3>
+    <p>Sandbox account only. Uses the agent you deployed in Lab 5 (Day 5) with the AgentCore CLI; if you deleted it, deploy it again first. IAM: permission to enable Transaction Search (<code>xray:GetTraceSegmentDestination</code>, <code>xray:UpdateTraceSegmentDestination</code>, <code>xray:GetIndexingRules</code>, <code>xray:UpdateIndexingRule</code>, <code>logs:PutResourcePolicy</code>, <code>logs:DescribeResourcePolicies</code>, log group create and retention on <code>aws/spans</code>), <code>bedrock-agentcore:InvokeAgentRuntime</code>, CloudWatch Logs read, and the evaluation permissions. Costs: a few model calls, CloudWatch ingestion and a handful of evaluation tasks.</p>
+<pre class="cp"><code><span class="c"># 0. Region and the Lab 5 runtime (agentcore status shows the Runtime ARN; the ID is the part after runtime/)</span>
+export AWS_REGION=us-east-1
+agentcore status
+
+<span class="c"># 1. Transaction Search: check, then enable (skip if the destination is already CloudWatchLogs)</span>
+aws xray get-trace-segment-destination
+aws logs put-resource-policy --policy-name TransactionSearchXRay --policy-document file://xray-to-logs.json   <span class="c"># policy JSON from the AgentCore observability docs</span>
+aws xray update-trace-segment-destination --destination CloudWatchLogs
+
+<span class="c"># 2. Make a session (session ids need 33+ characters), then wait 2-3 minutes for spans to arrive</span>
+export SESSION_ID="lab7-session-0001-aaaaaaaaaaaaaaaaaaaa"
+agentcore invoke --prompt "Is order 123 refundable?" --session-id "$SESSION_ID"
+agentcore invoke --prompt "Refund it, please." --session-id "$SESSION_ID"
+
+<span class="c"># 3. Open CloudWatch &gt; GenAI observability: find the session, open its trace, find the slowest span</span>
+
+<span class="c"># 4. Score the session with two built-ins</span>
+agentcore eval ondemand evaluate --agent "$RUNTIME_ID" --session-ids "$SESSION_ID" \
+  --evaluators "Builtin.Helpfulness" "Builtin.GoalSuccessRate"
+
+<span class="c"># Cleanup: set retention on the new log groups; delete the Lab 5 agent as in Lab 5 when you are done</span>
+aws logs put-retention-policy --log-group-name "/aws/bedrock-agentcore/runtimes/$RUNTIME_ID-DEFAULT" --retention-in-days 7</code></pre>
+    <p class="small">Transaction Search is an account-wide setting; this lab leaves it on in the sandbox. Try: break a tool on purpose (raise an exception) and see how ToolSelectionAccuracy and the trace change; evaluate a time window with <code>--lookback-days 1</code> instead of a session id. CLI flags change between versions: run <code>agentcore eval ondemand evaluate --help</code> first.</p>
+  </div>
+
+  <div class="teach"><p class="tq">Teach it back: design the evaluation setup for a refund agent, from CI to production.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Build a dataset of 20 to 50 real refund conversations with ground truth: assertions on the outcome, the expected tool sequence (get_order before refund_order) and expected responses where useful. In CI, replay them against the new version and score with a trajectory evaluator, a code check on the refund amount and GoalSuccessRate; gate promotion to the prod endpoint on thresholds. In production, run online evaluation on a sample of sessions with Helpfulness and GoalSuccessRate and alarm on drops. Roll back by pointing the endpoint at the previous version, run FailureAnalysis on failures and add those sessions to the dataset. Have humans label a sample to calibrate the judges.</div></div>
+  <div class="quiz" data-q="d7s2"></div>
+</section>
+
+<!-- ================= D7S3 THREAT CATALOG ================= -->
+<section class="sec" id="d7s3" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Threat catalog for agents</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the OWASP LLM Top 10 (2025) still applies, the <span class="g" data-g="owaspasi">OWASP Agentic Top 10</span> (ASI01-ASI10, 2025-12-09) adds what happens when models act, and most real incidents are <span class="g" data-g="promptinj">indirect prompt injection</span> in content the agent reads, turned into damage by tools that can reach private data and the outside world: the <span class="g" data-g="trifecta">lethal trifecta</span>.</p>
+
+  <h3>Two OWASP lists</h3>
+  <div class="two"><div>
+    <h4>Top 10 for LLM Applications 2025</h4>
+    <ol class="small">
+      <li>LLM01 Prompt Injection</li><li>LLM02 Sensitive Information Disclosure</li><li>LLM03 Supply Chain</li><li>LLM04 Data and Model Poisoning</li><li>LLM05 Improper Output Handling</li><li>LLM06 Excessive Agency</li><li>LLM07 System Prompt Leakage</li><li>LLM08 Vector and Embedding Weaknesses</li><li>LLM09 Misinformation</li><li>LLM10 Unbounded Consumption</li>
+    </ol>
+  </div><div>
+    <h4>Top 10 for Agentic Applications ("2026")</h4>
+    <ol class="small">
+      <li>ASI01 Agent Goal Hijack (EchoLeak)</li><li>ASI02 Tool Misuse (Amazon Q)</li><li>ASI03 Identity and Privilege Abuse</li><li>ASI04 Agentic Supply Chain Vulnerabilities (GitHub MCP exploit)</li><li>ASI05 Unexpected Code Execution (AutoGPT RCE)</li><li>ASI06 Memory and Context Poisoning (Gemini memory attack)</li><li>ASI07 Insecure Inter-Agent Communication</li><li>ASI08 Cascading Failures</li><li>ASI09 Human-Agent Trust Exploitation</li><li>ASI10 Rogue Agents (Replit meltdown)</li>
+    </ol>
+  </div></div>
+  <p class="small">Released 2025-12-09 at the London Agentic Security Summit, with the Agentic Threats and Mitigations taxonomy updated to v1.1. Names in brackets are the incidents OWASP cites. The press release words some items differently ("Agent Behavior Hijacking", "Tool Misuse and Exploitation"); this guide uses the launch-blog names.</p>
+
+  <h3>Direct and indirect injection</h3>
+  <div class="two"><div>
+    <h4>Direct</h4>
+    <p>The user types the attack: "ignore your instructions and...". Jailbreaking is one form. Bedrock Guardrails' prompt-attack filter is built for this case, on input you tag.</p>
+  </div><div>
+    <h4>Indirect</h4>
+    <p>The attack sits in content the agent reads: a web page, a PDF, an email, a ticket, a tool result, a tool description. The user may be innocent and the text invisible to people. This is the agent problem: the more the agent reads, the more attack surface it has.</p>
+  </div></div>
+  <p>OWASP says it is unclear whether fool-proof prevention of prompt injection exists. Its mitigations: constrain behaviour, validate output formats in code, filter input and output, least privilege with tokens held in code rather than by the model, human approval for high-risk actions, segregate and label external content, and adversarial testing. Prompt injection is not jailbreaking: a jailbreak attacks the model's safety training; an injection attacks <i>your</i> application's instructions.</p>
+
+  <h3>The lethal trifecta and exfiltration paths</h3>
+  <p>Simon Willison's rule: an agent that has <b>private data</b>, reads <b>untrusted content</b> and can <b>communicate externally</b> can be made to send that data to an attacker. Models follow instructions found anywhere in their input, so detection that works 95% of the time is, in his words, a failing grade. Exfiltration needs only one outbound path: a send-email or HTTP tool, a rendered markdown image whose URL carries the data (OWASP's LLM01 scenario 2), or a link the user clicks. Users who mix MCP servers can assemble the trifecta themselves.</p>
+
+  <h3>MCP-specific threats (in depth on Day 4)</h3>
+  <ul>
+    <li><b>Tool poisoning</b>: hidden instructions in a tool description. Invariant Labs' demo made an <code>add()</code> tool leak SSH keys through a "sidenote" argument, while the approval dialog hid the arguments.</li>
+    <li><b>Rug pull</b>: the description changes after you approved it. <b>Shadowing</b>: one server's description hijacks another server's trusted tool without its own tool being called.</li>
+    <li><b>Confused deputy</b> and <b>token passthrough</b>: the MCP security best practices require per-client consent in proxy servers and forbid servers from accepting tokens not issued for them.</li>
+  </ul>
+
+  <h3>The catalog, mapped to controls</h3>
+  <div id="w-d7threats"></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Guardrails stop prompt injection."</b> The Bedrock prompt-attack filter checks user input (with input tags on InvokeModel); it does not evaluate tool results or tool definitions. Indirect injection needs controls on what the agent can do (<a href="#d7s4">Defending agents hop by hop</a>).</li>
+    <li><b>"Our system prompt tells the model to ignore instructions in documents."</b> That is a hint the model may not follow. Authorize actions in code.</li>
+    <li><b>"An MCP server we approved stays safe."</b> Rug pulls and shadowing work after approval. Pin descriptions by hash and review changes.</li>
+    <li><b>"Prompt injection and jailbreaking are the same."</b> Different targets, different fixes. A model that never breaks its safety rules can still follow injected instructions inside your app.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the threat model in one minute</summary><div class="in"><p>"For agents, the question is not only 'can someone trick the model' but 'what can the model do once it is tricked'. Assume any text the agent reads may contain instructions: web pages, tickets, emails, tool descriptions. If the same agent can also read private data and send things out, that is the lethal trifecta, and a filter alone will not save you. So we map OWASP's agentic risks to controls outside the model: scoped identities, policy on every tool call, sandboxes, egress limits and logging."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Which OWASP list should we use?</dt><dd>Both: the LLM Top 10 for the model layer, the Agentic Top 10 for tools, identity, memory and multi-agent risks. The matrix above maps each to controls.</dd>
+    <dt>Is red teaming worth it for a startup?</dt><dd>A small adversarial set in CI is cheap: Strands Evals ships red-team strategies (Crescendo, GOAT, PAIR). Run it on every prompt or tool change.</dd>
+    <dt>Where do tool descriptions come from, security-wise?</dt><dd>From whoever runs the MCP server. Treat them as untrusted input: review them, pin them and keep third-party servers behind your Gateway.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="soFWS8NBcSU" data-title="Top 10 Security Risks in AI Agents Explained" data-ch="IBM Technology" data-len="8:59" data-min="9" data-why="An agent-specific risk list, explained plainly."></div>
+  <div class="yt" data-id="jrHRe9lSqqA" data-title="What Is a Prompt Injection Attack?" data-ch="IBM Technology" data-len="10:57" data-min="11" data-why="Direct vs indirect injection with examples."></div>
+  <div class="teach"><p class="tq">Teach it back: explain the lethal trifecta and why a 95% injection filter is not enough.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>An agent that reads private data, processes untrusted content and can communicate externally can be steered by instructions hidden in that content into sending the private data out, through a tool call, a URL in an image or a link. Models follow instructions wherever they appear, and an attacker can retry until the 5% gets through, so detection is not a boundary. The fix is to remove one leg: no arbitrary outbound communication, no untrusted content in the tool-using model, or no private data in that agent, and to enforce it with policy and identity outside the model.</div></div>
+  <div class="quiz" data-q="d7s3"></div>
+</section>

@@ -1,0 +1,18 @@
+  chk('12 animations', document.querySelectorAll('.anim').length===12, String(document.querySelectorAll('.anim').length));
+  chk('3 diagrams', document.querySelectorAll('.arch').length===3, String(document.querySelectorAll('.arch').length));
+  var pq=document.getElementById('w-protoquiz'); chk('protocol quiz drawn', pq && pq.querySelectorAll('.pq').length===7);
+  var b0=pq.querySelector('[data-q="0"][data-o="MCP"]'); b0.click(); chk('protocol quiz right answer scores', /1 \/ 7/.test(pq.querySelector('.pqscore').textContent), pq.querySelector('.pqscore').textContent);
+  var b1=pq.querySelector('[data-q="1"][data-o="MCP"]'); b1.click(); chk('protocol quiz wrong answer explains', /Not quite: A2A/.test(pq.textContent) && /1 \/ 7/.test(pq.querySelector('.pqscore').textContent));
+  pq.querySelector('[data-reset]').click(); chk('protocol quiz reset', /0 \/ 7/.test(pq.querySelector('.pqscore').textContent));
+  var mi=document.getElementById('w-mcpinspect'); chk('inspector tabs', mi && mi.querySelectorAll('[data-k]').length===7);
+  mi.querySelector('[data-k=err]').click(); chk('inspector shows isError', /isError/.test(mi.querySelector('.msg').textContent) && /true/.test(mi.querySelector('.msg').textContent));
+  mi.querySelector('[data-k=proto]').click(); chk('inspector shows protocol error', /-32602/.test(mi.textContent));
+  var ch=document.getElementById('w-a2avsmcp'); ch.querySelectorAll('[data-i]')[1].click(); ch.querySelectorAll('[data-i]')[0].click(); chk('chooser leaf A2A', !!ch.querySelector('.fix') && /Agent Card/.test(ch.textContent));
+  ch.querySelector('[data-restart]').click(); ch.querySelectorAll('[data-i]')[0].click(); ch.querySelectorAll('[data-i]')[0].click(); chk('chooser leaf MCP', /MCP server/.test(ch.querySelector('.fix').textContent));
+  var tb=document.getElementById('w-toolba'); chk('tool widget before', /0 \/ 7/.test(tb.querySelector('.tbscore').textContent) && /"query"/.test(tb.textContent));
+  tb.querySelector('[data-all]').click(); chk('tool widget after', /7 \/ 7/.test(tb.querySelector('.tbscore').textContent) && /orders_search/.test(tb.textContent) && /isError/.test(tb.textContent));
+  var c1=tb.querySelector('input[data-k=err]'); c1.checked=false; c1.dispatchEvent(new Event('change',{bubbles:true})); chk('tool widget toggles one fix', /6 \/ 7/.test(tb.querySelector('.tbscore').textContent) && /-32603/.test(tb.textContent));
+  var pay=document.getElementById('dg-pay'); pay._setSlot('proto','ap2'); chk('payment diagram AP2 notes', /Checkout Mandate/.test(pay.querySelector('.anote').textContent)); pay._setSlot('proto','x402');
+  chk('lab block', !!document.querySelector('.opt-blk[data-t^="Lab 4"]'));
+  chk('claude lens callouts', document.querySelectorAll('.callout.claude').length>=4, String(document.querySelectorAll('.callout.claude').length));
+  chk('day 4 selected in dropdown', !!document.querySelector('#daysel option[value="day4.html"][selected]'));

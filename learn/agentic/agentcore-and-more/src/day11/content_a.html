@@ -1,0 +1,184 @@
+
+<!-- ================= D11S1 WHAT DATA AN AGENT TOUCHES ================= -->
+<section class="sec" id="d11s1" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>What data an agent touches</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> one agent request writes copies of the user's words into up to eight places (the model call, tool systems, memory, a knowledge base, invocation logs, traces, files and caches), and each place has its own Region, key, retention and delete path, so a privacy answer starts with a list of copies, not with the model.</p>
+
+  <div class="callout tip"><b class="h">Builds on</b>This deep dive goes one level below <a href="day1.html#d1s5">Model IDs, profiles, quotas</a> and <a href="day1.html#d1s6">The model catalog for agents</a> (Day 1: profile prefixes, the aws_review retention mode), <a href="day6.html#d6s5">Memory</a> and <a href="day6.html#d6s6">Knowledge: memory vs RAG</a> (Day 6), and <a href="day7.html#d7s1">Observability for agents</a>, <a href="day7.html#d7s4">Defending agents hop by hop</a> and <a href="day7.html#d7s6">Multi-tenant agents for SaaS</a> (Day 7). It is reference material: more tables and matrices, fewer new services.</div>
+
+  <h3 id="planh">Plan for this deep dive</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>Eight places one request leaves a copy</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="14" width="60" height="28" rx="5"/><text x="40" y="32" text-anchor="middle" font-size="8.5">prompt</text><rect x="82" y="14" width="58" height="28" rx="5" style="fill:#ff9900"/><text x="111" y="32" text-anchor="middle" font-size="8.5" font-weight="700">model</text><rect class="bx" x="10" y="56" width="60" height="28" rx="5"/><text x="40" y="74" text-anchor="middle" font-size="8.5">output</text><text x="111" y="74" text-anchor="middle" class="m" font-size="8">which Region?</text></svg></div><div><h4>1. The model call</h4><p>System prompt, history, tool results and the answer pass through the Region that serves the call. Some models also keep a copy for abuse detection (<a href="#d11s5">Data protection on Bedrock and AgentCore</a>).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="30" width="40" height="30" rx="5"/><text x="30" y="49" text-anchor="middle" font-size="8">agent</text><path d="M50,45 L96,45" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><rect class="bx" x="98" y="30" width="44" height="30" rx="5"/><text x="120" y="49" text-anchor="middle" font-size="8">CRM</text><text x="75" y="80" text-anchor="middle" class="m" font-size="8">args in, results out</text></svg></div><div><h4>2. Tool systems</h4><p>Tool arguments carry user data into your APIs and SaaS tools; tool results bring other people's data back into the context. Each system logs on its own terms.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="14" y="14" width="122" height="22" rx="4"/><text x="75" y="29" text-anchor="middle" font-size="8.5">events (short-term)</text><rect class="bx" x="14" y="44" width="122" height="22" rx="4"/><text x="75" y="59" text-anchor="middle" font-size="8.5">records (long-term)</text><text x="75" y="84" text-anchor="middle" class="m" font-size="8">per actorId, up to 365 days</text></svg></div><div><h4>3. Memory</h4><p>Raw turns as events, and facts, preferences and summaries extracted from them as long-term records. Extraction is a model call of its own.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="14" y="12" width="40" height="50" rx="4"/><text x="34" y="40" text-anchor="middle" font-size="8">docs</text><path d="M54,37 L92,37" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><circle cx="114" cy="37" r="20" class="bx"/><text x="114" y="40" text-anchor="middle" font-size="8">vectors</text><text x="75" y="84" text-anchor="middle" class="m" font-size="8">chunks + embeddings</text></svg></div><div><h4>4. Knowledge base</h4><p>Source documents, their chunks and embeddings live in a vector store. Deleting the source document does nothing until the next sync (<a href="#d11s2">Vector stores on AWS</a>).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="14" y="14" width="122" height="16" rx="3"/><rect class="bx" x="14" y="36" width="122" height="16" rx="3"/><rect class="bx" x="14" y="58" width="122" height="16" rx="3"/><text x="75" y="26" text-anchor="middle" font-size="7.5">{"input": "my card is ..."}</text><text x="75" y="48" text-anchor="middle" font-size="7.5">{"output": "..."}</text><text x="75" y="70" text-anchor="middle" font-size="7.5">kept until you delete</text></svg></div><div><h4>5. Invocation logs</h4><p>Bedrock model invocation logging, when you turn it on, stores full requests and responses in CloudWatch Logs or S3 until you delete the configuration or set retention.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="14" y="16" width="110" height="12" rx="3" style="fill:#2d6be0"/><rect x="30" y="34" width="70" height="12" rx="3" style="fill:#159a5a"/><rect x="46" y="52" width="50" height="12" rx="3" style="fill:#e2680a"/><text x="75" y="84" text-anchor="middle" class="m" font-size="8">spans can hold payloads</text></svg></div><div><h4>6. Traces and spans</h4><p>OpenTelemetry spans from AgentCore Observability can carry model inputs, outputs and tool payloads into CloudWatch log groups (Day 7).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><path d="M30,20 L90,20 L104,34 L104,78 L30,78 Z" class="bx"/><text x="67" y="52" text-anchor="middle" font-size="8.5">report.pdf</text><text x="125" y="52" text-anchor="middle" class="m" font-size="8">S3</text></svg></div><div><h4>7. Files and artifacts</h4><p>Uploads, generated reports, Code Interpreter and Browser outputs, session storage (14-day retention on Runtime) and anything the agent writes to S3 or EFS.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="14" y="20" width="56" height="44" rx="5"/><text x="42" y="46" text-anchor="middle" font-size="8">question</text><path d="M70,42 L94,42" style="stroke:#ff9900" stroke-width="2" marker-end="url(#va)"/><rect class="bx" x="96" y="20" width="44" height="44" rx="5"/><text x="118" y="46" text-anchor="middle" font-size="8">answer</text><text x="75" y="84" text-anchor="middle" class="m" font-size="8">semantic cache, rate keys</text></svg></div><div><h4>8. Caches and state</h4><p>Session state in DynamoDB, a semantic cache of past answers in ElastiCache, idempotency keys and rate-limit counters (<a href="#d11s3">Operational databases for agents</a>).</p></div></div>
+  </div>
+
+  <div id="dg-d11flow"></div>
+
+  <h3>The inventory: where each copy lives by default</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Data</th><th>Where it lands</th><th class="nw">Region</th><th class="nw">Encryption</th><th class="nw">Default retention</th></tr>
+    <tr><td class="nw">Prompt and output</td><td>Bedrock inference; abuse-detection copy only for models that require it</td><td class="nw">Serving Region (see profile)</td><td class="nw">TLS in transit</td><td class="nw">None, or up to 30 days for some models</td></tr>
+    <tr><td class="nw">Invocation logs</td><td>CloudWatch Logs or S3 in the same account and Region</td><td class="nw">Source Region</td><td class="nw">Your log group or bucket key</td><td class="nw">Off by default; then until you delete</td></tr>
+    <tr><td class="nw">Memory events</td><td>AgentCore Memory short-term store</td><td class="nw">Memory's Region</td><td class="nw">Service key or your KMS key</td><td class="nw">You set 3-365 days</td></tr>
+    <tr><td class="nw">Memory records</td><td>AgentCore Memory long-term store (extraction runs a model)</td><td class="nw">Stored in the Memory's Region; extraction uses cross-Region inference in the geography</td><td class="nw">Service key or your KMS key</td><td class="nw">No expiry unless you set a TTL (31 days minimum)</td></tr>
+    <tr><td class="nw">KB chunks and vectors</td><td>Managed KB store or your vector store</td><td class="nw">KB's Region</td><td class="nw">Per store</td><td class="nw">Until the source changes and you sync</td></tr>
+    <tr><td class="nw">Spans and app logs</td><td>CloudWatch log groups (aws/spans, runtime logs)</td><td class="nw">Source Region</td><td class="nw">Log group key</td><td class="nw">Log group retention you set</td></tr>
+    <tr><td class="nw">Runtime session</td><td>The session's microVM; session storage</td><td class="nw">Runtime's Region</td><td class="nw">AWS-managed</td><td class="nw">microVM memory sanitized at end; session storage 14 days</td></tr>
+    <tr><td class="nw">Your stores</td><td>DynamoDB, Aurora, ElastiCache, S3 buckets you own</td><td class="nw">Where you create them</td><td class="nw">Your choice</td><td class="nw">Your TTL and lifecycle rules</td></tr>
+  </table></div>
+  <p class="small">Sources: Bedrock data retention, abuse detection and invocation logging pages; AgentCore data encryption, Memory and cross-Region inference pages, read 2026-12-22. Details per row follow in the sections below.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Residency is a model choice."</b> The profile prefix decides where the model runs. Your logs, memory, traces and buckets have their own Regions, and Memory extraction makes its own model calls.</li>
+    <li><b>"If the model keeps nothing, the agent keeps nothing."</b> Invocation logs, spans, memory and tool systems are where most copies live, and you created all of them.</li>
+    <li><b>"Deleting the source document removes it from answers."</b> Its chunks stay in the vector store until the next sync; its text may also sit in memory records and logs.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the copy inventory</summary><div class="in"><p>"Before we talk about the model, let's list every copy one request makes. The model sees the prompt in the Region that serves it. Then the same words land in your invocation logs if they are on, in your traces, in memory, maybe in a knowledge base, in tool systems and in caches. Each of those has a Region, a key and a retention setting you control. Most privacy questions are answered by that list."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is invocation logging on by default?</dt><dd>No. It is off until you configure a CloudWatch Logs or S3 destination in the same account and Region, and then it keeps full requests and responses until you delete the configuration.</dd>
+    <dt>Do traces contain prompts?</dt><dd>They can. Model and tool payloads can be span attributes; treat the span log groups like the invocation logs (Day 7).</dd>
+    <dt>Where is the Runtime session's data after it ends?</dt><dd>The microVM is terminated and its memory sanitized. Anything you wrote to session storage, EFS, S3 or Memory stays there.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: list the places a support agent's single request can leave a copy of the customer's words.</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The model call in the serving Region (plus an abuse-detection copy for models that require one), tool arguments and results in our CRM and other APIs, AgentCore Memory events and extracted records, the knowledge base if the text is ingested, Bedrock invocation logs in CloudWatch or S3 if enabled, OpenTelemetry spans in CloudWatch, files and session storage, and caches or state tables such as DynamoDB and ElastiCache. Each has its own Region, key and retention.</div></div>
+  <div class="quiz" data-q="d11s1"></div>
+</section>
+
+<!-- ================= D11S2 VECTOR STORES ON AWS ================= -->
+<section class="sec" id="d11s2" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Vector stores on AWS</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> AWS offers vectors in eight places, from a fully managed knowledge base to S3 Vectors, OpenSearch, PostgreSQL with <span class="g" data-g="pgvector">pgvector</span>, in-memory Valkey and MemoryDB, DocumentDB and Neptune Analytics; pick by query rate and latency, scale, how much filtering and <span class="g" data-g="hybridsrch">hybrid search</span> you need, and where the rest of your data already lives.</p>
+
+  <h3>The options (as of Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Store</th><th>What it is</th><th>Numbers that matter</th><th class="nw">Search</th><th class="nw">Best fit</th></tr>
+    <tr><td class="nw">Managed Knowledge Base <span class="chip chg">Changed 2026</span></td><td>Bedrock runs ingestion, parsing, embeddings, index and reranking</td><td>$5.00 per GB-month index storage, $1.00 per 1,000 Retrieve calls; parser, embeddings, reranker $0</td><td class="nw">Always hybrid</td><td class="nw">RAG without running a store</td></tr>
+    <tr><td class="nw"><span class="g" data-g="s3vec">Amazon S3 Vectors</span></td><td>Vector buckets and indexes, no servers; IAM and bucket policies</td><td>Up to 2 billion vectors per index, 10,000 indexes per bucket, 1-4,096 dimensions; sub-second for infrequent queries, as low as 100 ms for frequent ones</td><td class="nw">Similarity, full-text, hybrid <span class="chip chg">Changed 2026</span></td><td class="nw">Large, cost-first, low query rate</td></tr>
+    <tr><td class="nw">OpenSearch Serverless vector collection</td><td>k-NN engine; NextGen collections scale to zero when idle</td><td>Up to 16,000 dimensions; 32x compression by default; 5 s refresh interval on NextGen</td><td class="nw">k-NN + full-text, filters, aggregations, geo</td><td class="nw">Rich search and filtering at scale</td></tr>
+    <tr><td class="nw">OpenSearch Service managed clusters</td><td>The same engine on domains you size</td><td>Binary vectors with Bedrock KBs (only the two OpenSearch options)</td><td class="nw">As above</td><td class="nw">Teams already running OpenSearch</td></tr>
+    <tr><td class="nw">Aurora PostgreSQL (and RDS for PostgreSQL) with pgvector</td><td>Vectors in a table next to your relational data</td><td>pgvector 0.5.0+ for <span class="g" data-g="hnsw">HNSW</span> (Aurora PG 16+, 15.4+, 14.9+, 13.12+); Bedrock KB needs RDS Data API and a Secrets Manager secret</td><td class="nw">Vector + SQL filters + full-text (GIN)</td><td class="nw">Joins with transactional data</td></tr>
+    <tr><td class="nw">ElastiCache for Valkey</td><td>In-memory vector index in your cache</td><td>Latency as low as microseconds; HNSW and FLAT; recall up to 99% quoted for semantic caching</td><td class="nw">Vector + tag and numeric filters</td><td class="nw">Semantic cache, hot memory</td></tr>
+    <tr><td class="nw">MemoryDB</td><td>Durable in-memory database with vector search</td><td>Valkey or Redis OSS API; AWS positions it where peak performance and scale matter most</td><td class="nw">Vector + filters</td><td class="nw">Durable low-latency vectors</td></tr>
+    <tr><td class="nw">DocumentDB 5.0</td><td>Vectors inside JSON documents</td><td>HNSW or IVFFlat; euclidean, cosine, dotProduct; exact search without an index; instance-based clusters only</td><td class="nw">Vector + document queries</td><td class="nw">Existing MongoDB-style data</td></tr>
+    <tr><td class="nw">Neptune Analytics</td><td>Vector index on graph nodes</td><td>Embeddings attached to nodes; GraphRAG store for Bedrock KBs</td><td class="nw">Vector + graph traversal</td><td class="nw">Connected entities, GraphRAG</td></tr>
+  </table></div>
+  <p class="small">Also supported as customer-managed KB stores: Pinecone, Redis Enterprise Cloud and MongoDB Atlas (data then lives with that vendor). Per-GB and per-hour prices for S3 Vectors, OpenSearch and Aurora were not read for this page: check each pricing page before you quote a number.</p>
+
+  <div id="w-d11vector"></div>
+
+  <h3>Five questions that pick the store</h3>
+  <ol>
+    <li><b>How often is it queried?</b> A few queries a minute over a large archive points to S3 Vectors. Hundreds per second with tight latency points to OpenSearch, Valkey or MemoryDB.</li>
+    <li><b>How big?</b> S3 Vectors is designed for billions of vectors (2 billion per index); in-memory stores price by memory, so very large indexes get expensive there.</li>
+    <li><b>How much filtering?</b> Per-tenant and per-ACL filters are the norm for agents. Check filterable metadata limits: S3 Vectors allows up to 40 KB filterable metadata on ENHANCED indexes (2 KB on CLASSIC); PostgreSQL and OpenSearch filter on any column or field.</li>
+    <li><b>Keyword plus meaning?</b> Product codes, error IDs and names need keyword matching. Managed KB is always hybrid; OpenSearch, PostgreSQL (GIN full-text) and S3 Vectors (full-text keys) can do both.</li>
+    <li><b>Where does the rest of the data live?</b> If the answer joins vectors with orders or tickets, keep them in Aurora. If you want no store at all, use a Managed KB.</li>
+  </ol>
+
+  <div id="w-d11pick"></div>
+
+<pre class="cp"><code><span class="c">-- Aurora PostgreSQL: vectors next to tenant data, filtered in SQL</span>
+CREATE EXTENSION IF NOT EXISTS vector;                       <span class="c">-- pgvector 0.5.0+ for HNSW</span>
+CREATE TABLE kb_chunk (id uuid PRIMARY KEY, tenant_id text NOT NULL,
+  embedding vector(1024), chunk text, metadata jsonb);
+CREATE INDEX ON kb_chunk USING hnsw (embedding vector_cosine_ops)
+  WITH (ef_construction = 256);                              <span class="c">-- value AWS recommends on 0.6.0+</span>
+CREATE INDEX ON kb_chunk USING gin (to_tsvector('simple', chunk));  <span class="c">-- keyword side of hybrid</span>
+
+SELECT id, chunk FROM kb_chunk
+ WHERE tenant_id = $1                                        <span class="c">-- tenant from the verified token, not the model</span>
+ ORDER BY embedding &lt;=&gt; $2 LIMIT 5;                         <span class="c">-- cosine distance</span></code></pre>
+
+  <div class="callout aws"><b class="h">Bedrock KB with your own store</b>A customer-managed knowledge base supports OpenSearch Serverless, OpenSearch managed clusters, S3 Vectors, Aurora, Neptune Analytics, Pinecone, Redis Enterprise Cloud and MongoDB Atlas, but no agentic retrieval and no native Gateway connector. With S3 Vectors under a KB the limits are tighter than raw S3 Vectors: float32, cosine or Euclidean, 1 KB custom metadata and 35 metadata keys per vector (Day 6).</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"S3 Vectors is only for cold archives."</b> It now does full-text and hybrid queries and reaches about 100 ms for frequent queries; it is still the cost-first option, not the lowest-latency one.</li>
+    <li><b>"A vector database is a separate product we must buy."</b> Most teams already run one of these engines. Adding pgvector or a Valkey index is often simpler than a new vendor.</li>
+    <li><b>"Similarity alone is fine for agents."</b> Agents look up IDs, SKUs and names. Without keyword matching, exact identifiers often lose to semantically close but wrong chunks.</li>
+    <li><b>"Tenant isolation is a prompt instruction."</b> It is a filter or a separate index, set by your code from the verified identity (Day 7).</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: which vector store?</summary><div class="in"><p>"Start with two questions: how often do you query it, and what else does the answer need to join with. If you just need RAG over documents, the Managed Knowledge Base removes the store entirely. If you have billions of vectors and modest query rates, S3 Vectors is the cost floor. If you need rich filters and hybrid search under load, OpenSearch. If vectors belong next to orders or tickets, pgvector in Aurora. And for a semantic cache in front of the model, Valkey."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can S3 Vectors filter per tenant?</dt><dd>Yes, with filterable metadata (up to 40 KB per vector on ENHANCED indexes) or one index per tenant (10,000 indexes per bucket). IAM and bucket policies control who can query which bucket.</dd>
+    <dt>How many dimensions can I store?</dt><dd>S3 Vectors 1-4,096; OpenSearch Serverless up to 16,000. Most Bedrock embedding models produce 1,024 or fewer.</dd>
+    <dt>Can I run Bedrock Knowledge Bases on Aurora?</dt><dd>Yes, as a customer-managed KB: Aurora PostgreSQL with pgvector 0.5.0 or later, RDS Data API on, credentials in Secrets Manager, and the HNSW and GIN indexes Bedrock expects.</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Deep dive: filtering and hybrid search per store" data-min="6">
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Store</th><th>Filter mechanism</th><th>Keyword side</th><th>Watch out</th></tr>
+      <tr><td class="nw">S3 Vectors</td><td>Filterable metadata; up to 100 filter constraints per query on ENHANCED indexes</td><td>Up to 10 full-text searchable keys per index, 1,024 characters per query text</td><td>Up to 10 non-filterable keys; decide filterable vs not at index creation</td></tr>
+      <tr><td class="nw">OpenSearch</td><td>Any mapped field, nested and geo</td><td>Native full-text</td><td>NextGen read-after-write is 5 s</td></tr>
+      <tr><td class="nw">pgvector</td><td>Any SQL predicate</td><td>tsvector with a GIN index</td><td>Filtered HNSW can return fewer than k rows; test recall with your filters</td></tr>
+      <tr><td class="nw">Valkey / MemoryDB</td><td>Tag and numeric fields</td><td>Not the main use</td><td>Memory sizing drives cost</td></tr>
+      <tr><td class="nw">Managed KB</td><td>Metadata filters, ACL filtering per document (not Web Crawler)</td><td>Always hybrid</td><td><code>startsWith</code> and <code>stringContains</code> filters not supported</td></tr>
+    </table></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: a customer has 3 billion product-image embeddings queried a few times a minute, and a separate support bot that needs hybrid search with per-tenant filters at 200 queries per second. Which stores?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The image archive fits S3 Vectors: up to 2 billion vectors per index, so two or more indexes in a vector bucket, sub-second at low query rates, pay per use. The support bot needs hybrid search, rich filters and steady latency under load, so OpenSearch Serverless (or a Managed Knowledge Base if they do not want to run ingestion), with the tenant filter set by code from the verified identity.</div></div>
+  <div class="quiz" data-q="d11s2"></div>
+</section>
+
+<!-- ================= D11S3 OPERATIONAL DATABASES ================= -->
+<section class="sec" id="d11s3" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Operational databases for agents</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> besides vectors, an agent needs a session and state table (DynamoDB), a transactional system of record (Aurora or <span class="g" data-g="dsql">Aurora DSQL</span>), a fast cache and counter store (ElastiCache for Valkey) and an artifact store (S3); AgentCore Memory covers conversation memory, but not business state.</p>
+
+  <h3>Jobs and the default store for each</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Job</th><th class="nw">Default store</th><th>Why</th><th>Agent detail</th></tr>
+    <tr><td class="nw">Session map, run state, checkpoints</td><td class="nw">DynamoDB</td><td>Key-value by <code>sessionId</code>, single-digit-millisecond reads, TTL for cleanup</td><td>Your backend owns user-to-session mapping (Day 5); store it here, keyed by the verified user</td></tr>
+    <tr><td class="nw">Idempotency keys</td><td class="nw">DynamoDB</td><td>Conditional write (<code>attribute_not_exists</code>) makes "do once" atomic</td><td>A retried tool call with the same key returns the first result (Day 7)</td></tr>
+    <tr><td class="nw">Orders, refunds, ledgers</td><td class="nw">Aurora PostgreSQL or Aurora DSQL</td><td>ACID transactions, relational integrity</td><td>DSQL: serverless, PostgreSQL 16 compatible, active-active, 99.99% single-Region and 99.999% multi-Region availability</td></tr>
+    <tr><td class="nw">Semantic cache, rate limits</td><td class="nw">ElastiCache for Valkey</td><td>Microsecond reads; vector index for "same question" matches; atomic counters</td><td>Scope cache keys by tenant so one tenant never gets another's cached answer</td></tr>
+    <tr><td class="nw">Files, reports, transcripts</td><td class="nw">S3</td><td>Durable objects, lifecycle rules, versioning</td><td>Block public access; prefix per tenant; lifecycle to expire</td></tr>
+    <tr><td class="nw">Conversation memory</td><td class="nw">AgentCore Memory</td><td>Events plus extracted long-term records per actor, KMS option, namespaces</td><td>Not a system of record: never the only copy of an order or a consent</td></tr>
+  </table></div>
+
+  <div id="dg-d11ops"></div>
+
+  <h3>AgentCore Memory or your own store?</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Need</th><th>AgentCore Memory</th><th>Your own store (DynamoDB, Aurora, Valkey)</th></tr>
+    <tr><td class="nw">Extract facts and preferences from chat</td><td>Built-in strategies (semantic, summary, user preference, episodic)</td><td>You write and run the extraction prompts</td></tr>
+    <tr><td class="nw">Retention control</td><td>Events 3-365 days, fixed per event at write time; record TTL 31 days minimum or none</td><td>Any TTL or lifecycle rule</td></tr>
+    <tr><td class="nw">Where extraction runs</td><td>Cross-Region inference inside the geography; logs do not name the Region</td><td>Wherever you call the model</td></tr>
+    <tr><td class="nw">Erasure</td><td><code>DeleteEvent</code>, <code>DeleteMemoryRecord</code> per id; you must find every id for the actor</td><td>Any query you can write (for example by <code>user_id</code>)</td></tr>
+    <tr><td class="nw">Queries across users</td><td>Not its job</td><td>Reports, joins, analytics</td></tr>
+  </table></div>
+
+<pre class="cp"><code><span class="c"># DynamoDB: session state with TTL, and an idempotent tool write</span>
+import time, boto3
+ddb = boto3.client("dynamodb")
+ddb.put_item(TableName="agent_sessions", Item={
+    "pk": {"S": f"user#{user_sub}"}, "sk": {"S": f"session#{session_id}"},
+    "state": {"S": state_json},
+    "expires_at": {"N": str(int(time.time()) + 7 * 86400)}})   <span class="c"># TTL attribute, epoch seconds</span>
+
+ddb.put_item(TableName="tool_idem", Item={"key": {"S": idem_key}, "result": {"S": result_json}},
+             ConditionExpression="attribute_not_exists(#k)",    <span class="c"># second attempt fails, read the first result</span>
+             ExpressionAttributeNames={"#k": "key"})</code></pre>
+  <p class="small">TTL deletes expired items "within a few days" of expiry, without using write capacity, and expired items can still appear in reads until then: filter on <code>expires_at</code> in queries. TTL is cleanup, not an erasure deadline.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Memory is our database."</b> Memory holds conversation-derived context. Business facts (orders, consents, balances) need a system of record with transactions.</li>
+    <li><b>"TTL deletes at the second."</b> DynamoDB says within a few days; for a legal deletion, delete explicitly and keep TTL as a safety net.</li>
+    <li><b>"A semantic cache is safe to share."</b> Without a tenant and permission scope in the key, a cached answer leaks across users.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the boring databases matter</summary><div class="in"><p>"The model is stateless, so everything that makes an agent dependable is in ordinary databases. DynamoDB keeps sessions, run state and idempotency keys so a retry never refunds twice. Aurora or DSQL holds the real transactions. Valkey caches answers and counts requests. S3 keeps files with lifecycle rules. AgentCore Memory remembers what the user said, and we never let it become the only copy of anything that matters."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>DSQL or Aurora PostgreSQL?</dt><dd>DSQL when you want serverless, active-active multi-Region writes with strong consistency; Aurora PostgreSQL when you need the full PostgreSQL feature set, extensions such as pgvector, or existing tooling.</dd>
+    <dt>Can Valkey hold agent memory?</dt><dd>AWS describes short- and long-term conversational memory on ElastiCache for Valkey. You then own extraction, retention and erasure.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: where do session state, idempotency keys, refunds, cached answers and a user's stated preferences live?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Session state and idempotency keys in DynamoDB (TTL for cleanup, a conditional write for do-once). Refunds in a transactional database, Aurora PostgreSQL or Aurora DSQL. Cached answers in ElastiCache for Valkey with tenant-scoped keys. The stated preference in AgentCore Memory as a user-preference record under the actor's namespace. Files in S3 with lifecycle rules.</div></div>
+  <div class="quiz" data-q="d11s3"></div>
+</section>

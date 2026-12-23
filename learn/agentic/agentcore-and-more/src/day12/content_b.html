@@ -1,0 +1,219 @@
+<!-- ================= D12S4 ENTERPRISE GATEWAYS ================= -->
+<section class="sec" id="d12s4" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Enterprise gateways: Kong, Envoy, Claude Apps Gateway</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> enterprises that already run an API gateway extend it to AI traffic: Kong AI Gateway adds AI plugins, <span class="g" data-g="agentrouter">Agent Router</span> (formerly Envoy AI Gateway) and agentgateway are open-source proxies for model, MCP and agent traffic on Kubernetes, and <span class="g" data-g="cag">Claude Apps Gateway</span> is Anthropic's self-hosted gateway for Claude clients with ordered failover and per-developer spend caps.</p>
+
+  <h3>Four products, four starting points (as of Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Product</th><th>Who picks it</th><th>What it does for model traffic</th><th>Limits to know</th></tr>
+    <tr><td class="nw">Kong AI Gateway</td><td>Teams already on Kong Gateway or Konnect</td><td>Plugins: <code>ai-proxy-advanced</code> (load balancing, semantic and complexity routing, Bedrock with SigV4), <code>ai-rate-limiting-advanced</code> with a cost strategy, <code>ai-semantic-cache</code>, <code>ai-sanitizer</code> and prompt guard; MCP and A2A support; an official Claude Code on Bedrock example</td><td>The advanced AI plugins are Enterprise or Konnect, not open source</td></tr>
+    <tr><td class="nw">Agent Router (formerly Envoy AI Gateway) <span class="chip chg">Changed 2026</span></td><td>Platform teams on Envoy or Kubernetes Gateway API</td><td>One OpenAI-compatible API to Anthropic, Bedrock, Vertex, Azure or self-hosted vLLM; provider fallback, model name virtualization, token limits per team, app or model; provider credentials held by the router (OIDC to IAM role exchange for Bedrock); one MCP tool catalog filtered by caller; OTel GenAI telemetry</td><td>Now an Agentic AI Foundation project, "same code, same maintainers"; no guardrails or cache in the open-source core; commercial builds: Tetrate Agent Router Service and Enterprise</td></tr>
+    <tr><td class="nw">agentgateway</td><td>Teams that want one open-source proxy for LLM, MCP and A2A</td><td>Guardrails, identity, per-tool policy, traces, logs and budgets from the gateway; single binary or Kubernetes; Workload Authorization Grant support (Dec 2026)</td><td>Fast-moving project; pin versions</td></tr>
+    <tr><td class="nw">Claude Apps Gateway</td><td>Companies rolling out Claude Code and other Claude clients to many developers</td><td><code>claude gateway --config gateway.yaml</code>; an ordered <code>upstreams</code> list with failover on 5xx, 429, 401, 403, 404 and timeouts across Regions, accounts, provisioned to on-demand, and providers (Bedrock, Claude Platform on AWS, Anthropic API, Vertex, Foundry); per-developer spend caps in an <code>admin:</code> block that return HTTP 429 <code>billing_error</code></td><td>Needs Postgres and an OIDC IdP; only OIDC user tokens (no service traffic); no model routing or caching; fails open on a store outage by default; no native IAM Identity Center sign-in</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d12failover"></div>
+
+  <h3>How they plug into AWS</h3>
+  <div class="two"><div>
+    <ul>
+      <li><b>Bedrock auth</b>: Kong signs with SigV4; Agent Router exchanges the workload's OIDC token for an IAM role (its <code>BackendSecurityPolicy</code> resource in v1.0); Claude Apps Gateway and LiteLLM use an IAM role on the host. No long-term Bedrock keys in config.</li>
+      <li><b>Where to run</b>: EKS for Agent Router and agentgateway (Kubernetes Gateway API resources such as <code>AIGatewayRoute</code> and <code>AIServiceBackend</code> in v1.0); ECS or EKS for Kong data planes; a small ECS service plus Aurora PostgreSQL for Claude Apps Gateway.</li>
+      <li><b>Private path</b>: put the gateway in private subnets with a VPC endpoint (PrivateLink) for <code>bedrock-runtime</code>, so model traffic never crosses the internet.</li>
+    </ul>
+  </div><div>
+    <ul>
+      <li><b>Identity</b>: Claude Apps Gateway signs developers in with any OIDC IdP (Okta, Entra ID, Google Workspace, Keycloak, Dex, PingFederate); with IAM Identity Center you federate through an IdP that speaks OIDC.</li>
+      <li><b>Where the names changed</b>: Envoy AI Gateway's site now redirects to Agent Router; older blogs use the old name and the <code>aigw</code> CLI is unchanged. Check CRD names against the release you deploy.</li>
+      <li><b>Exposure</b>: an internal gateway must require sign-in on every route and must not be internet-facing unless that is the design; treat its admin API as privileged.</li>
+    </ul>
+  </div></div>
+
+  <div class="callout claude"><b class="h">Claude lens</b>For Claude Code at scale on AWS there are three documented patterns: point Claude Code straight at Bedrock with <code>CLAUDE_CODE_USE_BEDROCK=1</code> and IAM (simplest, attribution by IAM principal), put Claude Apps Gateway in front for OIDC sign-in, failover and per-developer caps, or use LiteLLM or Kong as a general gateway. Claude Code on Bedrock uses the Invoke API, accepts <code>ANTHROPIC_BEDROCK_SERVICE_TIER=default|flex|priority</code>, and runs a Haiku-class model for background tasks, so budget for two models.</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Envoy AI Gateway was discontinued."</b> It was renamed Agent Router and moved to the Agentic AI Foundation; same code and maintainers.</li>
+    <li><b>"Claude Apps Gateway routes between Opus and Haiku to save money."</b> It fails over along an ordered upstream list; it does not pick models by difficulty and has no cache.</li>
+    <li><b>"Kong's AI plugins come with open-source Kong."</b> The advanced AI plugins need Kong Enterprise or Konnect.</li>
+    <li><b>"A spend cap in the gateway also caps direct calls."</b> Only if callers cannot reach the provider another way. Remove direct Bedrock permissions from developer roles, or the cap is advisory.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: your API gateway team already owns this</summary><div class="in"><p>"If your platform team already runs Kong or Envoy, the AI gateway is an extension of what they already operate: same deployment, same auth, plus AI plugins for routing, token limits and semantic caching. For Claude Code specifically, Anthropic's Claude Apps Gateway gives single sign-on, failover across Regions and accounts, and a spend cap per developer. Whichever you choose, run it in private subnets with a VPC endpoint to Bedrock, and take direct Bedrock access away from people so the gateway is the only path."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Agent Router or AgentCore Gateway?</dt><dd>AgentCore Gateway is managed by AWS, includes MCP tools, Policy and Identity, and needs no cluster. Agent Router runs in your Kubernetes cluster, works across clouds, and you operate it. Both route models and MCP tools.</dd>
+    <dt>Does Claude Apps Gateway work for our backend services?</dt><dd>No: it accepts OIDC user tokens only. Services call Bedrock with IAM or go through a general gateway.</dd>
+    <dt>What happens to spend caps if the Postgres store is down?</dt><dd>By default Claude Apps Gateway fails open, so requests continue uncapped. Decide whether that matches your risk appetite and monitor the store.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: compare Kong AI Gateway, Agent Router and Claude Apps Gateway in one sentence each.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Kong AI Gateway is Kong's API gateway with Enterprise AI plugins for routing (including semantic and complexity routing to Bedrock with SigV4), cost-aware rate limits, semantic caching and prompt guards. Agent Router, formerly Envoy AI Gateway, is an open-source Envoy-based router on Kubernetes that gives one OpenAI-compatible API to many providers with fallback, token limits per team and an MCP tool catalog, but no guardrails or cache in the core. Claude Apps Gateway is Anthropic's self-hosted gateway for Claude clients: OIDC sign-in, an ordered upstream list with failover across Regions, accounts and providers, and per-developer spend caps that return 429, with no routing or caching.</div></div>
+  <div class="quiz" data-q="d12s4"></div>
+</section>
+
+<!-- ================= D12S5 PROMPT CACHING IN DEPTH ================= -->
+<section class="sec" id="d12s5" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Prompt caching in depth</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> lay the prompt out from most stable to least stable (tools, system, reference documents, history, then the new turn), put <span class="g" data-g="cachepoint">cache checkpoints</span> on the last block that stays identical, keep every invalidator fixed for the whole session, and measure the <span class="g" data-g="cachehit">cache hit rate</span> from the usage fields or CloudWatch rather than assuming it.</p>
+
+  <div class="callout tip"><b class="h">Recap from Day 1</b>Day 1 (<a href="day1.html#d1s9">Prompt caching and token levers</a>) covered the basics: prefix match, minimums (512 tokens on Claude 5.x), 4 checkpoints, 5-minute or 1-hour TTL, write 1.25x or 2x, read 0.1x, reads free of quota, no caching on batch. This section is about getting real hit rates in agents.</div>
+
+  <h3>A cache-aware layout for an agent</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Position</th><th>Content</th><th>Changes</th><th class="nw">Checkpoint</th></tr>
+    <tr><td class="nw">1. <code>tools</code></td><td>Tool definitions, sorted the same way every time</td><td>On deploy</td><td class="nw">Optional (1 h)</td></tr>
+    <tr><td class="nw">2. <code>system</code></td><td>Instructions, policies, few-shot examples. No date, user name or request id</td><td>On deploy</td><td class="nw">Yes (1 h if traffic has gaps)</td></tr>
+    <tr><td class="nw">3. Reference</td><td>A document or retrieved context the whole session uses</td><td>Per session</td><td class="nw">Yes (5 min)</td></tr>
+    <tr><td class="nw">4. History</td><td>Earlier turns, tool calls and tool results</td><td>Grows each turn</td><td class="nw">Moving: last stable block</td></tr>
+    <tr><td class="nw">5. New turn</td><td>The user's message, current time, per-request data</td><td>Every request</td><td class="nw">None: after the last checkpoint</td></tr>
+  </table></div>
+  <p class="small">TTLs must not increase along the prompt: a 1-hour entry must come before any 5-minute entry. Up to 4 checkpoints on Claude; automatic caching uses one of them.</p>
+
+  <div class="anim" id="a-d12cache"></div>
+
+  <h3>How a read finds the cache: writes at checkpoints, lookback of about 20 blocks</h3>
+  <ul>
+    <li><b>Writes happen only at a checkpoint.</b> A checkpoint stores one entry: the hash of everything up to that block. Nothing is written for earlier positions.</li>
+    <li><b>Reads walk backwards.</b> If the hash at the checkpoint is not in the cache, Claude checks earlier block boundaries, up to about 20 positions, for an entry an <i>earlier request wrote</i>. It does not discover stable content on its own.</li>
+    <li><b>Agent turns add many blocks.</b> A turn with assistant text, several tool calls and their results can add more than 20 blocks. On the Claude API a run of consecutive <code>tool_use</code> blocks counts as one position, as does a run of <code>tool_result</code> blocks; to be safe in long tool-heavy turns, keep a second checkpoint nearer the previous write.</li>
+    <li><b>Parallel requests:</b> an entry becomes readable only after the first response starts. Fan-out sub-agents sent at the same instant all write; send one first, then the rest.</li>
+    <li><b>Server and Region:</b> on Bedrock the entry lives on the server that processed the request. A request served elsewhere (another Region under CRIS, for example) writes a new entry. That is why CRIS can raise cache writes.</li>
+  </ul>
+
+  <h3>What invalidates a cache (keep these fixed per session)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Change</th><th>Effect</th></tr>
+    <tr><td class="nw">Any byte at or before a checkpoint</td><td>That segment and everything after it miss. Earlier segments still hit</td></tr>
+    <tr><td class="nw">Tool definitions added, removed or reordered</td><td>Tools come first, so everything misses. Dynamic tool lists per turn defeat caching</td></tr>
+    <tr><td class="nw"><code>tool_choice</code>, images present or absent</td><td>Invalidates cached messages (Anthropic docs)</td></tr>
+    <tr><td class="nw">Thinking configuration, <code>output_config.effort</code></td><td>Invalidates (Anthropic troubleshooting list): pick the effort level per session, not per turn</td></tr>
+    <tr><td class="nw">JSON key order in <code>tool_use</code> inputs</td><td>Languages that randomize map order (Go, Swift) silently break hits; serialize with sorted keys</td></tr>
+    <tr><td class="nw">Model, Region or account switch</td><td>Different cache. Routing and fallback cost cache writes</td></tr>
+    <tr><td class="nw">TTL expiry</td><td>No hit within 5 minutes (or 1 hour) and the entry is gone; each hit resets the TTL</td></tr>
+  </table></div>
+
+  <h3>Caching with Strands</h3>
+<pre class="cp"><code>from strands import Agent
+from strands.models import BedrockModel, CacheConfig
+
+model = BedrockModel(model_id="global.anthropic.claude-sonnet-5-5",
+                     cache_config=CacheConfig(strategy="auto"))   <span class="c"># cache_prompt / cache_tools are deprecated</span>
+agent = Agent(model=model, tools=[...], system_prompt=STATIC_PROMPT)
+
+<span class="c"># Calling through an application inference profile ARN? "auto" looks for "claude" or "anthropic" in the</span>
+<span class="c"># model id, so it SKIPS the opaque ARN and logs it. Name the strategy instead:</span>
+tagged = BedrockModel(model_id="arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/abc123",
+                      cache_config=CacheConfig(strategy="anthropic"))</code></pre>
+  <ul>
+    <li>With <code>auto</code> (or <code>anthropic</code>) Strands appends a cache point at the end of the system prompt on every request. For a system prompt that changes per request, set <code>system_prompt_ttl=False</code> so you do not pay a write that is never read.</li>
+    <li>Strands keeps TTLs non-increasing for you: a 1-hour messages TTL alone lifts tools and system to 1 hour too (at the 1-hour write price), and it logs a warning. Two TTLs you set in the wrong order raise an error before the request is sent.</li>
+    <li>More than 4 points (hand-placed plus automatic): Strands drops the earliest and warns.</li>
+  </ul>
+
+  <h3>Same idea, other providers (as of Dec 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Where</th><th>How you turn it on</th><th>Minimum</th><th>TTL and price</th><th class="nw">Usage field</th></tr>
+    <tr><td class="nw">Claude on Bedrock</td><td><code>cachePoint</code> (Converse) or <code>cache_control</code> (InvokeModel); automatic caching: one top-level <code>cache_control</code>, in Converse via <code>additionalModelRequestFields</code></td><td>512-4,096 by model</td><td>5 min (1.25x write) or 1 h (2x); read about 0.1x</td><td class="nw"><code>cacheReadInputTokens</code></td></tr>
+    <tr><td class="nw">GPT-5.6 and later on Bedrock</td><td><code>prompt_cache_breakpoint</code> on Responses, Chat Completions or InvokeModel; mode <code>implicit</code> (default) or <code>explicit</code>; not Converse</td><td>1,024</td><td>30 min only; write 1.25x</td><td class="nw"><code>cached_tokens</code></td></tr>
+    <tr><td class="nw">Nova on Bedrock</td><td>Implicit always; explicit <code>cachePoint</code> in system and messages</td><td>1K (max 20K cached)</td><td>5 min; implicit reuse not billed as reads</td><td class="nw"><code>cacheReadInputTokens</code></td></tr>
+    <tr><td class="nw">OpenAI API</td><td>Implicit or explicit breakpoints; <code>prompt_cache_options.ttl</code></td><td>1,024 (GPT-5.6+)</td><td>"30m" write 1.25x or "12h" write 2.5x; reads up to 95% off</td><td class="nw"><code>cached_tokens</code></td></tr>
+    <tr><td class="nw">Gemini API</td><td>Implicit context caching (Gemini 4: implicit only)</td><td>4,096 on Gemini 4</td><td>Reads 95% off on Gemini 4; from 2027-01-12 Gemini 4 writes cost 1.25x with a 5-minute minimum TTL</td><td class="nw"><code>total_cached_tokens</code></td></tr>
+  </table></div>
+  <p class="small">Sources: Bedrock prompt caching page, OpenAI and Google caching guides, read 2026-12-22. Anthropic's own page says top-level automatic caching returns 400 on <code>bedrock-runtime</code>, while the AWS page documents it for Converse: confirm with the usage fields on your model before relying on it; explicit <code>cachePoint</code> works either way.</p>
+
+  <h3>Measure the hit rate</h3>
+  <div class="two"><div>
+    <p>Per request, total input = cache read + cache write + uncached input. A useful hit rate is the share of input tokens read from cache:</p>
+<pre><code>hit rate = CacheRead / (CacheRead + CacheWrite + Input)
+
+CloudWatch metric math (AWS/Bedrock, per ModelId):
+  m1 = CacheReadInputTokenCount   (Sum)
+  m2 = CacheWriteInputTokenCount  (Sum)
+  m3 = InputTokenCount            (Sum)
+  e1 = 100 * m1 / (m1 + m2 + m3)</code></pre>
+    <p class="small">Check once on a known request that <code>InputTokenCount</code> excludes cached tokens, as the usage fields do, before trusting the ratio.</p>
+  </div><div>
+    <ul>
+      <li><b>Healthy agent loop</b>: after the first turn, most input comes from cache reads and writes are small (only the new turn).</li>
+      <li><b>Writes every call, no reads</b>: the checkpoint is on a block that changes (a timestamp, the new message), or the TTL expires between calls.</li>
+      <li><b>Both zero</b>: below the minimum, unsupported model, or <code>auto</code> skipped an inference profile ARN.</li>
+      <li>Anthropic's API also offers cache diagnostics that report where two consecutive prompts diverged.</li>
+    </ul>
+  </div></div>
+
+  <div class="opt-blk" data-t="Deep dive: the lookback window in a growing conversation" data-min="6">
+    <p>From Anthropic's worked example. Each request puts one checkpoint on its last block.</p>
+    <ol>
+      <li><b>Turn 1</b>, 10 blocks, checkpoint on block 10: no entries yet, so it writes an entry at 10.</li>
+      <li><b>Turn 2</b>, 15 blocks, checkpoint on 15: no entry at 15; looks back and finds 10. Hit on blocks 1-10, processes 11-15, writes at 15.</li>
+      <li><b>Turn 3</b>, 35 blocks, checkpoint on 35: checks 35 down to 16 (20 positions) and finds nothing; the entry at 15 is one position outside the window. Miss on everything.</li>
+      <li><b>Fix</b>: a second checkpoint at a block that earlier turns also covered (for example, the end of the previous turn) starts a second lookback window and finds the turn-2 entry.</li>
+    </ol>
+    <p class="small">The same failure shows up as "caching worked in testing and stopped in production" when real users trigger long tool-heavy turns.</p>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Put the checkpoint on the last block and you are done."</b> Only if that block is identical on the next request. With a varying suffix, put it on the last stable block.</li>
+    <li><b>"The cache finds the stable part by itself."</b> The lookback finds entries earlier requests wrote; it does not create entries at positions without a checkpoint.</li>
+    <li><b>"Per-turn tool selection is free."</b> Changing the tool list changes the first segment, so the whole prompt misses. Trim tools per agent, not per turn.</li>
+    <li><b>"Routing and caching add up."</b> Sending turns of one session to different models or Regions costs cache writes on each. Keep a session on one model where caching matters.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why your cache hit rate is low</summary><div class="in"><p>"Caching only pays when the next request starts with exactly the same bytes. Agents break that in quiet ways: a timestamp in the system prompt, tools that change per turn, a new effort setting, JSON keys in a different order, or parallel sub-agents that all start before the first one has written the cache. We fix the layout, keep those settings fixed for the session, put the checkpoint on the last block that does not change, and then watch the cache-read share of input in CloudWatch. In a steady agent loop most input tokens should come from the cache."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Should we use automatic caching or explicit checkpoints?</dt><dd>Automatic caching is the easy start for multi-turn chats. Use explicit checkpoints when segments change at different rates (tools, system, documents) or when the last block varies per request.</dd>
+    <dt>Is a cache shared between our tenants?</dt><dd>On Bedrock caches are isolated per organization, not per workspace, so tenants in one account can share an identical prefix. Keep tenant data after the shared prefix; never put one tenant's data in a prefix another tenant could reproduce.</dd>
+    <dt>Does caching help throughput?</dt><dd>Yes: cache reads do not count toward the tokens-per-minute quota on Bedrock (Claude and GPT-5.6+), while writes do.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: describe a cache-aware prompt layout for a tool-using agent and three things that silently break it.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Order the prompt from most to least stable: tool definitions, system prompt, session reference material, conversation history, then the new turn with any timestamps or per-request data. Put checkpoints at the end of the stable segments and on the last stable block of the history, with longer TTLs first. Things that break it: dynamic data such as a timestamp before a checkpoint, a changed or reordered tool list, a change to tool_choice, images, thinking or effort settings, unstable JSON key order, switching model or Region, more than about 20 blocks since the last write without a second checkpoint, and parallel requests sent before the first response started.</div></div>
+  <div class="quiz" data-q="d12s5"></div>
+</section>
+
+<!-- ================= D12S6 PROMPT AND TOKEN OPTIMIZATION ================= -->
+<section class="sec" id="d12s6" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Prompt and token optimization</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> in an agent the input is mostly tool definitions, history and tool results re-sent on every step, so the biggest savings come from sending less (fewer tools, summarized or offloaded results, compaction) and paying less per token (caching, smaller models, batch, Flex where offered), with output caps and effort levels to stop runaway generation.</p>
+
+  <h3>Where the tokens go in one agent step</h3>
+  <div class="anim" id="a-d12trim"></div>
+  <p class="small">Every model call in the loop re-sends the system prompt, every tool definition and the whole history. A 30-tool MCP server can add thousands of tokens per call before the user says anything.</p>
+
+  <h3>The levers, what each saves, and what it breaks</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Lever</th><th>How</th><th>Saves</th><th>Interaction</th></tr>
+    <tr><td class="nw">Shorter system prompt</td><td>Remove repeated rules, move rare instructions into skills or tools loaded on demand</td><td>Every call, every turn</td><td>Changing it invalidates the cache once; then cache the new one</td></tr>
+    <tr><td class="nw">Fewer tools per agent</td><td>Strands <code>tool_filters</code>, AgentCore Gateway semantic tool search, one agent per job</td><td>Tool definitions on every call; better tool choice</td><td>Fix the list per agent; do not change it per turn</td></tr>
+    <tr><td class="nw">Tool-result summaries and offload</td><td>Return only the fields the model needs; save large results to files with a short preview (Strands Stash)</td><td>History growth across turns</td><td>Shrinks the uncached suffix the most</td></tr>
+    <tr><td class="nw"><span class="g" data-g="ctxcompact">Compaction</span></td><td>Summarize or clear old turns and tool results near the context limit (Day 3)</td><td>Long sessions</td><td>Rewrites history: one cache miss each time it runs</td></tr>
+    <tr><td class="nw">Output caps</td><td>A real <span class="g" data-g="maxtokens">max_tokens</span>; ask for short or structured output</td><td>Output, which is priced several times input</td><td>On Bedrock the quota reserves input + max_tokens up front, and output on Opus and Sonnet 5.6, Haiku 5.5 and Fable 5.2 burns down quota at 10x</td></tr>
+    <tr><td class="nw"><span class="g" data-g="effort">Effort level</span></td><td><code>low</code> to <code>max</code> on Claude 5.x (default medium on Opus and Sonnet 5.6)</td><td>Thinking tokens on easy steps</td><td>Changing effort mid-session invalidates the cache: choose per agent or session</td></tr>
+    <tr><td class="nw">Smaller models for routine steps</td><td>Strands <code>aux_model</code> for summaries, classifiers, judges; worker agents on Haiku or Nova</td><td>Price per token</td><td>Re-run evaluations; a weaker model that needs more turns can cost more</td></tr>
+    <tr><td class="nw">Batch inference</td><td><code>CreateModelInvocationJob</code> on S3 input for offline work</td><td>50% below on-demand on select models</td><td>No prompt caching on batch</td></tr>
+    <tr><td class="nw">Flex <span class="g" data-g="tier">service tier</span></td><td><code>service_tier: flex</code> where the model offers it</td><td>A discount (no published percentage) for latency-tolerant work</td><td>Shares on-demand quota; Claude 5.x on Bedrock is Standard only; Ergo Flex costs the same as Standard</td></tr>
+    <tr><td class="nw">Prompt compression</td><td>A small model drops low-information tokens (Microsoft LLMLingua research: up to 20x compression reported)</td><td>Long retrieved context</td><td>Compress only the uncached suffix; compressing a cached prefix changes it. Evaluate quality on your data</td></tr>
+  </table></div>
+
+  <h3>An order that works</h3>
+  <ol>
+    <li><b>Measure</b> tokens per task and per span (<a href="#d12s8">OpenTelemetry and CloudWatch for model traffic</a>): which part is tools, history, results, output.</li>
+    <li><b>Cache</b> the stable prefix and fix the invalidators (<a href="#d12s5">Prompt caching in depth</a>).</li>
+    <li><b>Cut what you send</b>: tool list, tool results, compaction.</li>
+    <li><b>Cap what comes back</b>: max_tokens, output format, effort.</li>
+    <li><b>Price</b>: smaller models where evaluations allow, batch for offline jobs, Flex where offered, global CRIS where residency allows.</li>
+  </ol>
+
+  <div class="callout biz"><b class="h">Business lens</b>Report cost per resolved task, not per token or per call. A change that halves tokens per call but adds a turn, or lowers the resolution rate, can raise the real cost. Pair every optimization with an evaluation run (Day 7).</div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Compression and caching stack."</b> Compression rewrites text; a rewritten prefix no longer matches the cache. Use compression on the varying part.</li>
+    <li><b>"Flex is always half price."</b> No published percentage, model-dependent, and not offered for Claude 5.x on Bedrock.</li>
+    <li><b>"A big max_tokens is harmless because we only pay for what is generated."</b> Billing is on actual tokens, but the quota reservation uses max_tokens, so it throttles you sooner.</li>
+    <li><b>"Low effort everywhere saves money."</b> On hard steps it can cause wrong tool calls and retries. Set effort per agent role and measure.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the cheapest token is the one you do not send</summary><div class="in"><p>"An agent pays again for its whole context on every step. So we look at what it re-sends: thirty tool definitions it never uses, raw API responses where three fields would do, and a history that never gets compacted. Trimming those, and caching what stays, usually beats switching models. Then we cap output and effort, move offline work to batch at half price, and only then route easy steps to a smaller model, with evaluations proving quality held."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How many tools is too many?</dt><dd>There is no fixed number; tool definitions cost tokens on every call and more tools make choosing harder. Filter per agent, or use Gateway semantic search so the agent sees a short list.</dd>
+    <dt>Is batch usable inside an agent?</dt><dd>Not for the interactive loop: batch jobs run asynchronously on S3 input. Use it for evaluations, backfills, nightly summaries and document processing.</dd>
+    <dt>Do output tokens matter more than input?</dt><dd>Per token they cost several times more, and on Opus and Sonnet 5.6, Haiku 5.5 and Fable 5.2 they burn quota at 10x. In agents, input volume is usually larger because it is re-sent each step, so measure both.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: list five token levers for an agent, and one interaction or trap for each.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Caching the stable prefix: breaks if the prefix changes, for example a timestamp. Fewer tools: keep the list fixed per agent, or the cache misses. Summarizing or offloading tool results: shrinks history growth, but the model must still get the fields it needs. Compaction: saves long sessions, but rewriting history costs one cache miss. Output caps and effort: reduce output and thinking, but too low causes retries, and changing effort mid-session invalidates the cache. Smaller models, batch at 50% off and Flex: check evaluations, batch has no caching, and Flex is not offered for Claude 5.x on Bedrock.</div></div>
+  <div class="quiz" data-q="d12s6"></div>
+</section>

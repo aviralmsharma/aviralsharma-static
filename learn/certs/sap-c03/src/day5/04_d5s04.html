@@ -1,0 +1,71 @@
+<!-- ================= D5S04 LEGACY AND MAINFRAME MODERNIZATION ================= -->
+<section class="sec" id="d5s04" data-title="Legacy and mainframe modernization" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Legacy and mainframe modernization: replatform, refactor or reimagine</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a mainframe app can be <b>replatformed</b> (recompiled COBOL on a compatible runtime on EC2, keeping the code and the skills), <b>automatically refactored</b> to Java by <b>AWS Transform for mainframe</b>, or <b>reimagined</b> as new services built from extracted business rules; the constraints in the stem (skills, deadline, risk, goal) choose the path, and the data, batch and integration pieces move with it, usually <b>one business domain at a time</b>.</p>
+  <h3>Why it matters</h3>
+  <p>Skill 4.1.6 asks you to modernize legacy workloads, including mainframes. These are the systems a bank or insurer cannot afford to break, so the exam rewards the option that <b>matches the stated constraints</b> and keeps business logic intact, not the most modern one. The service options also changed in 2025-2026, so several familiar answers are now Legacy.</p>
+  <h3>What a mainframe application is made of</h3>
+  <div class="kv">
+    <b>COBOL or PL/I programs</b><span>The business logic, often decades old, with shared record layouts in copybooks.</span>
+    <b>CICS transactions and BMS screens</b><span>The online part: green-screen terminals calling programs.</span>
+    <b>JCL batch jobs</b><span>Job streams that run in a scheduled order, often overnight, reading and writing files.</span>
+    <b>VSAM files and Db2 tables</b><span>The data: VSAM is record-oriented files with no SQL; Db2 for z/OS is relational.</span>
+  </div>
+  <h3>The paths and when each fits</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Path</th><th>What happens</th><th>Keeps</th><th>Fits when</th></tr>
+    <tr><td><b>Replatform</b> (compatible runtime, sometimes called an emulator)</td><td>COBOL is recompiled and runs on a mainframe-compatible runtime on EC2; JCL and CICS behavior are reproduced</td><td>The COBOL code and the team's COBOL skills</td><td>Exit the mainframe fast with the least change to logic; low risk appetite</td></tr>
+    <tr><td><b>Automated refactor</b></td><td>Tooling converts COBOL to Java with the same behavior, and data to relational databases</td><td>Business logic, functionally equivalent</td><td>COBOL skills are retiring and the code must become maintainable Java</td></tr>
+    <tr><td><b>Reimagine</b> (rewrite)</td><td>Business rules are extracted as requirements; new services are designed and built from them</td><td>The business rules, not the code structure</td><td>The goal is agility (new features, real time, APIs); time and risk budget allow it</td></tr>
+    <tr><td><b>Replace</b> (repurchase)</td><td>A commercial package or SaaS takes over the function</td><td>Only the data</td><td>The function is not a differentiator and a product covers it</td></tr>
+  </table></div>
+  <h3>AWS Transform for mainframe</h3>
+  <p><b>AWS Transform for mainframe</b> <span class="chip v">GA 2025-05</span> is the agentic AI service for this work. It covers IBM z/OS apps in COBOL and PL/I with JCL, CICS, BMS, Db2 and VSAM, and Fujitsu GS21 apps. It:</p>
+  <ul>
+    <li><b>Analyzes</b> the code base and dependencies, <b>generates documentation</b> and <b>extracts business rules</b>.</li>
+    <li><b>Decomposes</b> the monolith into <b>business domains</b> and plans <b>migration waves</b>; people approve these steps (human in the loop).</li>
+    <li><b>Refactors COBOL to Java</b> and provides IaC templates for the target environment.</li>
+    <li><b>Reimagine</b> <span class="chip v">2025-12</span>: turns extracted rules, data lineage and a data dictionary into testable requirements that teams build microservices from, with coding agents.</li>
+    <li><b>Automated testing</b> <span class="chip v">2025-12</span>: test plans from code and scheduler plans, JCL scripts to collect test data from VSAM and Db2, and scripts to run the same tests on AWS, so you can prove functional equivalence.</li>
+  </ul>
+  <p>Mainframe, Windows and VMware agents are offered at no cost; you pay for the AWS resources the output runs on.</p>
+  <p><span class="chip leg">Legacy</span> <b>AWS Mainframe Modernization</b>: the <b>Managed Runtime Environment</b> experience closed to new customers on 7 Nov 2025, and the <b>Self-Managed</b> experience (Rocket, Precisely, NTT DATA, mLogica, Stromasys) closed on 30 Jul 2026. For new projects AWS points to <b>vendor-direct offerings</b> (for replatform runtimes) and <b>AWS Transform</b>.</p>
+  <div class="anim" id="a-d5s04-path"></div>
+  <h3>Data, batch and integration</h3>
+  <ul>
+    <li><b>Db2 for z/OS to a relational database:</b> AWS DMS supports it as a source, but <b>full load only, no CDC</b>. A cutover with ongoing replication needs a partner change-capture product, or a short freeze window for the final load.</li>
+    <li><b>VSAM to relational:</b> VSAM has no SQL interface, so the copybook record layouts are mapped to tables (for example in Aurora PostgreSQL) as part of the refactor; the data lineage and dictionary from AWS Transform tell you what each field means.</li>
+    <li><b>JCL batch to AWS:</b> a job stream becomes a <b>Step Functions</b> workflow (ordered steps, retries, branches, Distributed Map for large files) started by <b>EventBridge Scheduler</b>, with steps on Lambda or ECS tasks. AWS Batch also runs batch jobs but is not on the C03 service list.</li>
+    <li><b>Run old and new side by side:</b> move one domain at a time. The mainframe and new services exchange messages through a queue or broker, and an anti-corruption layer turns fixed-width EBCDIC records into JSON events (Day 3, Integrating legacy systems; Day 5, Replatform and refactor).</li>
+  </ul>
+  <h3>Legacy Windows and .NET</h3>
+  <ul>
+    <li><b>AWS Transform for .NET</b> ports <b>.NET Framework</b> apps to <b>cross-platform .NET</b> (up to .NET 10) so they run on <b>Linux</b>, removing Windows licence cost, and converts ASP.NET Web Forms UIs to Blazor.</li>
+    <li><b>Full-stack Windows modernization</b> <span class="chip v">2025-12</span> works in waves: it converts <b>SQL Server</b> (on RDS or EC2) schema and stored procedures to <b>Aurora PostgreSQL</b>, migrates data with DMS, updates the .NET code for PostgreSQL, and deploys to <b>EC2 Linux or ECS</b> for testing. It needs .NET 6 or later code, so port .NET Framework apps first.</li>
+    <li><span class="chip leg">Legacy</span> Porting Assistant for .NET, App2Container, Toolkit for .NET Refactoring and Microservice Extractor for .NET closed to new customers on 7 Nov 2025.</li>
+  </ul>
+  <div data-opt="Deep dive: why replatform first is often the safer mainframe plan">
+    <p>A mainframe exit often has a hard date (a hardware lease or software licence renewal). Replatform moves the code nearly as-is, so testing focuses on runtime behavior rather than rewritten logic, and the COBOL team keeps working. Once on AWS, the data sits in relational stores and the batch runs on AWS services, which makes later refactoring of single domains easier.</p>
+    <p>Automated refactor changes every line, so the test investment is large: the automated testing workflow (record scenarios on the mainframe, rerun them on AWS, compare results) exists for this reason. Reimagine changes the most and is best scoped to the domains where new capability pays back, often with the rest replatformed or refactored.</p>
+  </div>
+  <div class="callout tip"><b class="h">Design tip</b>Mix paths per domain. A common plan replatforms or refactors most of the estate to meet the exit date, and reimagines only the one or two domains the business wants to change, such as claims or payments, exposing them as APIs for new channels.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"AWS Mainframe Modernization managed runtime is the default answer." It closed to new customers in Nov 2025, and the self-managed experience in Jul 2026.</li>
+    <li>"DMS replicates Db2 for z/OS changes continuously." From Db2 for z/OS it does full load only; CDC is not supported.</li>
+    <li>"Automated refactor redesigns the architecture." It keeps the program structure and behavior in Java; changing the design is reimagine.</li>
+    <li>"Modernizing .NET means rewriting it in another language." AWS Transform ports it to cross-platform .NET on Linux.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "keep the COBOL team", "fastest exit", "least change to business logic" &rarr; replatform on a compatible runtime. "COBOL skills retiring", "maintainable Java" &rarr; automated refactor with AWS Transform. "New digital channels, real time, microservices" &rarr; reimagine, domain by domain. "Document an undocumented code base", "extract business rules" &rarr; AWS Transform analysis. "Remove Windows licence cost" &rarr; AWS Transform for .NET to Linux.</li>
+    <li><b>Usual distractors:</b> Mainframe Modernization managed runtime, Porting Assistant, App2Container or Refactor Spaces for a new project; a big-bang rewrite under a hard deadline; DMS CDC from Db2 for z/OS.</li>
+    <li><b>Deciding detail:</b> which constraint the stem states first: skills and deadline point to replatform; maintainability to refactor; agility with time to spare to reimagine.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>How do I prove the refactored Java behaves like the COBOL?</dt><dd>Functional equivalence testing: record test scenarios and data on the mainframe, run them against the AWS version, compare outputs. AWS Transform generates the test plan, the data collection JCL and the automation scripts.</dd>
+    <dt>Where does the replatform runtime come from now?</dt><dd>From the runtime vendors directly, running on EC2 in your account, because the AWS Mainframe Modernization experiences that bundled them are closed to new customers.</dd>
+    <dt>Can the mainframe keep running parts of the workload during the move?</dt><dd>Yes, and that is the normal case: migrate by domain in waves, integrate through messaging and an anti-corruption layer, and synchronize the data each side still needs.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain how you would choose between replatform, automated refactor and reimagine for a mainframe application, and how its data and batch move, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>I start from the constraints. If the deadline is hard and the COBOL team stays, I replatform: recompile the COBOL on a vendor runtime on EC2 and keep the logic. If COBOL skills are retiring, I use AWS Transform for mainframe to analyze, document, decompose into domains and refactor COBOL to Java, and its automated testing to prove equivalence. If the business wants new capability and has time, I reimagine selected domains from the extracted business rules as microservices. The AWS Mainframe Modernization runtimes are closed to new customers. Db2 data moves with DMS full load (no CDC from Db2 for z/OS), VSAM record layouts map to relational tables, and JCL job streams become Step Functions workflows started by EventBridge Scheduler. I move domain by domain with messaging and an anti-corruption layer between old and new.</div></div>
+  <div class="quiz" data-q="d5s04"></div>
+</section>

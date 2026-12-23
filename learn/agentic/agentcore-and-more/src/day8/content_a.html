@@ -1,0 +1,202 @@
+<!-- ================= D8S1 ARCHITECTURE EXPLORER ================= -->
+<section class="sec" id="d8s1" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Architecture explorer</h2><span class="meta">18 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every agent architecture on AWS is the same six layers (client, sign-in, front door, compute, framework, then models and AgentCore services), so a design is a set of choices per layer, and the explorer below shows what each choice changes and <span class="g" data-g="ownmodel">what you own</span> afterwards.</p>
+
+  <div class="callout tip"><b class="h">Coming from Day 7</b>Day 7 made one agent observable, evaluated, defended, tenant-aware and affordable. Today puts the whole guide together: six <span class="g" data-g="refarch">reference architectures</span> AWS has published, the competitive conversation, the business case, and a capstone where you design a system yourself.</div>
+
+  <h3 id="planh">Today's plan</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>Six layers, one decision per layer</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="30" width="40" height="34" rx="5"/><text x="30" y="51" text-anchor="middle" font-size="8.5">web</text><rect class="bx" x="55" y="30" width="40" height="34" rx="5"/><text x="75" y="51" text-anchor="middle" font-size="8.5">mobile</text><rect class="bx" x="100" y="30" width="40" height="34" rx="5"/><text x="120" y="51" text-anchor="middle" font-size="8.5">service</text><text x="75" y="84" text-anchor="middle" class="m" font-size="8">who calls the agent</text></svg></div><div><h4>1 Client</h4><p>A browser chat, a mobile app, a phone line, a Slack bot or another backend. It decides the protocol: HTTP with SSE, WebSocket, A2A or AG-UI (Day 4).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="18" width="40" height="22" rx="4" style="fill:#dd344c"/><text x="30" y="33" text-anchor="middle" class="w" font-size="8">Cognito</text><rect x="55" y="18" width="40" height="22" rx="4" style="fill:#5a6b86"/><text x="75" y="33" text-anchor="middle" class="w" font-size="8">Okta</text><rect x="100" y="18" width="40" height="22" rx="4" style="fill:#2d6be0"/><text x="120" y="33" text-anchor="middle" class="w" font-size="8">Entra ID</text><rect x="45" y="54" width="60" height="22" rx="4" style="fill:#dd344c"/><text x="75" y="69" text-anchor="middle" class="w" font-size="8">IAM SigV4</text><text x="75" y="90" text-anchor="middle" class="m" font-size="8">users get a JWT, services sign</text></svg></div><div><h4>2 Sign-in</h4><p>Users sign in with an IdP and carry a JWT; backend callers sign with IAM. The token decides whose data the agent may touch on every later hop (Day 6).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="20" y="20" width="110" height="24" rx="5"/><text x="75" y="36" text-anchor="middle" font-size="8.5">Runtime authorizer (built in)</text><rect class="bx" x="20" y="52" width="110" height="24" rx="5"/><text x="75" y="68" text-anchor="middle" font-size="8.5">API Gateway / ALB / your code</text><text x="75" y="90" text-anchor="middle" class="m" font-size="8">validate the token once, early</text></svg></div><div><h4>3 Front door</h4><p>AgentCore Runtime validates a JWT or SigV4 itself. On ECS, EKS or Lambda you put a front door in front (API Gateway, an Application Load Balancer, or your own middleware).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="14" width="64" height="28" rx="5" style="fill:#ff9900"/><text x="40" y="32" text-anchor="middle" font-size="8.5" font-weight="700">Runtime</text><rect x="78" y="14" width="64" height="28" rx="5" style="fill:#ff9900"/><text x="110" y="32" text-anchor="middle" font-size="8.5" font-weight="700">Harness</text><rect class="bx" x="8" y="50" width="42" height="26" rx="5"/><text x="29" y="66" text-anchor="middle" font-size="8">Fargate</text><rect class="bx" x="54" y="50" width="42" height="26" rx="5"/><text x="75" y="66" text-anchor="middle" font-size="8">EKS</text><rect class="bx" x="100" y="50" width="42" height="26" rx="5"/><text x="121" y="66" text-anchor="middle" font-size="8">Lambda</text><text x="75" y="90" text-anchor="middle" class="m" font-size="8">where the loop runs</text></svg></div><div><h4>4 Compute</h4><p>AgentCore Runtime (your code, one <span class="g" data-g="microvm">microVM</span> per session), AgentCore Harness (configuration only), or compute you run: ECS on Fargate, EKS, Lambda.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><g font-size="8"><rect class="bx" x="6" y="12" width="66" height="18" rx="4"/><text x="39" y="24" text-anchor="middle">Strands</text><rect class="bx" x="78" y="12" width="66" height="18" rx="4"/><text x="111" y="24" text-anchor="middle">LangGraph</text><rect class="bx" x="6" y="38" width="66" height="18" rx="4"/><text x="39" y="50" text-anchor="middle">CrewAI</text><rect class="bx" x="78" y="38" width="66" height="18" rx="4"/><text x="111" y="50" text-anchor="middle">OpenAI Agents</text><rect class="bx" x="40" y="64" width="70" height="18" rx="4"/><text x="75" y="76" text-anchor="middle">Claude Agent SDK</text></g></svg></div><div><h4>5 Framework</h4><p>The code that runs the loop (Day 2). It is the part most likely to change, so keep tools behind MCP and prompts and evaluations outside the framework.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="10" width="130" height="20" rx="4" style="fill:#01a88d"/><text x="75" y="24" text-anchor="middle" class="w" font-size="8.5">Amazon Bedrock models</text><g font-size="7.5"><rect class="bx" x="10" y="38" width="40" height="18" rx="3"/><text x="30" y="50" text-anchor="middle">Gateway</text><rect class="bx" x="55" y="38" width="40" height="18" rx="3"/><text x="75" y="50" text-anchor="middle">Identity</text><rect class="bx" x="100" y="38" width="40" height="18" rx="3"/><text x="120" y="50" text-anchor="middle">Policy</text><rect class="bx" x="10" y="62" width="40" height="18" rx="3"/><text x="30" y="74" text-anchor="middle">Memory</text><rect class="bx" x="55" y="62" width="40" height="18" rx="3"/><text x="75" y="74" text-anchor="middle">Observ.</text><rect class="bx" x="100" y="62" width="40" height="18" rx="3"/><text x="120" y="74" text-anchor="middle">Evals</text></g></svg></div><div><h4>6 Models and services</h4><p>Bedrock (or another provider) for the model calls; AgentCore Gateway, Identity, Policy, Memory, Observability and Evaluations around the loop. Each works on its own, from any compute.</p></div></div>
+  </div>
+
+  <div id="dg-d8explore"></div>
+
+  <h3>What you own, per compute choice</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Compute</th><th>Isolation and session</th><th class="nw">Longest run</th><th>Inbound auth</th><th>You still own</th></tr>
+    <tr><td class="nw">AgentCore Runtime</td><td>One microVM per session; idle after 15 min, gone at 8 h; state is lost unless you save it</td><td class="nw">8 h (Instances: 14 days)</td><td>Built in: SigV4 or a JWT authorizer</td><td>Agent code and image, the user-to-session mapping, state you want to keep</td></tr>
+    <tr><td class="nw">AgentCore Harness</td><td>Same Runtime underneath; memory on by default</td><td class="nw">Defaults 75 iterations, 3,600 s</td><td>Built in (IAM or OAuth)</td><td>Configuration only: model, prompt, tools, skills, limits. The loop is Strands, run by AWS</td></tr>
+    <tr><td class="nw">ECS on Fargate</td><td>One container serves many users; isolation is your code</td><td class="nw">No limit</td><td>Your front door (ALB or API Gateway) or middleware</td><td>Scaling, sticky routing to sessions, isolation between users, patching images</td></tr>
+    <tr><td class="nw">Amazon EKS</td><td>Pods serve many users</td><td class="nw">No limit</td><td>Ingress plus your token checks</td><td>Everything on Fargate, plus the cluster</td></tr>
+    <tr><td class="nw">AWS Lambda</td><td>One invocation, no session between calls</td><td class="nw">15 min</td><td>API Gateway authorizer or a function URL with IAM</td><td>A session store, chaining for long work (durable functions, Day 3)</td></tr>
+  </table></div>
+
+  <div id="dg-d8gallery"></div>
+
+  <div class="callout aws"><b class="h">Adopt one service at a time</b>A team on ECS can add Gateway (tools over MCP), Memory and Observability without moving compute (Day 6). Moving the loop to Runtime is a separate decision, usually made when session isolation, scale to zero or the built-in authorizer starts to matter.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"AgentCore means Strands."</b> Runtime hosts any framework that serves its HTTP contract. Only Harness fixes the loop to Strands.</li>
+    <li><b>"Harness can run our LangGraph graph."</b> No: Harness is configuration for a managed Strands loop. Bring LangGraph to Runtime.</li>
+    <li><b>"Okta users can't use AgentCore."</b> The Runtime and Gateway JWT authorizers accept any OIDC IdP: Cognito, Okta, Entra ID, Auth0.</li>
+    <li><b>"Lambda is the cheapest home for an agent."</b> Only for short, stateless calls. An agent waiting on a model pays for Lambda duration the whole time; Runtime does not bill CPU during I/O wait (Day 5).</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: how we pick the shape</summary><div class="in"><p>"We decide six things and write each one down: who calls, how they sign in, where the token is checked, where the loop runs, which framework runs it, and which managed services sit around it. Most startups land on Cognito or their existing Okta, Runtime with the JWT authorizer, Strands or the framework they already use, Bedrock models, and Gateway plus Memory. Each choice is reversible on its own, so we start small and add services as the requirements show up."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we run part on ECS and part on Runtime?</dt><dd>Yes. A common split: the existing API stays on ECS, the agent moves to Runtime, and both call the same Gateway and Memory.</dd>
+    <dt>Where does a voice or WebSocket client fit?</dt><dd>Runtime supports bidirectional WebSocket streaming as well as HTTP with SSE, so the same compute layer serves chat and voice (<a href="#d8s5">Data analyst and voice agents</a>).</dd>
+    <dt>Do we need Identity if we have Cognito?</dt><dd>Cognito signs users in. AgentCore Identity handles what the agent does next: workload identity, the token vault and OAuth to third-party APIs for that user (Day 6).</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Video: AgentCore best practices (re:Invent 2025)" data-min="45">
+    <div class="yt" data-id="w5XJxCpUADY" data-title="AWS re:Invent 2025 - Agents in the enterprise: Best practices with Amazon Bedrock AgentCore (AIM3310)" data-ch="AWS Events" data-len="length not checked" data-min="45" data-why="Best practices across AgentCore services with live demos; pre-dates the 2026 changes, so check versions against Days 5 and 6."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: name the six layers and say what changes in "what you own" when compute moves from Runtime to ECS on Fargate.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Client, sign-in, front door, compute, framework, then models and AgentCore services. On Runtime AWS gives each session its own microVM, scales to zero and validates the JWT or SigV4 itself. On Fargate one container serves many users, so you own scaling, routing a user back to their session state, isolation between users inside the process, the front door that validates tokens (ALB or API Gateway), and patching the image. Gateway, Memory and Observability still work from Fargate.</div></div>
+  <div class="quiz" data-q="d8s1"></div>
+</section>
+
+<!-- ================= D8S2 CUSTOMER SUPPORT ================= -->
+<section class="sec" id="d8s2" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Customer support agents</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> AWS's Guidance for Multi-Agent Orchestration puts a <span class="g" data-g="supervisor8">Strands supervisor with four sub-agents</span> on AgentCore Runtime behind a Cognito JWT over SSE, with Memory for context and Gateway for order systems; we add a <span class="g" data-g="policyengine">Policy</span> rule so refunds above a limit always wait for a person.</p>
+
+  <div id="dg-d8support"></div>
+
+  <h3>The AgentCore variant, step by step</h3>
+  <ol>
+    <li>The web app is static files in S3 behind CloudFront. Cognito signs the customer in and issues a JWT.</li>
+    <li>The browser sends each message with the JWT <b>directly to the Runtime endpoint</b> over SSE. Runtime validates the token against Cognito's OIDC discovery endpoint and reads a custom customer-ID claim.</li>
+    <li>Runtime passes the request, the user context and conversation memory from AgentCore Memory to the supervisor agent (Strands).</li>
+    <li>The supervisor picks the specialist: <b>orders</b> (order, inventory and shipping data through Gateway), <b>recommendations</b> (product data through Gateway), <b>personalization</b> (a Bedrock Knowledge Base of browsing patterns) and <b>troubleshooting</b> (a Knowledge Base of FAQs, guides and warranty terms). It merges their answers and stores the turn in Memory.</li>
+    <li>Gateway reaches external systems through Lambda targets; AgentCore Observability and CloudWatch record every step.</li>
+  </ol>
+
+  <h3>The same use case, four ways (all in the Guidance)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Variant</th><th>Shape</th><th>When it fits</th></tr>
+    <tr><td class="nw">AgentCore</td><td>Strands supervisor and sub-agents on Runtime, Memory, Gateway, Knowledge Bases, SSE straight from the browser</td><td>New builds; per-session isolation and the built-in authorizer</td></tr>
+    <tr><td class="nw">Agent Squad</td><td>AppSync and SQS queues; a Lambda runs the Agent Squad orchestrator with a Bedrock classifier; one route is a <b>human agent</b> queue</td><td>Event-driven chat with a human hand-off built into the routing</td></tr>
+    <tr><td class="nw">LangGraph</td><td>Amplify, Lambda, an ALB, a LangGraph supervisor and four sub-agents on ECS, DynamoDB checkpoints, Aurora Serverless v2</td><td>Teams already on LangGraph and ECS</td></tr>
+    <tr><td class="nw">Bedrock multi-agent collaboration</td><td>Bedrock Agents (classic) supervisor with action groups on Athena</td><td>Existing users only: Bedrock Agents (classic) is closed to new accounts since 2026-07-30 <span class="chip chg">Changed 2026</span></td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d8refund"></div>
+
+  <div class="callout aws"><b class="h">Our addition: the refund rule lives in Policy, not the prompt</b>The Guidance does not include refunds. A support agent that can refund needs a <span class="g" data-g="detgate">deterministic gate</span>: a Cedar or Dogwood policy on the Gateway that forbids <code>refund_order</code> above the limit unless an approval exists, in LOG_ONLY first and ENFORCE after a week of clean logs (Day 6). The prompt can explain the rule to customers; it cannot be the rule.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"The supervisor passes the user's identity in the prompt."</b> Identity comes from the validated JWT; Runtime extracts the claims and the code passes them as context to tools, never as text the model could change.</li>
+    <li><b>"Four sub-agents means four times better."</b> Each hop adds tokens and latency (Day 3). Split only where the tools, data or permissions really differ.</li>
+    <li><b>"Escalation to a human is a model decision."</b> Make it a rule as well: amount, sentiment, repeated failure or an explicit request, checked in code.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: support agent for a startup</summary><div class="in"><p>"AWS publishes this exact design: the browser talks straight to AgentCore Runtime with the customer's Cognito token, a supervisor agent routes to order, recommendation, personalization and troubleshooting specialists, and Memory keeps the conversation across visits. Your order system plugs in through Gateway as tools. Anything that moves money, like a refund, goes through a policy on the Gateway, so no prompt can talk the agent past your limit."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Why SSE straight from the browser and not through our API?</dt><dd>Fewer hops and streaming tokens as they arrive. Runtime validates the JWT itself. Put your API in front only if you need extra checks or rate limits that the Runtime authorizer and Gateway limits do not give you.</dd>
+    <dt>How does the agent hand a case to a human?</dt><dd>In the Agent Squad variant a "human agent" route drops the message on an SQS queue for your support desk. On AgentCore, use a Strands interrupt or a tool that opens a ticket, triggered by rules in code.</dd>
+    <dt>Can we use Amazon Connect for voice and chat?</dt><dd>Connect is a separate contact-center service; the voice reference later today runs on Runtime with Nova Sonic. Choose by whether you need a full contact center or an agent in your app.</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Video: first production agent on AgentCore" data-min="30">
+    <div class="yt" data-id="wzIQDPFQx30" data-title="Building your first production-ready AI agent with Amazon Bedrock AgentCore | AWS Show &amp; Tell" data-ch="AWS Events" data-len="length not checked" data-min="30" data-why="A customer-support style agent taken to production; linked from the agentcore-samples README."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: walk the customer's message from the browser to the order system and back, naming the auth on each hop.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The customer signs in with Cognito and gets a JWT. The browser sends the message with that JWT over SSE to the Runtime endpoint, which validates it against Cognito's OIDC discovery and reads the customer-ID claim. The supervisor agent loads memory, calls Bedrock with the execution role (SigV4) and routes to the orders sub-agent, which calls AgentCore Gateway with a token; Gateway calls a Lambda target with its own role to reach the order system. The answer streams back over SSE, and the turn is saved to Memory under the customer's namespace.</div></div>
+  <div class="quiz" data-q="d8s2"></div>
+</section>
+
+<!-- ================= D8S3 DEEP RESEARCH ================= -->
+<section class="sec" id="d8s3" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Deep research agent</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a coordinator plans, parallel researchers each read the web in their own AgentCore Browser microVM, an analyst turns their findings into a chart in Code Interpreter, and only short summaries come back to the coordinator, so its context stays small.</p>
+
+  <div id="dg-d8research"></div>
+
+  <h3>The AWS reference (LangChain <span class="g" data-g="deepagents">Deep Agents</span> on AgentCore)</h3>
+  <ul>
+    <li><b>Coordinator</b> checks AgentCore Memory for past research on the topic, then plans.</li>
+    <li><b>Three browser subagents in parallel</b>, each in its own AgentCore Browser microVM, each researching one competitor's site, each returning structured findings.</li>
+    <li><b>Analyst subagent</b> gets the combined findings and uses Code Interpreter to build a comparison chart and a markdown report.</li>
+    <li>Key insights go back to Memory for the next session. Traces go to CloudWatch through AgentCore Observability, or to LangSmith.</li>
+    <li><b>Least privilege by role</b>: researchers get only browser tools, the analyst only interpreter tools, the coordinator only memory tools.</li>
+    <li>The model in the post is Claude Sonnet through <code>ChatBedrockConverse</code>; part 2 deploys the same agent to Runtime with the AgentCore CLI. <code>deepagents --sandbox agentcore</code> tries Code Interpreter as a sandbox without building an agent.</li>
+  </ul>
+
+  <div class="anim" id="a-d8research"></div>
+
+  <div class="callout tip"><b class="h">Day 3 rules still apply</b>Anthropic's research system used 3-5 subagents for broad questions, a single agent for simple facts, and 1-2K-token summaries back to the lead (Day 3). Scale the number of researchers to the question, and give each one a clear task, output format and stop rule.</div>
+  <div class="callout tip"><b class="h">Model lens: one model per role (vendor guidance, Dec 2026)</b><ul>
+    <li><b>Lead</b>: Claude Opus 5.6 (Anthropic: "start with Opus 5.6 for most workloads"); Fable 5.2 for demanding reasoning and long-horizon work; on the OpenAI side GPT-6.3 Astra, the flagship for complex reasoning and coding.</li>
+    <li><b>Researchers</b>: Sonnet 5.6, "best combination of speed and intelligence", or GPT-6.2 Sol, which balances intelligence and cost.</li>
+    <li><b>Routing, classification, extraction of findings</b>: Haiku 5.5 or GPT-6 Luna for high-volume, cost-sensitive calls.</li>
+  </ul>Judge the mix by cost per completed report on your own evaluation set. <a href="day9.html#d9s8">Deep dive A: Picking models for agent roles</a></div>
+  <div class="callout aws"><b class="h">Web access options on AWS</b>AgentCore Browser for real pages (logins, JavaScript, Live View), or the Web Search tool through Gateway for search results: 5,000 searches free per month, then $7 per 1,000 (Day 6). Search is cheaper and faster when the agent only needs snippets and links.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"More researchers, better report."</b> Tokens explained most of the quality difference in Anthropic's study, and cost scales with them. Cap researchers and pages per researcher.</li>
+    <li><b>"Browser output is trusted because we chose the site."</b> Web pages are untrusted content: indirect prompt injection (Day 7). Researchers have no write tools, and the coordinator treats findings as data.</li>
+    <li><b>"Deep research needs LangChain."</b> The same shape works with Strands agents as tools or Swarm (Day 3); Deep Agents is one implementation with an AWS reference.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why AgentCore for research agents</summary><div class="in"><p>"A research agent reads a lot of messy web content and runs code on it. Each researcher gets its own browser in a microVM, so a bad page can't touch the others, and the analyst runs its code in a sandbox with no access to your network. Only short findings travel back to the coordinator, which keeps its context clean and the bill predictable. Memory remembers what you already researched last week."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How long can a research run take?</dt><dd>A Runtime session lasts up to 8 hours. For multi-day research with human review in between, wrap sessions in a durable workflow (Day 3).</dd>
+    <dt>Can we watch what the browser agent does?</dt><dd>Yes: Live View streams the session and Session Replay records it; a person can take over (Day 5).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: why do the researchers return summaries instead of the pages they read?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Each researcher has its own context window and its own browser microVM. If the pages flowed back, the coordinator's context would fill with raw content, quality would drop (context rot) and every later call would cost more. Returning 1-2K-token structured findings keeps the coordinator focused on planning and synthesis, isolates untrusted content, and lets the researchers run in parallel.</div></div>
+  <div class="quiz" data-q="d8s3"></div>
+</section>
+
+<!-- ================= D8S4 CODING AND DEVOPS ================= -->
+<section class="sec" id="d8s4" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Coding and DevOps agents</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> run each coding task in its own Runtime microVM with Claude Code or the Claude Agent SDK, get repository tokens from AgentCore Identity, contain file, shell and network actions, and let the agent open a <span class="g" data-g="draftpr">draft pull request</span> that a human merges; for operations, AWS sells a managed agent, <span class="g" data-g="opsagent">AWS Ops Agent</span>.</p>
+
+  <div id="dg-d8coding"></div>
+
+  <h3>Three AWS references for coding agents</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Reference</th><th>What it shows</th></tr>
+    <tr><td class="nw">Remote coding agent (blog + <code>sample-remote-coding-agent</code>)</td><td>Each task runs in its own Runtime session from an ECR image with the Claude Code CLI and the Claude Agent SDK. GitHub tokens come from AgentCore Identity, lessons learned go to Memory, Bedrock is reached through private endpoints. It opens draft pull requests and never merges.</td></tr>
+    <tr><td class="nw"><code>sample-amazon-bedrock-agentcore-coding-agents</code></td><td>Claude Code, Codex or Kiro-style agents in one microVM per session with an S3 Files mount for the workspace; three labs including cross-vendor review (one agent reviews another's change).</td></tr>
+    <tr><td class="nw"><code>sample-autonomous-cloud-coding-agents</code></td><td>Clones a repository and delivers a pull request, an iteration on one, or a review.</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d8pr"></div>
+
+  <h3>Containment, layer by layer</h3>
+  <ul>
+    <li><b>Session</b>: one microVM per task; nothing leaks between tasks, and the filesystem is gone after the session (keep the workspace in S3 Files or the repository).</li>
+    <li><b>Credentials</b>: short-lived repository tokens from Identity's token vault, scoped to one repo; no long-lived keys in the image or environment.</li>
+    <li><b>Actions</b>: Claude Code permission rules and hooks (Day 2), and <b>Strands Box</b> <span class="chip prev">Preview</span>, which checks every file path, command, HTTP request and MCP call against Dogwood policies inside the session.</li>
+    <li><b>Output</b>: draft pull requests only; branch protection and CI run as for any human change.</li>
+  </ul>
+
+  <h3>Operations agents: build or use</h3>
+  <div class="two"><div>
+    <h4>Build: the SRE agent sample</h4>
+    <p>The agentcore-samples repository has a multi-agent SRE agent that investigates infrastructure issues. Use it as a pattern when you need investigations inside your own product or with your own tools.</p>
+  </div><div>
+    <h4>Use: AWS Ops Agent <span class="chip chg">Changed 2026</span></h4>
+    <p>Formerly AWS DevOps Agent. It reviews code changes for production risk before deploy, triages incidents around the clock with root-cause analysis, runs on-demand SRE tasks and posts to Slack, Teams, ServiceNow or PagerDuty. It works across AWS, multicloud and on-premises, and its recommendations include "agent-ready specs" to hand to a coding agent. Networking and FinOps specialists are in <span class="chip prev">Preview</span>.</p>
+  </div></div>
+
+  <div class="callout claude"><b class="h">Claude lens</b>The CCAR-F "code generation" and "CI/CD" scenarios test the same controls in Claude terms: subagents with read-only tools for review, permission deny rules, hooks that block a command in code, and headless <code>claude -p</code> with a fixed tool list and turn cap in CI (Day 2).</div>
+  <div class="callout tip"><b class="h">Mental map: the same thing elsewhere</b>Cloud coding agents on other tools (as of Dec 2026).
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Tool</th><th>Cloud or remote agent</th><th>Models on your Bedrock?</th></tr>
+      <tr><td class="nw">Kiro</td><td>IDE, CLI, Web, Mobile and Kiro Crew on one agent harness</td><td>No: Kiro runs on Bedrock under its own account; governance through Kiro Enterprise</td></tr>
+      <tr><td class="nw">Cursor (docs now under the name "Grok Build")</td><td>Cloud Agents: own VM, work on a branch, open pull requests</td><td>Yes: a cross-account IAM role into your Bedrock account</td></tr>
+      <tr><td class="nw">OpenAI Codex (docs moved to learn.chatgpt.com)</td><td>Codex Cloud, plus code review in GitHub</td><td>-</td></tr>
+      <tr><td class="nw">GitHub Copilot</td><td>"Copilot in the cloud": plans and implements in a cloud sandbox or Actions runner, can open pull requests</td><td>-</td></tr>
+    </table></div>
+    <a href="day13.html">Deep dive E: AI-assisted development</a> compares them and shows <a href="day13.html#d13s7">Running coding agents on Bedrock</a> and <a href="day13.html#d13s8">Governing AI development in a team</a>.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Give the agent merge rights so it can finish the job."</b> The AWS sample never merges. Merge is the human control point.</li>
+    <li><b>"A container is enough isolation for untrusted code."</b> Runtime gives each session its own microVM; containers that share a kernel and host across tasks are weaker.</li>
+    <li><b>"AWS Ops Agent is a framework."</b> It is a managed product you connect to your accounts and tools. You do not write its loop.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: coding agents your security team accepts</summary><div class="in"><p>"Every task gets its own microVM, its own short-lived GitHub token from AgentCore Identity, and a fixed set of allowed commands. The agent can push to a branch and open a draft pull request; it cannot merge or touch other repos. Your normal review and CI decide what ships. For on-call, AWS Ops Agent does incident investigation as a service, so you only build agents for what is specific to your product."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can developers run Claude Code against Bedrock today?</dt><dd>Yes: <code>CLAUDE_CODE_USE_BEDROCK=1</code>, a Region and IAM permissions to invoke the models and read inference profiles (Day 2).</dd>
+    <dt>Can our developers use Kiro on company code?</dt><dd>Kiro is powered by Bedrock with cross-Region inference. On Free and individual plans, content may be used for service improvement unless the user opts out. Enterprise users (IAM Identity Center or the company IdP) are opted out automatically, prompt logs and usage reports go to your S3 bucket, and customer managed KMS keys are optional.</dd>
+    <dt>How do we stop one task from reading another repo?</dt><dd>Scope the token to the one repository in the credential provider, give the session no other credentials, and limit egress from the session.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: list four controls that make a remote coding agent safe to run on real repositories.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>One Runtime microVM per task, so tasks cannot see each other and nothing persists by accident. Short-lived, repository-scoped tokens from AgentCore Identity instead of keys in the image. Action controls inside the session: Claude Code permission rules and hooks, or Strands Box policies on files, commands, HTTP and MCP calls. Output limited to draft pull requests, with branch protection, CI and a human merge. Plus private endpoints to Bedrock and limited egress.</div></div>
+  <div class="quiz" data-q="d8s4"></div>
+</section>

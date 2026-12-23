@@ -1,0 +1,77 @@
+Object.assign(QUIZ, {
+  d1s06: [
+    {q:'According to the Organizing Your AWS Environment whitepaper, what should drive how you group accounts into OUs?',
+     o:['The company reporting structure, so each department has its own OU','Function, compliance requirements or a common set of controls','The AWS Region each account mainly uses','The date each account was created, to simplify audits'],
+     a:1,
+     w:['AWS recommends against mirroring the reporting structure: reorganizations would force OU moves and control changes that have nothing to do with risk.',
+        'Right: OUs exist to apply controls once to accounts with the same needs, so they follow function, compliance scope or control set.',
+        'Region is usually handled by a Region deny control or data residency controls, not by the OU layout itself.',
+        'Creation date says nothing about which controls an account needs, so it gives no basis for attaching policies.'],
+     k:['2.3.1']},
+    {q:'A security team must make sure an SCP change does not break production pipelines before it applies to the Workloads/Prod OU. What is the recommended sequence?',
+     o:['Attach it to the root first, because inherited policies are easier to roll back','Attach it to a test child OU in Policy Staging, then to one account in Workloads/Prod, then to the Workloads/Prod OU','Attach it directly to Workloads/Prod during a maintenance window and watch CloudTrail for errors','Attach it to the management account first, because SCPs there affect no workloads'],
+     a:1,
+     w:['Attaching to the root applies the untested change to every account at once, the widest possible blast radius.',
+        'Right: the whitepaper\'s promotion path tests in the Policy Staging OU, then on a single account in the target OU, then on the OU, removing the single-account attachment after validation.',
+        'A maintenance window still exposes all production accounts at once, and CloudTrail only shows the damage after it happens.',
+        'SCPs do not apply to the management account, so attaching one there tests nothing.'],
+     k:['2.3.4']},
+    {q:'A company moves an employee\'s old sandbox account into the Suspended OU. What happens to the account?',
+     o:['It is closed automatically after 90 days by AWS Organizations','It stays open; it now inherits the Suspended OU\'s policies, such as an SCP that denies all but platform roles','It is removed from the organization and becomes a standalone account','All its resources are deleted to stop charges'],
+     a:1,
+     w:['Organizations does not close accounts because of the OU they sit in; any automatic closure is a process you build yourself.',
+        'Right: moving an account to the Suspended OU does not change its status. It only applies that OU\'s controls; closing it is a separate step.',
+        'Moving between OUs keeps the account in the organization; leaving the organization is a different action.',
+        'The whitepaper advises not deleting resources from a suspended account unless it will be closed, and an OU move never deletes anything.'],
+     k:['2.3.1']},
+    {q:'Which TWO practices match AWS guidance for break-glass access in a multi-account organization? (Choose TWO.)',
+     o:['Create at least two IAM users in the management account with hardware MFA for emergency use','Share the management account root password with the whole cloud team so someone is always available','Deploy a break-glass role to every account that only the break-glass users can assume, and alarm on its use','Use the break-glass users for routine deployments so the credentials are tested daily','Store break-glass access keys in each workload account so they work without the management account'],
+     a:[0, 2],
+     w:['Correct: the whitepaper recommends at least two break-glass IAM users with hardware MFA, often split so one person holds the password and another the MFA device.',
+        'Incorrect: broad sharing of root credentials removes accountability and control; break-glass access must be tightly held and follow a strict process.',
+        'Correct: a role in every account, assumable only by the break-glass users, gives emergency access across the organization; every use should trigger alerts.',
+        'Incorrect: routine use defeats the purpose and is a listed anti-pattern; test the process periodically instead.',
+        'Incorrect: long-term keys spread across workload accounts widen the attack surface; break-glass users live in the management account and assume roles.'],
+     k:['2.3.1']}
+  ]
+});
+EXAM.push(
+  {s:'d1s06', k:['2.3.1', '2.3.4'],
+   q:'A logistics company has one organization in AWS Organizations with 250 accounts governed by AWS Control Tower. It acquires a competitor that runs 35 accounts in its own organization, including several accounts that are delegated administrators for AWS security services. The acquired accounts must come under the company\'s root SCPs immediately, but their workloads must keep running while the cloud team reviews them over three months. Some acquired applications use resource policies with an aws:PrincipalOrgID condition. The move must avoid any period in which the accounts are standalone. Which solution will meet these requirements?',
+   o:['Remove each account from the acquired organization so it becomes standalone, then invite it into the company organization and place it in the Workloads/Prod OU.',
+      'Deregister the delegated administrators and plan updates for the aws:PrincipalOrgID policies, then use direct account transfers into a Transitional child OU, and later enroll each account in Control Tower and move it to its target OU.',
+      'Keep the acquired organization and connect it to the company organization with cross-account IAM roles, applying the company SCPs manually in the acquired organization.',
+      'Use direct account transfers straight into Workloads/Prod and let Control Tower auto-enrollment apply production controls on arrival.'],
+   a:1,
+   w:['Leaving the organization first creates the standalone period the stem forbids, and dropping unreviewed accounts into Workloads/Prod risks breaking the workloads with full production controls.',
+      'Right: direct account transfer moves accounts without a standalone period; delegated administrators must be deregistered first and PrincipalOrgID policies fixed, a Transitional OU gives root SCPs at once with time to review, and enrollment and final placement follow.',
+      'A second organization never inherits the company root SCPs; copying policies by hand adds overhead and drifts, so it fails "under the company root SCPs immediately".',
+      'Placing unreviewed accounts directly in Workloads/Prod applies full production controls on day one, which can break the workloads that must keep running, and it skips the dependency checks.']},
+  {s:'d1s06', k:['2.3.1', '2.3.4'],
+   q:'A software company with 120 accounts wants to let 600 developers experiment with any AWS service. Experiments must never connect to the corporate network or production VPCs, spending must be visible per developer, and resources should be cleaned up regularly. Production accounts must keep their current strict SCPs, and the platform team must not maintain controls per account. Developers occasionally need two accounts to test cross-account roles. Which solution will meet these requirements with the least operational overhead?',
+   o:['Create a Sandbox OU with one account per developer, vended through Account Factory; attach SCPs to the Sandbox OU that deny VPN, VPC peering and transit gateway attachments; add a budget per account and scheduled clean-up.',
+      'Give each developer an IAM role in a shared development account in Workloads/Test with a permissions boundary that blocks network changes.',
+      'Create a separate AWS organization for each developer so that their experiments are fully isolated from the company organization.',
+      'Place developer accounts in Workloads/Prod and attach an account-level SCP to each one that removes the production restrictions they do not need.'],
+   a:0,
+   w:['Right: a Sandbox OU gives each developer an isolated account with wide access, one set of OU-level SCPs blocks every path to the corporate network, budgets give per-developer spend, and vending allows a second account where needed.',
+      'A shared account mixes 600 developers in one blast radius, spending is not per developer without extra tagging, and cross-account testing is impossible within one account.',
+      'Six hundred organizations duplicate all governance, billing and controls; it maximizes operational overhead and is not one of the justified reasons for multiple organizations.',
+      'Per-account SCPs in the production OU break "no per-account controls" and put experimental accounts under production policy inheritance; SCPs also cannot remove a deny inherited from the OU.']}
+);
+FLASH.push(
+  {f:'Recommended OUs (whitepaper)', b:'Foundational: Security, Infrastructure. Application: Workloads (Prod, Test/NonProd). Experimental: Sandbox. Procedural: Exceptions, Transitional, Suspended, Policy Staging. Advanced: Individual Business Users, Deployments, Business Continuity.'},
+  {f:'Break-glass access (whitepaper)', b:'At least two IAM users in the management account with hardware MFA; a break-glass role in every account assumable only by them; alarms on use; tested regularly.'},
+  {f:'Direct account transfer (Nov 2025)', b:'Destination management account invites; the account accepts and moves without becoming standalone. Needs organizations:LeaveOrganization (a source SCP can block it); created accounts must be at least 4 days old.'},
+  {f:'Organizations quotas for design', b:'5 OU levels under the root; 2,000 OUs; 10 accounts by default (adjustable); 50 tags per root, OU or account; Control Tower up to 10,000 accounts; Identity Center 7,000 by default.'}
+);
+SOURCES.push(
+  {s:'d1s06', t:'Recommended OUs and accounts - Organizing Your AWS Environment Using Multiple Accounts', u:'https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/recommended-ous-and-accounts.html'},
+  {s:'d1s06', t:'Design principles for your multi-account strategy (incl. break glass access)', u:'https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/design-principles-for-your-multi-account-strategy.html'},
+  {s:'d1s06', t:'Procedural OUs (Exceptions, Transitional, Policy Staging, Suspended)', u:'https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/procedural-ous.html'},
+  {s:'d1s06', t:'Foundational OUs (Security and Infrastructure accounts)', u:'https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/foundational-ous.html'},
+  {s:'d1s06', t:'Multiple organizations', u:'https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/multiple-organizations.html'},
+  {s:'d1s06', t:'Migrate an account to another organization with AWS Organizations', u:'https://docs.aws.amazon.com/organizations/latest/userguide/orgs_account_migration.html'},
+  {s:'d1s06', t:'Quotas and service limits for AWS Organizations', u:'https://docs.aws.amazon.com/organizations/latest/userguide/orgs_reference_limits.html'},
+  {s:'d1s06', t:'Best practices for the management account', u:'https://docs.aws.amazon.com/organizations/latest/userguide/orgs_best-practices_mgmt-acct.html'}
+);

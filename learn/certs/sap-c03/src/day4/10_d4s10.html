@@ -1,0 +1,101 @@
+<!-- ================= D4S10 EVALUATING AND MONITORING AI ================= -->
+<section class="sec" id="d4s10" data-title="Evaluating and monitoring AI" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Evaluating and monitoring AI: score before you ship, watch quality after</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> score every model, prompt or agent change on a fixed dataset <b>before</b> promotion (<b>Bedrock Evaluations</b> for models and RAG, <b>AgentCore Evaluations</b> for agents, run as a gate in the pipeline), then watch production with <b>CloudWatch metrics</b> for latency, tokens and throttles, <b>traces</b> for agents, and <b>online evaluation scores</b> for quality, with alarms on all three.</p>
+
+  <h3>Why it matters</h3>
+  <p>Model output is not deterministic, and a one-line prompt edit or a new model version can lower answer quality while every unit test still passes. Latency dashboards stay green while answers get worse. Exam stems that say <b>"compare models on our data"</b>, <b>"validate before deployment"</b>, <b>"detect quality regressions"</b>, <b>"time to first token"</b> or <b>"drift"</b> point here.</p>
+
+  <h3>What you measure</h3>
+  <div class="cmp">
+    <div><h4>Before release: evaluation</h4><ul>
+      <li><b>Quality:</b> correctness, completeness, helpfulness, faithfulness to sources.</li>
+      <li><b>Responsible AI:</b> harmfulness, stereotyping, answer refusal.</li>
+      <li><b>Agents:</b> task completion, tool selection, tool order.</li>
+      <li>On a <b>fixed, versioned dataset</b>, compared with the current version.</li>
+    </ul></div>
+    <div><h4>In production: monitoring</h4><ul>
+      <li><b>Operations:</b> latency, time to first token, errors, throttles, quota use.</li>
+      <li><b>Cost:</b> input, output and cache tokens (previous section).</li>
+      <li><b>Quality:</b> sampled online evaluation of live traffic.</li>
+      <li><b>Classic ML:</b> data quality and drift of features and predictions.</li>
+    </ul></div>
+  </div>
+
+  <h3>Amazon Bedrock Evaluations</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Job type</th><th>How it scores</th><th>Use when</th></tr>
+    <tr><td><b>Automatic (programmatic)</b></td><td>Metrics such as accuracy, robustness and toxicity, for general text generation, summarization, question answering and classification; built-in or your datasets</td><td>Quick, cheap baseline</td></tr>
+    <tr><td><b>LLM-as-a-judge</b></td><td>A judge model scores quality (correctness, completeness) and responsible-AI metrics (harmfulness, answer refusal); custom metrics are supported</td><td>Human-like quality scores at scale; judge tokens bill at Standard on-demand rates</td></tr>
+    <tr><td><b>Human-based</b></td><td>Your own work team rates responses ($0.21 per completed task)</td><td>Subjective or high-stakes judgments, judge calibration</td></tr>
+    <tr><td><b>RAG: retrieve only</b></td><td>Context relevance; context coverage (needs ground truth)</td><td>Tuning chunking, embeddings, filters</td></tr>
+    <tr><td><b>RAG: retrieve and generate</b></td><td>Correctness, completeness, helpfulness, logical coherence, faithfulness, citation precision and coverage, harmfulness, stereotyping, refusal</td><td>End-to-end RAG quality</td></tr>
+  </table></div>
+  <p><b>Bring your own inference responses:</b> you can score outputs produced anywhere, so a RAG system on self-managed OpenSearch or a model on SageMaker AI can be evaluated with the same judge and metrics. Evaluation jobs also work with cross-Region inference, and their background calls are a natural fit for the Flex tier.</p>
+
+  <h3>AgentCore Evaluations <span class="chip new">C03 new</span></h3>
+  <ul>
+    <li>GA <b>31 Mar 2026</b>. Two modes: <b>on-demand</b> evaluation for tests and <b>CI/CD regression</b>, and <b>online</b> evaluation that <b>samples and scores live production traces</b>.</li>
+    <li><b>13 built-in evaluators</b> at GA for response quality, safety, task completion and tool use.</li>
+    <li><b>Ground truth</b>: reference answers, behavioral assertions for session goals, and expected tool call sequences.</li>
+    <li><b>Custom evaluators</b>: your prompt and model (LLM-based), or Python or JavaScript code in a Lambda function.</li>
+    <li>Results appear in <b>AgentCore Observability</b> with real-time alerts. <b>AgentCore Optimization</b> runs A/B tests of prompts and tool descriptions.</li>
+  </ul>
+
+  <h3>An evaluation gate in the pipeline</h3>
+  <div class="callout first"><b class="h">First look: deployment pipelines</b>A pipeline builds, tests and promotes a change through stages (dev, staging, prod), often across accounts. Day 5 (pipelines across accounts, deployment strategies) covers CodePipeline, approvals and canary releases in full. Here, only the quality gate matters.</div>
+  <ol>
+    <li>The change (new prompt, model ID, retrieval setting or agent version) is committed with a <b>versioned golden dataset</b> stored in S3.</li>
+    <li>A pipeline stage runs an <b>evaluation job</b> on the candidate: a Bedrock evaluation, or an AgentCore on-demand evaluation for agents.</li>
+    <li>A step compares the scores with the <b>production baseline</b> and fixed thresholds, for example "correctness must not drop, harmfulness must not rise".</li>
+    <li>Fail: the pipeline <b>stops</b> before promotion. Pass: deploy gradually, keep online evaluation on, and roll back on alarms. For SageMaker AI endpoints, <b>deployment guardrails</b> shift traffic (canary or linear) and <b>roll back automatically on CloudWatch alarms</b>; <b>shadow tests</b> copy live requests to a candidate without returning its answers.</li>
+  </ol>
+
+  <div class="anim" id="a-d4s10-gate"></div>
+
+  <h3>Monitoring in production</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Source</th><th>Key signals</th><th>Watch out for</th></tr>
+    <tr><td><b>Bedrock</b> (<code>AWS/Bedrock</code>)</td><td>InvocationLatency (ms to the last token), TimeToFirstToken (streaming only), InputTokenCount, OutputTokenCount, cache read and write counts, InvocationThrottles, client and server errors, EstimatedTPMQuotaUsage</td><td>Throttled calls are <b>not</b> counted in Invocations. EstimatedTPMQuotaUsage is an estimate. With cross-Region profiles the ModelId dimension carries the <b>profile ID</b></td></tr>
+    <tr><td><b>AgentCore</b> (<code>AWS/Bedrock-AgentCore</code> and traces)</td><td>Invocations, Latency, errors, Throttles, SessionCount; OpenTelemetry traces and spans of LLM and tool calls</td><td>Traces need CloudWatch <b>Transaction Search</b> enabled once</td></tr>
+    <tr><td><b>CloudWatch generative AI observability</b> (GA Oct 2025)</td><td>Prebuilt views of model invocations and AgentCore agents: sessions, traces, tokens, errors</td><td>Same data as the AgentCore observability page; AgentCore Observability also accepts agents hosted outside AgentCore</td></tr>
+    <tr><td><b>SageMaker AI endpoints</b> (<code>AWS/SageMaker</code>)</td><td>ModelLatency and OverheadLatency (microseconds), Invocation4XX/5XXErrors, ModelSetupTime (serverless cold starts)</td><td>High OverheadLatency with normal ModelLatency means the problem is outside your model code</td></tr>
+  </table></div>
+  <p>Alarm on what users feel: <b>TimeToFirstToken</b> and errors for chat, <b>InvocationThrottles</b> and quota use for capacity, and the <b>online evaluation score</b> for quality. CloudWatch anomaly detection alarms suit metrics with daily cycles.</p>
+
+  <h3>Drift and data quality for classic ML</h3>
+  <p><b>SageMaker Model Monitor</b> <span class="chip leg">Legacy</span> (data quality, model quality, bias drift and feature attribution drift with Clarify) was the standard answer but is <b>closed to new customers since 30 Jul 2026</b>. For a new design, AWS points to open-source monitoring on SageMaker AI (<b>MLflow</b> with <b>Evidently AI</b>), QuickSight dashboards, and CloudWatch metrics with anomaly detection alarms. For LLMs, "drift" usually means <b>quality drift</b>, which online evaluation scores measure.</p>
+
+  <div data-opt="Deep dive: making an evaluation gate trustworthy">
+    <ul>
+      <li><b>Judge stability:</b> pin the judge model and its version, and keep the judge prompt in version control. If the judge changes, re-score the baseline first, or you compare two different rulers.</li>
+      <li><b>Calibrate with humans:</b> run a small human-based job on a sample and check that judge scores agree before you trust thresholds.</li>
+      <li><b>Dataset hygiene:</b> include known hard cases, refusal cases and recent production failures; never tune prompts on the same items that gate them, or the gate only measures memorization.</li>
+      <li><b>Thresholds:</b> compare with the baseline with a tolerance (scores vary run to run), and make safety metrics a hard floor that no quality gain can offset.</li>
+      <li><b>Cost of evaluation:</b> judge tokens bill at Standard on-demand rates; Flex or batch-friendly scheduling keeps a nightly regression suite cheap.</li>
+      <li><b>CloudWatch Omni</b> <span class="chip v">2026-09</span> adds evaluation-driven agent observability; know the name only.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Treat prompts, model IDs and agent configurations as code: every change goes through the same pipeline, scored on a versioned dataset by a pinned judge, blocked on regression, released gradually, and watched in production by online evaluation and alarms on TimeToFirstToken, errors and throttles.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Low latency and no errors mean the assistant works." Operational metrics say nothing about answer quality; you need evaluation scores.</li>
+    <li>"InvocationLatency measures how long users wait to see text." It runs to the <b>last</b> token; TimeToFirstToken measures the first.</li>
+    <li>"RAG evaluation only works with Bedrock knowledge bases." Bring your own inference responses from any RAG system.</li>
+    <li>"Use Model Monitor for a new model." It is closed to new customers (Legacy); use the MLflow and Evidently path with CloudWatch.</li>
+    <li>"Invocations includes throttled calls." Throttles are counted only in InvocationThrottles.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "compare foundation models on our prompts" = Bedrock model evaluation. "Human-like quality scores without human reviewers" = LLM-as-a-judge. "Evaluate retrieval" = RAG evaluation (retrieve only). "RAG hosted elsewhere" = bring your own responses. "Score a deployed agent continuously" = AgentCore online evaluation. "Regression tests in CI/CD" = on-demand evaluation as a gate. "Platform vs model latency" = OverheadLatency vs ModelLatency.</li>
+    <li><b>Usual distractors:</b> latency alarms offered as a quality control; human evaluation for every release when the stem says "minimal effort"; Model Monitor for a new customer; X-Ray alone for answer quality.</li>
+    <li><b>Deciding detail:</b> whether the stem wants scores <b>before</b> release (evaluation job) or <b>during</b> production (online evaluation, metrics, alarms).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Who judges the judge?</dt><dd>Humans, on a sample: a human-based job checks that judge scores agree before you set thresholds, and the judge model is pinned.</dd>
+    <dt>Where do evaluation results live for audit?</dt><dd>Bedrock evaluation jobs write results to S3; AgentCore results appear in Observability in CloudWatch. Keep them with the pipeline run that used them.</dd>
+    <dt>How fast can I see a quality drop in production?</dt><dd>As fast as online evaluation samples traces and alerts. Pair it with operational alarms, which react within minutes.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how a prompt change reaches production safely and how you would notice if quality dropped a week later.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The prompt is versioned in the repository with a golden dataset in S3. The pipeline runs an evaluation on the candidate: a Bedrock LLM-as-a-judge or RAG evaluation job, or an AgentCore on-demand evaluation for an agent, with a pinned judge model. A step compares correctness, faithfulness and harmfulness with the production baseline; any drop beyond tolerance, or any rise in harmfulness, stops the pipeline. If it passes, it rolls out gradually. In production, AgentCore online evaluation samples live traces and scores them, with alerts, while CloudWatch alarms watch TimeToFirstToken, errors and InvocationThrottles in AWS/Bedrock. A week later a falling online score or an anomaly alarm tells me quality dropped even if latency looks fine; traces in CloudWatch generative AI observability show which step or tool changed.</div></div>
+  <div class="quiz" data-q="d4s10"></div>
+</section>

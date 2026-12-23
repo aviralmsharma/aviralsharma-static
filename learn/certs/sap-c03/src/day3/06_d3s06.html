@@ -1,0 +1,137 @@
+<!-- ================= D3S06 MESSAGING SEMANTICS ================= -->
+<section class="sec" id="d3s06" data-title="Messaging semantics" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Messaging semantics: queues, topics, buses and streams, and what each one promises</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> pick the primitive by its promise: an <b>SQS queue</b> buffers work for one consumer group (standard is at-least-once with best-effort order, FIFO orders per <b>message group</b> and drops retried sends for <b>5 minutes</b>), an <b>SNS topic</b> copies each message to many subscribers, an <b>EventBridge bus</b> routes by content with rules, and a <b>Kinesis stream</b> keeps an ordered, replayable log per shard; nearly all of them deliver <b>at least once</b>, so consumers must be <b>idempotent</b>.</p>
+
+  <h3>Why it matters</h3>
+  <p>Decoupling is the default answer to "the order service fails when the email service is slow". But each service promises something different about <b>duplicates, order, fan-out and replay</b>, and the exam hides the deciding promise in one phrase: "exactly once", "in the order received", "several teams", "reprocess last week".</p>
+
+  <h3>Four shapes of messaging</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="36" width="26" height="24" rx="4" fill="#ED7100"/><rect class="bx" x="44" y="34" width="62" height="28" rx="5"/><rect x="50" y="40" width="10" height="16" rx="2" fill="#E7157B"/><rect x="64" y="40" width="10" height="16" rx="2" fill="#E7157B"/><rect x="78" y="40" width="10" height="16" rx="2" fill="#E7157B"/><path class="ln" d="M34,48 L42,48" marker-end="url(#va)"/><path class="ln" d="M106,48 L114,48" marker-end="url(#va)"/><rect x="116" y="36" width="26" height="24" rx="4" fill="#ED7100"/><text class="m" x="75" y="84" text-anchor="middle" font-size="10">one consumer group</text></svg></div><div><h4>Queue (SQS)</h4><p>Holds messages until a consumer <b>pulls and deletes</b> them. Workers compete; each message goes to one of them.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="36" width="26" height="24" rx="4" fill="#ED7100"/><circle cx="66" cy="48" r="16" fill="#E7157B"/><path class="ln" d="M34,48 L48,48" marker-end="url(#va)"/><path class="ln" d="M82,44 L114,20" marker-end="url(#va)"/><path class="ln" d="M82,48 L114,48" marker-end="url(#va)"/><path class="ln" d="M82,52 L114,76" marker-end="url(#va)"/><rect x="116" y="10" width="26" height="18" rx="3" fill="#ED7100"/><rect x="116" y="39" width="26" height="18" rx="3" fill="#ED7100"/><rect x="116" y="68" width="26" height="18" rx="3" fill="#ED7100"/></svg></div><div><h4>Topic (SNS)</h4><p><b>Pushes a copy</b> of each message to every subscriber (SQS, Lambda, HTTPS, email).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="8" y="36" width="26" height="24" rx="4" fill="#ED7100"/><rect x="46" y="30" width="44" height="36" rx="6" fill="#E7157B"/><text class="w" x="68" y="52" text-anchor="middle" font-size="10">rules</text><path class="ln" d="M34,48 L44,48" marker-end="url(#va)"/><path class="ln" d="M90,42 L114,22" marker-end="url(#va)"/><path class="ln" d="M90,54 L114,74" marker-end="url(#va)"/><rect x="116" y="12" width="26" height="18" rx="3" fill="#ED7100"/><rect x="116" y="66" width="26" height="18" rx="3" fill="#ED7100"/><text class="m" x="68" y="88" text-anchor="middle" font-size="10">match on content</text></svg></div><div><h4>Event bus (EventBridge)</h4><p><b>Rules</b> match fields of each JSON event and send matches to targets. AWS service and SaaS events arrive here too.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="10" y="16" width="130" height="22" rx="4"/><rect class="bx" x="10" y="52" width="130" height="22" rx="4"/><text class="m" x="16" y="31" font-size="9">shard 1</text><text class="m" x="16" y="67" font-size="9">shard 2</text><rect x="54" y="20" width="12" height="14" rx="2" fill="#8C4FFF"/><rect x="70" y="20" width="12" height="14" rx="2" fill="#8C4FFF"/><rect x="86" y="20" width="12" height="14" rx="2" fill="#8C4FFF"/><rect x="54" y="56" width="12" height="14" rx="2" fill="#8C4FFF"/><rect x="70" y="56" width="12" height="14" rx="2" fill="#8C4FFF"/><text class="m" x="75" y="90" text-anchor="middle" font-size="10">ordered log, re-readable</text></svg></div><div><h4>Stream (Kinesis Data Streams)</h4><p>An <b>append-only log</b> in shards. Reading deletes nothing; each consumer keeps its own position and can <b>re-read</b>.</p></div></div>
+  </div>
+
+  <div class="tw"><table class="t">
+    <tr><th></th><th>SQS standard / FIFO</th><th>SNS standard / FIFO</th><th>EventBridge (classic bus)</th><th>Kinesis Data Streams</th></tr>
+    <tr><td>Consumers</td><td>One group, competing workers</td><td>Many subscribers, each gets a copy</td><td>Up to 5 targets per rule, many rules</td><td>Many independent readers</td></tr>
+    <tr><td>Delivery</td><td>At least once / exactly-once processing</td><td>At least once / no duplicates to FIFO queues</td><td>At least once</td><td>At least once (consumers re-read after failures)</td></tr>
+    <tr><td>Order</td><td>Best effort / per message group</td><td>None / per message group</td><td>None</td><td>Per shard, by partition key</td></tr>
+    <tr><td>Keeps messages</td><td>60 s to 14 days (default 4 days), deleted when consumed</td><td>Standard: no, it pushes and retries. FIFO: optional archive of 1-365 days with replay</td><td>Only in an archive you create</td><td>24 hours (default) to 365 days</td></tr>
+    <tr><td>Filtering</td><td>None in the queue</td><td>Filter policy per subscription</td><td>Rich event patterns per rule</td><td>None in the stream</td></tr>
+  </table></div>
+
+  <h3>SQS: the message life cycle</h3>
+  <ol>
+    <li>A consumer calls <code>ReceiveMessage</code>. With <b>long polling</b> (<code>WaitTimeSeconds</code> up to <b>20 s</b>) the call waits for messages instead of returning empty, which cuts empty receives and cost.</li>
+    <li>The message stays in the queue but is hidden for the <b>visibility timeout</b> (default <b>30 s</b>, up to <b>12 h</b>).</li>
+    <li>The consumer finishes and calls <code>DeleteMessage</code>. If it crashes or is too slow, the message <b>becomes visible again</b> and another worker gets it. That is where duplicates come from.</li>
+    <li>After <b>maxReceiveCount</b> receives without a delete, the <b>redrive policy</b> moves the message to a <b>dead-letter queue (DLQ)</b>.</li>
+  </ol>
+  <div class="cmp"><div><h4>Standard queue</h4><ul>
+    <li><b>At-least-once</b> delivery; order is <b>best effort</b>.</li>
+    <li>Nearly unlimited throughput per API action.</li>
+  </ul></div><div><h4>FIFO queue</h4><ul>
+    <li><b>MessageGroupId</b> is mandatory; order is strict <b>within each group</b>, groups run in parallel.</li>
+    <li><b>Exactly-once processing:</b> a retried send with the same <b>MessageDeduplicationId</b> inside the <b>5-minute</b> window is accepted but not stored twice. Content-based deduplication uses a SHA-256 hash of the body instead.</li>
+    <li><b>300</b> API calls per second per action, <b>3,000</b> messages per second with batches of 10; high-throughput mode goes far higher (optional block).</li>
+  </ul></div></div>
+  <p><b>The rule that explains FIFO behavior:</b> while any message of a group is in flight, SQS returns <b>no other message from that group</b> until it is deleted or its visibility timeout expires. That is how order is kept, and why one slow or poisoned message stalls its whole group. Use one group per entity (order ID, account ID), not one group for everything.</p>
+  <div class="anim" id="a-d3s06-fifo"></div>
+
+  <h3>DLQs, redrive and fair queues</h3>
+  <ul>
+    <li>A DLQ must be in the <b>same account and Region</b> and of the <b>same type</b> as its source (FIFO source, FIFO DLQ). A <b>redrive allow policy</b> controls which queues may use it. You can redrive messages back to the source queue after fixing the bug.</li>
+    <li>AWS warns: <b>do not attach a DLQ to a FIFO queue</b> if moving one message out would break a sequence that must never break.</li>
+    <li><span class="chip v">Jul 2025</span> <b>Fair queues</b>: on a <b>standard</b> queue, set MessageGroupId to the tenant ID and SQS delivers quiet tenants' messages ahead of a noisy tenant's backlog. Consumers need no change.</li>
+    <li><span class="chip chg">Changed Aug 2025</span> Maximum message size is <b>1 MiB</b> (was 256 KiB) for both queue types. Above that, the Extended Client Library stores the body in S3 and sends a pointer (up to 2 GB).</li>
+  </ul>
+
+  <h3>SNS: fan-out and filtering</h3>
+  <ul>
+    <li><b>Fan-out:</b> publish once, subscribe one SQS queue per consuming service. Each service then has its own buffer, pace, retries and DLQ; a slow service cannot hold back the others.</li>
+    <li><b>Filter policies</b> on each subscription match message attributes (default) or the JSON body (<code>FilterPolicyScope=MessageBody</code>), so the billing queue gets only <code>"type": ["invoice"]</code>.</li>
+    <li><b>SNS FIFO</b> keeps order per message group and drops duplicates, but only for <b>SQS FIFO</b> subscribers. Standard queues can subscribe and receive no order and no group ID. A FIFO topic can also <b>archive</b> messages (1 to 365 days) and replay them to a subscription.</li>
+    <li><span class="chip chg">Changed Sep 2026</span> Topics accept up to 1 MiB if you set <code>MaximumMessageSize</code>; the default stays 256 KiB.</li>
+  </ul>
+
+  <h3>EventBridge: routing by content</h3>
+  <ul>
+    <li>A <b>rule</b> on a bus holds an <b>event pattern</b> (on <code>source</code>, <code>detail-type</code> or any field, with prefix, numeric and anything-but operators) and up to <b>5 targets</b>.</li>
+    <li>Failed deliveries are retried with backoff and jitter for <b>24 hours or 185 attempts</b> by default (both configurable per target). Then the event is <b>dropped unless the target has a DLQ</b>, which must be a <b>standard</b> SQS queue in the rule's Region. Permission and missing-resource errors are not retried; they go straight to the DLQ.</li>
+    <li><b>Archive and replay:</b> archive all or filtered events, then replay a time window onto the bus or chosen rules, for example after fixing a consumer bug.</li>
+    <li><span class="chip chg">Changed Jan 2026</span> Event payload limit <b>1 MB</b> (was 256 KB).</li>
+    <li><b>Pipes</b> connect one source (SQS, Kinesis, DynamoDB Streams, MQ, MSK) to one target with optional filter and enrichment; <b>Scheduler</b> runs one-time or recurring schedules with retries and a DLQ (optional block below).</li>
+  </ul>
+  <p>Cross-account and cross-Region routing, and the newer enhanced custom event bus, are the next section.</p>
+
+  <h3>Kinesis Data Streams as a messaging primitive</h3>
+  <ul>
+    <li>The producer sets a <b>partition key</b>; a hash of it picks the shard. <b>Same key, same shard, same order.</b> Choose a key with many values (device ID) so load spreads.</li>
+    <li>A shard serves <b>2 MB/s</b> of reads shared by all standard readers; <b>enhanced fan-out (EFO)</b> gives each registered consumer its own <b>2 MB/s per shard</b>, pushed over HTTP/2.</li>
+    <li>Retention <b>24 hours to 365 days</b>; a consumer can restart from any sequence number or timestamp, which is what "replay" means here. <span class="chip chg">Changed Oct 2025</span> Records up to <b>10 MiB</b> (was 1 MiB).</li>
+    <li>On-demand streams can use service-managed (AUTO) distribution, which <b>ignores your partition keys</b> and so drops per-key order. Analytics pipelines on Kinesis are Day 3, Streaming and batch pipelines.</li>
+  </ul>
+
+  <h3>Idempotency: the price of at-least-once</h3>
+  <p>SQS standard, SNS, EventBridge and every Lambda event source mapping (ESM) can deliver the same message twice. An <b>idempotent</b> consumer gives the same result however many times it runs. The usual design: take a <b>business key</b> (order ID, not the message ID, which changes when a producer resends), record it with a <b>conditional write</b> in DynamoDB, and skip or return the stored result if it already exists. The <b>Powertools for AWS Lambda idempotency utility</b> packages this pattern with a DynamoDB table (records expire after 1 hour by default).</p>
+  <div data-opt="Code: the Powertools idempotency utility (Python)">
+<pre><code>from aws_lambda_powertools.utilities.idempotency import (
+    DynamoDBPersistenceLayer, IdempotencyConfig, idempotent)
+
+persistence = DynamoDBPersistenceLayer(table_name="IdempotencyTable")
+config = IdempotencyConfig(event_key_jmespath="order_id")  # records expire after 1 hour by default
+
+@idempotent(config=config, persistence_store=persistence)
+def lambda_handler(event, context):
+    return charge_card(event["order_id"], event["amount"])</code></pre>
+  <p>The first call stores the result under a hash of <code>order_id</code>; a repeat within the expiry returns the stored result without charging again. For SQS batches, decorate the per-record function with <code>idempotent_function</code> instead.</p>
+  </div>
+  <p>FIFO deduplication does not remove this need: it covers only <b>producer retries within 5 minutes</b>, not a consumer that crashes after the side effect and before <code>DeleteMessage</code>.</p>
+
+  <h3>Lambda event source mapping options</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Setting</th><th>Applies to</th><th>What it does</th></tr>
+    <tr><td>ReportBatchItemFailures (partial batch response)</td><td>SQS, Kinesis, DynamoDB Streams, Kafka</td><td>The function returns only the failed record IDs; the rest count as done instead of being retried.</td></tr>
+    <tr><td>BisectBatchOnFunctionError</td><td>Streams</td><td>Splits a failing batch in two and retries each half, to isolate a poison record.</td></tr>
+    <tr><td>MaximumRetryAttempts, MaximumRecordAgeInSeconds</td><td>Streams</td><td>Default -1 retries until the record expires, blocking the shard. Cap them, and add an <b>OnFailure</b> destination (SQS, SNS, S3, Kafka).</td></tr>
+    <tr><td>MaximumConcurrency</td><td>SQS</td><td>Caps concurrent invokes (2-1,000) to protect a downstream database.</td></tr>
+  </table></div>
+  <p>For SQS triggers, AWS advises a queue visibility timeout of at least <b>six times</b> the function timeout and a <code>maxReceiveCount</code> of at least <b>5</b>; failures then end in the <b>queue's own DLQ</b>.</p>
+
+  <div class="anim" id="a-d3s06-chooser"></div>
+
+  <div data-opt="Deep dive: FIFO high throughput, Lambda scaling, Pipes and Scheduler">
+    <ul>
+      <li><b>FIFO high-throughput mode</b> partitions the queue by message group. It allows up to 70,000 transactions per second per action without batching (700,000 messages per second with batches) in N. Virginia, Oregon and Ireland, 19,000 in Ohio and Frankfurt and 2,400 by default elsewhere. It scales only if traffic spreads across many group IDs.</li>
+      <li><b>In flight:</b> a FIFO queue holds up to 120,000 in-flight messages (raised from 20,000 in Nov 2024). At the limit there is no error; receives simply slow down.</li>
+      <li><b>Lambda on SQS (default mode):</b> starts with 5 concurrent invokes, adds up to 300 per minute, up to 1,250 per mapping. With FIFO, concurrency can never exceed the number of active message groups. <b>Provisioned mode</b> (Nov 2025) adds dedicated pollers that scale faster (each handles 1 MB/s and up to 10 concurrent invokes) and cannot be combined with MaximumConcurrency.</li>
+      <li><b>DLQ retention:</b> standard queues keep the original enqueue timestamp when a message moves to the DLQ, so give the DLQ a longer retention than the source; FIFO queues reset it. <b>SNS FIFO</b> defaults to 300 messages per second per group and 3,000 per topic; high-throughput mode raises it.</li>
+      <li><b>ParallelizationFactor</b> (streams, 1-10) runs several batches per shard at once, still in order per partition key. <b>Batch sizes:</b> SQS default 10, standard queues up to 10,000, FIFO 10 (10,000 in provisioned mode); Kinesis and DynamoDB Streams default 100, up to 10,000. Batches above 10 need a batching window of at least 1 s.</li>
+      <li><b>EventBridge Pipes</b> keep stream order from Kinesis or DynamoDB Streams to the target, which a rule cannot. <b>EventBridge Scheduler</b> supports cron, rate and one-time schedules with flexible time windows; the default quota is 10 million schedules per Region.</li>
+      <li><b>Kinesis capacity modes:</b> on-demand starts at 4 MB/s in and scales automatically; On-demand Advantage (Nov 2025) adds warm throughput and allows 50 EFO consumers instead of 20.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>A strong default: producers publish to an <b>EventBridge bus or SNS topic</b>, each consuming service owns an <b>SQS queue</b> with a DLQ and an alarm on its depth, Lambda consumes with <b>partial batch responses</b>, and every handler is <b>idempotent on a business key</b>. Use FIFO only where order truly matters, Kinesis for replay or very high ordered throughput.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"FIFO means exactly-once end to end." FIFO drops <b>producer</b> retries inside 5 minutes; a consumer that fails before deleting still sees the message again.</li>
+    <li>"SNS FIFO to a standard queue keeps order." Order and deduplication hold only for FIFO queue subscribers.</li>
+    <li>"A FIFO queue can use a standard DLQ" or "an EventBridge rule can use a FIFO DLQ." SQS DLQs must match the source type; classic EventBridge DLQs must be standard queues.</li>
+    <li>"More shards keep my ordering." Order is per shard; it holds only while all records of one entity share a partition key.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "in order per customer" points to SQS FIFO with MessageGroupId = customer ID; "never processed twice" points to FIFO deduplication <b>plus</b> idempotent consumers; "several teams each need every event" points to SNS or EventBridge fan-out to per-team queues; "route by content" or "SaaS events" point to EventBridge; "reprocess past data" or "very high volume in order" point to Kinesis; "one tenant floods the queue" points to fair queues; "poison message" points to a DLQ, or bisect plus retry limits on streams.</li>
+    <li><b>Usual distractors:</b> a standard queue with a sequence number in the body; one FIFO group for all messages (no parallelism); SNS FIFO to standard queues; increasing visibility timeout to "prevent duplicates"; EventBridge archive when the stem needs per-key order.</li>
+    <li><b>Deciding detail:</b> who consumes (one group or many), whether order is <b>per entity</b>, and whether data must be <b>re-read later</b>.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>SNS plus SQS, or EventBridge, for fan-out?</dt><dd>EventBridge when routing depends on rich content, when AWS or SaaS events are sources, or when you want archive and replay. SNS when you need very high fan-out throughput, FIFO fan-out, or simple attribute filters. Both feed SQS queues the same way.</dd>
+    <dt>How do I choose a FIFO message group ID?</dt><dd>Use the smallest unit whose events must stay in order, usually an entity ID. More groups mean more parallel consumers and more throughput; one group serializes the whole queue.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain why an SQS FIFO queue can still deliver a message twice and what you do about it.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>FIFO deduplication works on the producer side: if a producer retries SendMessage with the same deduplication ID, or the same body with content-based deduplication, within 5 minutes, SQS accepts the call but stores the message once. On the consumer side the protection is the visibility timeout, not deduplication. If my worker charges the card and then crashes before DeleteMessage, the message becomes visible again after the timeout and the next receive returns it, still first in its group. A resend after more than 5 minutes is also stored as a new message. So the consumer must be idempotent: it records the order ID with a conditional write in DynamoDB, or uses the Powertools idempotency utility, and skips work it has already done.</div></div>
+  <div class="quiz" data-q="d3s06"></div>
+</section>

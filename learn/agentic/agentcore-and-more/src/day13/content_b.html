@@ -1,0 +1,268 @@
+<!-- ================= D13S4 CLAUDE CODE WORKFLOWS ================= -->
+<section class="sec" id="d13s4" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Claude Code workflows</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> reliable Claude Code work follows one loop (explore, plan, code against a check, review with fresh eyes, commit through a person), uses deterministic controls (hooks, deny rules, turn and budget caps) for rules that cannot bend, and runs parallel sessions in separate <span class="g" data-g="worktree">git worktrees</span>.</p>
+
+  <div class="callout claude"><b class="h">Claude lens: CCAR-F "Claude Code configuration and workflows"</b>Day 2 covered the configuration half: CLAUDE.md, settings scopes, permission order, hooks, subagents, skills, headless flags and the Agent SDK (<a href="day2.html#d2s11">Claude Code and the Agent SDK</a>). This section is the workflow half: how to sequence work, when to use plan mode, subagents and worktrees, and how to make a run safe to leave alone. Anthropic has since rewritten its best-practices guidance; both the classic and the current framing appear below.</div>
+
+  <h3>The loop: explore, plan, code, commit</h3>
+  <p>Anthropic's 2025 guidance named the loop "explore, plan, code, commit"; that blog URL now redirects to the current docs page, which reframes it as "tell Claude what it can't see, give it a check to run, enforce the rules that can't have exceptions". The steps still map onto current features:</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Step</th><th>What you do</th><th>Claude Code feature (Dec 2026)</th></tr>
+    <tr><td class="nw">1 Explore</td><td>Let Claude read the relevant code before it changes anything; keep long searches out of the main conversation</td><td>"use a subagent to investigate how our auth system handles token refresh"; built-in Explore subagent (read-only)</td></tr>
+    <tr><td class="nw">2 Plan</td><td>Agree the approach. If you do not know what you want yet, have Claude interview you and write a spec</td><td>Plan mode: <code>claude --permission-mode plan</code>, Shift+Tab or <code>/plan</code>; Ctrl+G edits the plan. "Interview me until you could write the spec, then write it to SPEC.md"</td></tr>
+    <tr><td class="nw">3 Code against a check</td><td>Give Claude something to run that says whether it is done, and ask for evidence (the command and its output)</td><td>"write a failing test that reproduces it, then fix it"; <code>/goal all tests in tests/auth pass</code>; a <code>Stop</code> hook; <code>/verify</code></td></tr>
+    <tr><td class="nw">4 Review</td><td>A reviewer that has not seen the reasoning checks the diff against the spec, for correctness, not style</td><td>"use a subagent to review the diff against SPEC.md ... skip style"; or a second session; <code>/code-review</code></td></tr>
+    <tr><td class="nw">5 Commit</td><td>Commit or open a pull request; a person approves the merge</td><td>Branch protection and human approval are the "last word" in Anthropic's deterministic column</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d13loop"></div>
+
+  <h3>Test-driven loops</h3>
+  <p>The strongest check is a test that fails first. Ask for the failing test, confirm it fails for the right reason, then let Claude implement until it passes. A good prompt names the symptom, the place to look and the check: <i>"users report login fails after the session times out. look at token refresh in src/auth/, write a failing test that reproduces it, then fix it"</i>. Without a check, Claude stops when the work <i>looks</i> done, and you become the test suite.</p>
+
+  <h3>Deterministic vs model-decided controls</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Question</th><th>Claude decides (non-deterministic)</th><th>You configure (deterministic)</th></tr>
+    <tr><td class="nw">What to do</td><td>Your prompt, CLAUDE.md, skills Claude picks</td><td>Hooks; skills only you can start</td></tr>
+    <tr><td class="nw">What it can touch</td><td>Auto mode's classifier</td><td>Deny rules, sandbox in strict mode, managed settings</td></tr>
+    <tr><td class="nw">When it is done</td><td>A request for evidence, <code>/goal</code>, <code>/code-review</code></td><td>Tests, typecheck, a <code>Stop</code> hook, CI</td></tr>
+    <tr><td class="nw">How much it spends</td><td>Effort level</td><td><code>--max-turns</code>, <code>--max-budget-usd</code>, a spend limit</td></tr>
+    <tr><td class="nw">Who has the last word</td><td>Claude's summary</td><td>Branch protection, a person approving the merge</td></tr>
+  </table></div>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c">// .claude/settings.json: Claude cannot finish while tsc fails</span>
+{
+  "hooks": {
+    "Stop": [{
+      "hooks": [{ "type": "command",
+        "command": "pnpm tsc --noEmit 1&gt;&amp;2 || exit 2" }]
+    }]
+  }
+}</code></pre>
+  </div><div>
+  <ul>
+    <li>Exit 2 blocks the stop; stderr (the compiler errors) goes back to Claude as the reason to keep working.</li>
+    <li>After eight blocked stops in a row with no tool call in between, Claude Code ends the turn anyway (<code>CLAUDE_CODE_STOP_HOOK_BLOCK_CAP</code> raises the cap).</li>
+    <li><code>prompt</code> and <code>agent</code> hooks ask another model, so they are not deterministic; enforce with <code>command</code>, <code>http</code> or <code>mcp_tool</code> hooks.</li>
+    <li>Anthropic's rule of thumb: if you keep adding emphasis to a CLAUDE.md line and Claude still misses it, the line belongs in a hook.</li>
+  </ul>
+  </div></div>
+
+  <h3>Parallel sessions with worktrees</h3>
+  <ul>
+    <li><b><code>claude -w feature-auth</code></b> (or <code>--worktree</code>) starts a session in a new git worktree: a separate checkout on its own branch, so two sessions cannot overwrite each other's edits. The repository needs at least one commit.</li>
+    <li><b><code>.worktreeinclude</code></b> at the repo root lists small gitignored files (such as <code>.env</code>) to copy into each worktree. Keep install commands in CLAUDE.md so Claude can set up a fresh checkout.</li>
+    <li><b>Cleanup</b>: an unnamed worktree with a clean <code>git status</code> and no new commits can be removed on exit; a <code>claude -p --worktree</code> run is yours to remove (<code>git worktree remove &lt;path&gt;</code>).</li>
+    <li><b><code>/batch &lt;change&gt;</code></b> splits one large mechanical change into 5 to 30 units, each in its own worktree, each opening a pull request after you approve the plan.</li>
+    <li><b>Writer and reviewer</b>: a second session in the same checkout reviews a file it did not watch being written.</li>
+  </ul>
+
+  <h3>Runs nobody is watching</h3>
+  <p>Before leaving a run alone, answer Anthropic's five questions: what does done look like (a goal, a spec, a failing test); can it check its own work; what may it touch (permission rules, <code>dontAsk</code>, the sandbox, a worktree, one branch); what stops it (<code>--max-turns</code>, <code>--max-budget-usd</code>); and where does the result go and who signs off.</p>
+<pre class="cp"><code><span class="c"># A fan-out loop: one headless run per file, tools pre-approved, everything else refused</span>
+for file in $(cat files.txt); do
+  claude --bare -p "Migrate $file to the new logger API and commit. Reply OK or FAIL." \
+    --allowedTools "Read,Edit,Bash(git add *),Bash(git commit *)" \
+    --permission-mode dontAsk \
+    --max-turns 20
+done
+<span class="c"># Try three files first, fix the prompt, then run the rest.</span></code></pre>
+  <ul>
+    <li><b>Triggers</b>: <code>/loop 15m &lt;prompt&gt;</code> repeats inside an open session; <code>/schedule</code> creates a cloud scheduled task (needs a claude.ai login, so not available on Bedrock credentials alone). Protect <code>main</code> with a branch rule the task cannot bypass first.</li>
+    <li><b>CI</b>: <code>claude -p</code> in a job, or the <code>anthropics/claude-code-action@v1</code> GitHub Action (Day 2 covers its setup and the <code>--bare</code> security note).</li>
+    <li><b>Auto mode in scripts</b>: <code>--permission-mode auto</code> works with <code>-p</code>; a classifier block denies that one action and the run continues.</li>
+  </ul>
+
+  <h3>Advice you can stop following <span class="chip chg">Changed 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Old advice</th><th>Current guidance</th></tr>
+    <tr><td class="nw">Manage the context window aggressively</td><td>Most current models have a 1M-token window and compaction is automatic. <code>/clear</code> between unrelated tasks is still worth it</td></tr>
+    <tr><td class="nw">IMPORTANT or ALL CAPS in CLAUDE.md</td><td>Plain wording works; a rule that cannot bend becomes a hook or deny rule</td></tr>
+    <tr><td class="nw">"think hard" for better answers</td><td>Effort is the control (<code>/effort high</code>); <code>ultrathink</code> still asks for deeper reasoning on one turn</td></tr>
+    <tr><td class="nw">Describe the architecture in CLAUDE.md</td><td>Claude reads the repo. Write down only what it cannot see: commands, gotchas, conventions</td></tr>
+    <tr><td class="nw">Delegate to a subagent for a better answer</td><td>Delegation does not improve the answer; a fresh reviewer helps because it has not seen your reasoning</td></tr>
+  </table></div>
+
+  <div class="callout claude"><b class="h">Claude lens: exam traps</b><ul>
+    <li>"Review the approach before any file changes" = plan mode, not a CLAUDE.md line.</li>
+    <li>"Two features at once without edit collisions" = one session per git worktree.</li>
+    <li>"Claude says done but tests fail" = give it a check: a failing test first, a Stop hook, or <code>/goal</code>.</li>
+    <li>"Independent review of generated code" = a subagent or second session that did not write it, prompted against the spec.</li>
+    <li>"Safe unattended batch" = <code>-p</code> plus <code>--allowedTools</code>, <code>dontAsk</code>, <code>--max-turns</code>, output a person reviews.</li>
+  </ul></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Plan mode makes Claude read-only."</b> File-tool edits wait for approval, but a shell command run while planning can still change files.</li>
+    <li><b>"A reviewer subagent catches everything."</b> A reviewer told to find problems always finds something; ask for gaps that affect correctness and skip style, or you will add needless code.</li>
+    <li><b>"Worktrees share my .env and node_modules."</b> A worktree is a fresh checkout: gitignored files are missing until <code>.worktreeinclude</code> copies them, and dependencies need installing.</li>
+    <li><b>"Correct it a third time."</b> After two failed corrections, <code>/clear</code> and write a better prompt; the conversation already holds two wrong attempts.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: making Claude Code reliable for a team</summary><div class="in"><p>"We run the same loop every time: Claude explores, proposes a plan we approve, writes a failing test, implements until it passes and shows us the output, then a separate reviewer checks the diff against the spec before a person merges. The rules that must never break are hooks and deny rules in the committed settings file, not sentences in CLAUDE.md. Parallel work goes in separate worktrees, and anything unattended gets a turn cap, a budget cap and a pull request at the end."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>When is plan mode overkill?</dt><dd>For small, clear changes. Use it when the change spans files, touches unfamiliar code, or when you would otherwise review the work after the fact.</dd>
+    <dt>How many parallel sessions make sense?</dt><dd>As many as you can review. The constraint is your review time, not the tool: each worktree ends in a diff someone must read.</dd>
+    <dt>Does this work on Bedrock?</dt><dd>Yes for the CLI loop, hooks, subagents, worktrees and headless runs. Cloud scheduled tasks need a claude.ai login.</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Lab: explore-plan-code-review on Bedrock" data-min="20">
+    <p class="small">Copy-paste only, in a sandbox AWS account and a throwaway git repo with at least one commit and a test command. IAM: <code>bedrock:InvokeModel</code>, <code>bedrock:InvokeModelWithResponseStream</code>, <code>bedrock:ListInferenceProfiles</code>, <code>bedrock:GetInferenceProfile</code>. Cost: a few dollars of tokens. Cleanup: <code>git worktree remove</code> each worktree and delete the branches.</p>
+<pre class="cp"><code>export CLAUDE_CODE_USE_BEDROCK=1 AWS_REGION=us-east-1     <span class="c"># credentials from your SSO profile</span>
+claude -w rate-limit --permission-mode plan             <span class="c"># 1-2: explore and plan in a new worktree</span>
+<span class="c">#   "Interview me until you could write the spec for a rate limiter, then write SPEC.md"</span>
+<span class="c">#   approve the plan; then: "write failing tests for SPEC.md, show me they fail, then implement"</span>
+<span class="c"># 3: add the Stop hook from this section to .claude/settings.json in the worktree</span>
+<span class="c"># 4: in the same session: "use a subagent to review the diff against SPEC.md,</span>
+<span class="c">#    report gaps that affect correctness and skip style"</span>
+<span class="c"># 5: commit on the branch; open a PR; a person merges</span></code></pre>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: walk through the explore-plan-code-commit loop and name the Claude Code feature for each step.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Explore: ask Claude (or a subagent such as Explore) to read the relevant code so long searches stay out of the main context. Plan: plan mode (Shift+Tab, /plan or --permission-mode plan) to agree the approach; for fuzzy work, have Claude interview you and write SPEC.md. Code against a check: a failing test first, then implement until it passes, enforced with a Stop hook or /goal, and ask for the command output as evidence. Review: a subagent or second session that did not write the code checks the diff against the spec for correctness, skipping style. Commit: commit or open a pull request and have a person approve the merge, protected by branch rules. Parallel work goes in separate worktrees (claude -w).</div></div>
+  <div class="quiz" data-q="d13s4"></div>
+</section>
+
+<!-- ================= D13S5 CURSOR ================= -->
+<section class="sec" id="d13s5" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Cursor</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Cursor (its docs now call the product Grok Build) is a VS Code-based editor with an Agents Window and a Terminal UI; team guidance goes in <span class="g" data-g="cursorrule"><code>.cursor/rules/*.mdc</code></span> files with four activation types, MCP in <code>.cursor/mcp.json</code>, autonomy in run modes, long work in Cloud Agents, and data handling in <span class="g" data-g="privmode">Privacy Mode</span>.</p>
+
+  <div class="callout mis"><b class="h">Naming, as of Dec 2026 <span class="chip chg">Changed 2026</span></b>cursor.com still markets "Cursor" and links the download; <code>cursor.com/docs</code> redirects to <code>docs.grok.com/build</code>, where every page says "Grok Build" (the Terminal UI command is <code>grok</code>). File names and paths still start with <code>.cursor</code>. This guide says "Cursor" and quotes the docs' own names where they matter.</div>
+
+  <h3>Rules: four ways a rule gets into context</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Type in the UI</th><th class="nw">Front matter</th><th>Included when</th></tr>
+    <tr><td class="nw">Always Apply</td><td class="nw"><code>alwaysApply: true</code></td><td>Every chat session (description and globs ignored)</td></tr>
+    <tr><td class="nw">Apply to Specific Files</td><td class="nw"><code>globs: src/components/**/*.tsx</code></td><td>A matching file is in context</td></tr>
+    <tr><td class="nw">Apply Intelligently</td><td class="nw"><code>description: ...</code></td><td>The agent reads the description and decides it is relevant</td></tr>
+    <tr><td class="nw">Apply Manually</td><td class="nw">none of the above</td><td>You @-mention it in chat (<code>@my-rule</code>)</td></tr>
+  </table></div>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c"># .cursor/rules/api.mdc   (.mdc required; plain .md is ignored here)</span>
+---
+description: RPC service conventions for the backend
+alwaysApply: false
+---
+- One service per file under src/services/
+- Validate inputs at the service boundary
+- Return {code, message} errors, never raw strings
+- Read @service-template.ts before creating a service</code></pre>
+  </div><div>
+  <ul>
+    <li><b>Kinds of rule</b>: Project Rules (in the repo), User Rules (your global preferences), <b>Team Rules</b> (dashboard, Team and Enterprise plans, can be enforced so members cannot switch them off) and AGENTS.md (root and nested folders; the more specific file wins).</li>
+    <li><b>Precedence</b>: Team, then Project, then User; all apply, earlier sources win on conflict.</li>
+    <li><b>Size</b>: keep each rule under 500 lines; reference files with <code>@file</code> rather than pasting them (the file is read with tools, not inlined).</li>
+    <li>Rules do not affect Tab completion. The Terminal UI also reads <code>.claude/rules/</code> and <code>.grok/rules/</code> Markdown for compatibility.</li>
+  </ul>
+  </div></div>
+
+  <h3>Run modes: how much runs without asking</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Mode</th><th>What runs without asking</th><th class="nw">Use when</th></tr>
+    <tr><td class="nw">Auto-review</td><td>Allowlisted calls run; other shell commands run in the sandbox when they can; anything else goes to a classifier on the vendor backend</td><td class="nw">Default for most people</td></tr>
+    <tr><td class="nw">Allowlist</td><td>Only allowlisted actions; optional sandbox for shell</td><td class="nw">Deterministic, few prompts</td></tr>
+    <tr><td class="nw">Run Everything</td><td>Every tool call, no sandbox, no classifier</td><td class="nw">Disposable environments only</td></tr>
+  </table></div>
+  <p class="small">The docs warn: "Auto-review is not a security boundary" because the classifier can make mistakes. Enterprise admins add enforcement hooks, sensitive-file rules, <code>.cursor</code> directory protection (agents cannot change the repo's rules and settings) and an MCP allowlist.</p>
+
+  <div class="anim" id="a-d13review"></div>
+
+  <h3>MCP, Cloud Agents, models</h3>
+  <ul>
+    <li><b>MCP</b>: project <code>.cursor/mcp.json</code> and global <code>~/.cursor/mcp.json</code>; stdio, SSE and Streamable HTTP; tools, prompts, resources, roots, elicitation and MCP Apps. Values interpolate <code>${env:NAME}</code> and <code>${workspaceFolder}</code>. Hosted Cloud Agents do not read your home-folder <code>mcp.json</code>; they use servers set in the web app and the team's.</li>
+    <li><b><span class="g" data-g="cloudagent">Cloud Agents</span></b> (older name: background agents): each runs in its own VM with a full repo, works on a branch, tests itself and opens a PR with screenshots or video. Start them from the editor, the web, Slack or a phone. They are the only feature that stores code (encrypted copies of the repositories they work on); leave them off if policy forbids code storage.</li>
+    <li><b>Models</b>: the home page lists models from OpenAI, Anthropic, Gemini, SpaceXAI and Cursor's own. <span class="g" data-g="byok">Your own keys</span> work for OpenAI, Anthropic, Google, Azure OpenAI and AWS Bedrock chat models (Tab keeps the built-in models). On Teams and Enterprise plans, a Token Rate of $0.25 per million tokens still applies to eligible third-party requests with your own key <span class="chip v">as of Dec 2026</span>.</li>
+    <li><b>Bedrock</b>: a cross-account IAM role with an External ID, then a per-user toggle; only explicit Bedrock model IDs route to your account (<a href="#d13s7">Running coding agents on Bedrock</a>).</li>
+  </ul>
+
+  <h3>Privacy Mode and data</h3>
+  <ul>
+    <li><b>Privacy Mode</b> routes requests under zero-data-retention agreements with model providers, so code is not used for training. On by default for Enterprise; a team admin can enforce it, and the MDM "Allowed Team IDs" policy stops developers signing in to personal accounts on company laptops.</li>
+    <li><b>Exceptions</b>: requests with your own API keys are outside the vendor's zero data retention; Claude Fable models need admin approval of Anthropic's data retention before use.</li>
+    <li><b>Enterprise extras</b>: SAML SSO, SCIM, model access control, audit logs, OpenTelemetry export, an AI Code Tracking API with per-commit AI usage, US data residency, customer managed encryption keys.</li>
+  </ul>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Put plain Markdown rules in .cursor/rules."</b> The Agents Window ignores <code>.md</code> files there; project rules must be <code>.mdc</code> with front matter, or use AGENTS.md.</li>
+    <li><b>"Turning on the Bedrock toggle sends everything to Bedrock."</b> Only requests with an explicit Bedrock model ID do; standard model names and Auto still use the vendor's providers.</li>
+    <li><b>"Privacy Mode covers our own API keys."</b> It does not; those requests follow your provider's terms.</li>
+    <li><b>"Auto-review is a sandbox."</b> The sandbox confines shell commands; the classifier is a model judgment and not a security boundary.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: Cursor in a regulated team</summary><div class="in"><p>"Turn on Privacy Mode and enforce it for the team, block personal accounts with the Allowed Team IDs policy, and set run modes to Auto-review or Allowlist. Put conventions in committed <code>.mdc</code> rules or AGENTS.md, and the non-negotiables in enforced Team Rules plus deny hooks. If you want inference billed and logged in your AWS account, configure the Bedrock role and tell developers to pick the Bedrock model IDs; Cloud Agents stay off until security approves code storage."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Does Cursor read CLAUDE.md?</dt><dd>The Terminal UI reads <code>.claude/rules/</code> Markdown for compatibility. For the editor, the portable choice is AGENTS.md, which it reads in the root and in subfolders.</dd>
+    <dt>Can admins see who used AI for which commit?</dt><dd>Enterprise has an AI Code Tracking API (per-commit AI usage metrics) and AI attribution in git blame.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain the four Cursor rule types and the one thing the Bedrock integration does not change.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Project rules are .mdc files in .cursor/rules with front matter. alwaysApply true = always included; globs = auto-attached when a matching file is in context; description only = the agent decides when relevant; none = manual, only when you @-mention it. Team Rules from the dashboard can be enforced and take precedence over project and user rules; AGENTS.md works as a plain alternative. With Bedrock configured (a cross-account role plus a per-user toggle), only requests with explicit Bedrock model IDs go to your account; prompts are still built on the vendor's backend, and standard model names and Auto still use the vendor's providers.</div></div>
+  <div class="quiz" data-q="d13s5"></div>
+</section>
+
+<!-- ================= D13S6 OPENAI CODEX AND GITHUB COPILOT ================= -->
+<section class="sec" id="d13s6" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>OpenAI Codex and GitHub Copilot</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Codex separates <span class="g" data-g="codexsandbox">sandbox mode</span> (what it can technically do) from approval policy (when it asks) and reads an AGENTS.md chain; Copilot reads <span class="g" data-g="copilotinstr"><code>.github/copilot-instructions.md</code></span>, path-specific instruction files and AGENTS.md, and now runs agent sessions in the cloud that open pull requests, review code and fix CI.</p>
+
+  <h3>Codex: two layers of control</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Intent</th><th class="nw">Flags</th><th>Effect</th></tr>
+    <tr><td class="nw">Auto (preset)</td><td class="nw"><code>--sandbox workspace-write --ask-for-approval on-request</code></td><td>Reads, edits and runs commands in the workspace; asks to write outside it or use the network</td></tr>
+    <tr><td class="nw">Read-only</td><td class="nw"><code>--sandbox read-only --ask-for-approval on-request</code></td><td>Chat and plan without changes</td></tr>
+    <tr><td class="nw">Read-only CI</td><td class="nw"><code>--sandbox read-only --ask-for-approval never</code></td><td>Never asks; stays inside the read-only sandbox</td></tr>
+    <tr><td class="nw">Auto-review</td><td class="nw"><code>-c approvals_reviewer=auto_review</code></td><td>Same sandbox; eligible approval requests go to a reviewer agent instead of you</td></tr>
+    <tr><td class="nw">Full access</td><td class="nw"><code>--dangerously-bypass-approvals-and-sandbox</code> (<code>--yolo</code>)</td><td>No sandbox, no approvals: only inside a container you treat as the boundary</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Sandbox</b>: enforced by the OS (Seatbelt on macOS, bwrap plus seccomp on Linux, MXC on Windows). Network is off by default; writes stay in the workspace; <code>.git</code>, <code>.codex</code>, <code>.agents</code> and <code>.aws</code> inside it are read-only.</li>
+    <li><b>Web search</b> defaults to a cached OpenAI index rather than live pages, to reduce prompt-injection exposure; <code>--search</code> makes it live.</li>
+    <li><b>Non-interactive</b>: <code>codex exec --sandbox workspace-write</code>. Telemetry through OpenTelemetry is opt-in, with prompt text redacted by default.</li>
+    <li><b>Codex Cloud</b>: tasks run in OpenAI-managed containers; in the documented (legacy) model, a setup phase with network installs dependencies, then the agent phase runs offline unless you allow internet access, and secrets exist only during setup.</li>
+    <li><span class="chip chg">Changed 2026</span> <code>approval_policy = "untrusted"</code> is no longer supported and can stop the client starting; mark a project untrusted with <code>trust_level = "untrusted"</code> instead.</li>
+  </ul>
+
+  <h3>Codex reads an AGENTS.md chain</h3>
+<pre class="cp"><code><span class="c"># Built once per run, concatenated root-down (later = closer = wins on conflict)</span>
+~/.codex/AGENTS.override.md  or  ~/.codex/AGENTS.md      <span class="c"># global: first non-empty one</span>
+&lt;repo&gt;/AGENTS.md                                         <span class="c"># project root</span>
+&lt;repo&gt;/services/payments/AGENTS.override.md              <span class="c"># replaces AGENTS.md in that folder</span>
+<span class="c"># limit: project_doc_max_bytes = 32 KiB by default; project_doc_fallback_filenames adds names</span>
+<span class="c"># a "## Code Review Rules" section steers Codex code review on GitHub pull requests</span></code></pre>
+
+  <h3>GitHub Copilot: instructions and agents</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">File</th><th>Scope</th></tr>
+    <tr><td class="nw"><code>.github/copilot-instructions.md</code></td><td>Every request in the repository</td></tr>
+    <tr><td class="nw"><code>.github/instructions/NAME.instructions.md</code></td><td>Requests about files matching the path in the file; combined with the repo-wide file</td></tr>
+    <tr><td class="nw"><code>AGENTS.md</code> (anywhere)</td><td>Agents; the nearest one in the directory tree wins. A single root <code>CLAUDE.md</code> or <code>GEMINI.md</code> also works</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Copilot in the cloud</b> <span class="chip chg">Changed 2026</span>: an agent session researches, plans and implements in a cloud sandbox, a GitHub Actions runner or a remote environment, and opens a pull request. Start it from github.com/copilot, an issue or PR panel, or a repository's Agents tab; cloud sandbox sessions continue in the Copilot app, VS Code, the CLI or Mobile. Older docs call this the coding agent or Copilot cloud agent.</li>
+    <li><b>Around the PR</b>: Copilot code review; Agent Merge ("Watch and fix" failed workflows, conflicts and review feedback); automations on schedules or repo events; GitHub Agentic Workflows (Markdown tasks run as Actions, with Copilot or another coding agent); code scanning alerts can be assigned to Copilot.</li>
+    <li><b>Customise</b>: custom instructions, custom agents, agent skills, MCP servers, hooks, connectors and content exclusions. Without write access a session is read-only.</li>
+    <li><b>Models</b>: OpenAI, Anthropic (Claude Haiku, Sonnet, Opus and Fable families), Google, Microsoft, Moonshot and xAI models. Claude Fable 5.x and Opus 5.6 retain prompts by default for Anthropic's safety classifiers; the other Claude models run under zero data retention <span class="chip v">as of Dec 2026</span>.</li>
+  </ul>
+
+  <h3>Where does this rule go?</h3>
+  <div id="w-d13rules"></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Need</th><th class="nw">Kiro</th><th class="nw">Claude Code</th><th class="nw">Cursor</th><th class="nw">Codex</th><th class="nw">Copilot</th></tr>
+    <tr><td class="nw">Repo-wide rules</td><td class="nw"><code>.kiro/steering/</code></td><td class="nw"><code>CLAUDE.md</code></td><td class="nw"><code>.cursor/rules/*.mdc</code></td><td class="nw"><code>AGENTS.md</code></td><td class="nw"><code>.github/copilot-instructions.md</code></td></tr>
+    <tr><td class="nw">Rules for some paths</td><td class="nw"><code>fileMatch</code></td><td class="nw"><code>.claude/rules/</code> <code>paths:</code></td><td class="nw"><code>globs:</code></td><td class="nw">nested AGENTS.md</td><td class="nw"><code>*.instructions.md</code></td></tr>
+    <tr><td class="nw">Read AGENTS.md?</td><td class="nw">Yes, always</td><td class="nw">Only without CLAUDE.md</td><td class="nw">Yes, nested</td><td class="nw">Native</td><td class="nw">Yes, nearest</td></tr>
+    <tr><td class="nw">MCP config</td><td class="nw"><code>.kiro/settings/mcp.json</code></td><td class="nw"><code>.mcp.json</code></td><td class="nw"><code>.cursor/mcp.json</code></td><td class="nw"><code>config.toml</code></td><td class="nw">repo / personal settings</td></tr>
+    <tr><td class="nw">Hard block</td><td class="nw">Pre Tool Use hook, permissions</td><td class="nw">deny rule, hook</td><td class="nw">hooks, allowlist</td><td class="nw">sandbox, approvals</td><td class="nw">hooks, policies</td></tr>
+    <tr><td class="nw">Headless</td><td class="nw"><code>kiro-cli chat --no-interactive</code></td><td class="nw"><code>claude -p</code></td><td class="nw"><code>grok</code> TUI headless</td><td class="nw"><code>codex exec</code></td><td class="nw">Copilot CLI, Actions</td></tr>
+  </table></div>
+  <p class="small">The portable baseline for a mixed-tool team is one AGENTS.md at the root (plus nested ones), with tool-specific files that import or extend it. Claude Code's CLAUDE.md can import AGENTS.md with <code>@AGENTS.md</code> (Day 2).</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Approval policy never means unsafe."</b> It means no prompts; the sandbox mode still decides what can happen. <code>read-only</code> plus <code>never</code> is a safe CI setting; <code>danger-full-access</code> plus <code>never</code> is not.</li>
+    <li><b>"Nested AGENTS.md files override each other."</b> In Codex they concatenate root-down, so the closest file is read last and wins on conflict; only <code>AGENTS.override.md</code> replaces the file in its own folder.</li>
+    <li><b>"Copilot only completes code."</b> It now runs agent sessions, reviews PRs, fixes failing checks and runs scheduled automations.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: Codex and Copilot next to Kiro and Claude Code</summary><div class="in"><p>"All of these now plan, edit, run tests and open pull requests; the differences are in control and placement. Codex gives you an OS sandbox with network off by default plus a separate approval policy. Copilot sits inside GitHub, so it is natural for issue-to-PR work, review and fixing CI. For a team that mixes tools, we keep one AGENTS.md as the shared rules, add each tool's file only where it adds something, and put the hard limits in hooks, sandboxes and branch protection."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can Copilot use Claude?</dt><dd>Yes: several Claude models are in Copilot's model list; admins enable models, and some (Fable, Opus 5.6) have different data retention.</dd>
+    <dt>Can Codex run on Bedrock?</dt><dd>AWS's Bedrock Managed Agents for OpenAI preview runs the Codex harness. Pointing the Codex CLI at your own Bedrock models was not verified for this guide.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: what are Codex's two control layers, and which files does Copilot read for instructions?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Codex has a sandbox mode (read-only, workspace-write or danger-full-access: what commands can technically do, with network off by default and writes limited to the workspace) and an approval policy (on-request or never: when it stops to ask, optionally routed to an Auto-review agent). The default Auto preset is workspace-write plus on-request; CI uses read-only plus never. Copilot reads .github/copilot-instructions.md for the whole repo, .github/instructions/NAME.instructions.md for matching paths, and AGENTS.md files (nearest wins), or a single root CLAUDE.md or GEMINI.md.</div></div>
+  <div class="quiz" data-q="d13s6"></div>
+</section>

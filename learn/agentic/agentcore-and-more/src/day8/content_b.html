@@ -1,0 +1,171 @@
+<!-- ================= D8S5 DATA ANALYST AND VOICE ================= -->
+<section class="sec" id="d8s5" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Data analyst and voice agents</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the data analyst guidance finds the right dataset by meaning in <span class="g" data-g="s3vec">S3 Vectors</span>, queries it with SQL on Athena and charts the result; the voice references keep one bidirectional WebSocket open to a Runtime session where <span class="g" data-g="bidi">BidiAgent</span> streams audio to Nova 2.5 Sonic.</p>
+
+  <h3>Data analyst: the AWS Guidance in 11 steps</h3>
+  <div id="dg-d8data"></div>
+  <div class="two"><div>
+    <h4>Prepare the data (admin, offline)</h4>
+    <ol>
+      <li>Upload Parquet files to S3; an S3 event triggers a Lambda that reads the schema and creates Glue tables for Athena.</li>
+      <li>Upload JSON metadata (descriptions, dimensions, keywords); a Lambda embeds it with a Bedrock model and indexes it in S3 Vectors.</li>
+    </ol>
+  </div><div>
+    <h4>Answer a question (user, online)</h4>
+    <ol>
+      <li>The React app (S3, CloudFront with WAF) signs the user in with Cognito through the Amplify libraries.</li>
+      <li>The app sends the question and the Cognito token directly to a Strands agent on Runtime.</li>
+      <li>The agent searches S3 Vectors for the datasets closest in meaning, runs SQL on Athena, and passes the results to a Claude model on Bedrock to explain them and write Python for a chart.</li>
+    </ol>
+  </div></div>
+  <ul>
+    <li><b>Why vectors for discovery</b>: users ask "churn by region", the table is called <code>cust_attr_q3</code>. Embedding the metadata, not the rows, finds the table cheaply.</li>
+    <li><b>Running the chart code</b>: the Guidance has the model write the Python. To execute generated code safely, run it in AgentCore Code Interpreter rather than in the agent's own process (our suggestion; Day 5).</li>
+    <li><b>Many tenants on one data lake</b>: AWS has a blog on multi-tenant analytics with AgentCore and AWS Lake Formation. Lake Formation permissions decide which tables, columns and rows each caller can read, so the SQL the model writes cannot reach another tenant's data.</li>
+  </ul>
+
+  <h3>Voice: one stream, both directions</h3>
+  <div id="dg-d8voice"></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Reference</th><th>What it shows</th></tr>
+    <tr><td class="nw"><code>sample-nova-sonic-websocket-agentcore</code></td><td>Nova 2.5 Sonic with a Strands BidiAgent on Runtime, a React and Cloudscape web client over WebSocket</td></tr>
+    <tr><td class="nw"><code>sample-vonage-serverless-sonic</code></td><td>Phone calls through Runtime bidirectional streaming, replacing WebSocket servers you would run on EC2, ECS or EKS</td></tr>
+    <tr><td class="nw">AWS Solution: voice AI in-app ordering</td><td>Persistent WebSockets and asynchronous tool calls, so the agent keeps talking while an order lookup runs</td></tr>
+    <tr><td class="nw">Guidance: agentic vehicle experience</td><td>Runtime handles WebSockets, SigV4 and session multiplexing; Nova 2 Sonic speaks; Claude Sonnet 4.6 is the supervisor for hard questions</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d8voice"></div>
+
+  <div class="callout tip"><b class="h"><span class="g" data-g="s2s">Speech-to-speech or cascade?</span></b>Speech-to-speech (Sonic with BidiAgent) has the shortest turns and handles barge-in. A cascade (speech-to-text, a text agent, text-to-speech) lets you use any text model and log the exact text. Many teams pair the two: a Sonic front end hands hard questions to a text agent as a tool.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Text-to-SQL means the model sees the whole database."</b> It sees metadata and the rows a query returns. Permissions in Lake Formation and Athena decide what a query can read.</li>
+    <li><b>"Voice needs our own WebSocket fleet."</b> Runtime holds the bidirectional stream per session; the Vonage sample replaces self-run servers.</li>
+    <li><b>"A voice session is one long connection."</b> Nova Sonic connections end at 8 minutes; BidiAgent reconnects and replays history, so design tools to be safe on replay.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: analytics and voice agents</summary><div class="in"><p>"For analytics, the agent first finds the right dataset by meaning, then writes SQL against Athena, so your business users ask in plain English and your data stays in the lake under Lake Formation permissions. For voice, AgentCore Runtime holds a WebSocket per caller, Strands BidiAgent streams audio to Nova Sonic, and the same tools your chat agent uses answer mid-sentence. You don't run a WebSocket fleet."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How do we stop the analyst agent from running an expensive query?</dt><dd>Athena workgroup limits on data scanned, a SQL review step or allow-listed views, and a limit on how many queries one question may run.</dd>
+    <dt>What latency should we expect for voice?</dt><dd>We have no measured AWS number to quote. Test with your own prompts, tools and Region; Runtime V2's cold start (P75 about 2 s) matters only for the first turn.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain why the data analyst agent embeds the metadata, not the data.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The agent's first problem is finding which of hundreds of tables answers the question. Descriptions, dimensions and keywords per dataset are small and stable, so embedding them in S3 Vectors is cheap and finds tables by meaning even when names are cryptic. The rows stay in S3 under Glue and Athena, and exact answers come from SQL, not from similarity search.</div></div>
+  <div class="quiz" data-q="d8s5"></div>
+</section>
+
+<!-- ================= D8S6 MULTI-TENANT SAAS PLATFORM ================= -->
+<section class="sec" id="d8s6" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Multi-tenant SaaS agent platform</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the AWS pool-model reference carries the tenant and tier in Cognito claims, rate-limits each tier with <span class="g" data-g="usageplan">API Gateway usage plans</span>, sends each tier to its own Runtime with a JWT authorizer and its own model, scopes data with tenant prefixes and Knowledge Base filters, and tags cost per tier.</p>
+
+  <div id="dg-d8saas"></div>
+
+  <h3>Decisions per layer (the reference, then the choices you still make)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Layer</th><th>In the AWS pool-model sample</th><th>Your choice</th></tr>
+    <tr><td class="nw">Identity</td><td>Cognito claims: tier, clinic id (the tenant), role</td><td>Which claims the agent may trust; never take the tenant from the request body</td></tr>
+    <tr><td class="nw">Front door</td><td>API Gateway with one usage plan per tier; a Lambda builds the tenant context</td><td>Add AgentCore Gateway rate limits keyed on a JWT claim for tool calls (Day 7)</td></tr>
+    <tr><td class="nw">Compute</td><td>One Runtime per tier, each with an inbound JWT authorizer</td><td>Pool (shared), silo (per tenant) or bridge, per layer (Day 7)</td></tr>
+    <tr><td class="nw">Models</td><td>Ministral 3 8B for Basic; GPT OSS 120B (plus web search) for Premium</td><td>Model per tier is a product decision: price, quality and latency per plan</td></tr>
+    <tr><td class="nw">Data</td><td>S3 buckets per tier with tenant prefixes; Knowledge Base metadata filters</td><td>Memory namespaces per tenant and user, with IAM namespace conditions (Day 6)</td></tr>
+    <tr><td class="nw">Tools and rules</td><td>Gateway, Identity, Policy</td><td>Cedar rules on tenant claims; per-tenant credentials in the token vault</td></tr>
+    <tr><td class="nw">Cost</td><td>Bedrock projects and cost allocation tags per tier</td><td>Log tokens per tenant to price plans and spot outliers</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d8tenant"></div>
+
+  <div class="callout aws"><b class="h">Further reading on AWS</b>Prescriptive Guidance on multi-tenant agentic AI, and the AWS Security blog on AgentCore resource-based policies for multi-tenant agents. Day 7 has the isolation models and the token vending machine pattern.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Separate runtimes per tier means tenants are isolated."</b> Tenants of the same tier share a runtime. Isolation within a tier comes from claims checked on every call, scoped tokens and data filters.</li>
+    <li><b>"Rate limits cap spend."</b> They cap requests. Dollar budgets are a different control (Bedrock Gateway, gated preview, and cost alarms; Day 7).</li>
+    <li><b>"The cheapest model for Basic is a pure cost decision."</b> It changes quality, so run the same evaluation set per tier before you launch a plan.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: an agent feature for every tenant</summary><div class="in"><p>"Each user's token carries their tenant and plan. The plan decides the rate limit at the front door, which runtime they reach, and which model answers. Every tool call and memory read is filtered by the tenant claim, so tenants share infrastructure but never data. Because each tier is tagged, you see cost per plan in Cost Explorer and can price the plans on real numbers."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>A big customer wants its own deployment. Do we fork?</dt><dd>No: add a silo for that tenant on the layers they care about (often data and runtime), keep the same code and pipeline, and route by the tenant claim.</dd>
+    <dt>How do we onboard a tenant?</dt><dd>Create the Cognito group or claims, the S3 prefix and Knowledge Base metadata, the Memory namespace and any credential providers; register the tier mapping. Script it, so it is repeatable and auditable.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: trace where the tenant id is checked between sign-in and the Knowledge Base query.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Cognito puts tier and tenant in the JWT. API Gateway applies the tier's usage plan, and the Lambda builds tenant context from the verified claims, not from the request body. The tier's Runtime validates the JWT again with its own authorizer. Tool calls through AgentCore Gateway carry the claims, so Policy rules and rate limits can use them; data reads use the tenant's S3 prefix and a Knowledge Base metadata filter on the tenant id, and Memory uses the tenant's namespace.</div></div>
+  <div class="quiz" data-q="d8s6"></div>
+</section>
+
+<!-- ================= D8S7 COMPETITIVE LANDSCAPE ================= -->
+<section class="sec" id="d8s7" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Competitive landscape</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every major vendor now sells an <span class="g" data-g="agentplat">agent platform</span>; compare them on frameworks, models, isolation, identity and governance, protocols and where they run, with dated sources, and answer objections with facts rather than adjectives.</p>
+
+  <div class="callout mis"><b class="h">Names that changed in 2026 <span class="chip chg">Changed 2026</span></b><ul>
+    <li>Vertex AI is now part of <b>Gemini Enterprise Agent Platform</b> ("the evolution of Vertex AI", announced 2026-04-22); Vertex AI Agent Engine is now <b>Agent Runtime</b>. Google's docs (Dec 2026) call it "the Gemini platform (or, simply Gemini)".</li>
+    <li>Azure AI Foundry is now <b>Microsoft Foundry</b>.</li>
+    <li>OpenAI <b>Agent Builder and Evals</b> are unavailable since 2026-11-30; OpenAI points to the Agents SDK.</li>
+    <li>LangGraph Platform is now <b>LangSmith Deployment</b> (LangSmith Agent Server).</li>
+    <li>AWS DevOps Agent is now <b>AWS Ops Agent</b>.</li>
+    <li>The Databricks Vector Search docs page now serves <b>Databricks AI Search</b>; the Snowflake Intelligence docs page now serves <b>Snowflake CoWork</b>.</li>
+  </ul></div>
+
+  <div id="w-d8comp"></div>
+
+  <h3>AWS's own agents (products, not building blocks)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Product</th><th>What it is</th><th>When it comes up</th></tr>
+    <tr><td class="nw">AWS Quick</td><td>The AI workspace for work: chat to documents, research reports, apps built from a description, agents across your tools (the AIB-C01 guide calls it Amazon Quick)</td><td>"We want agents for our employees, not in our product"</td></tr>
+    <tr><td class="nw">Kiro</td><td>Agents that plan, build, review and verify software locally or in the cloud; persistent agents (Kiro Crew); Claude, GPT and open-weight models</td><td>Developer productivity, spec-driven development</td></tr>
+    <tr><td class="nw">AWS Ops Agent</td><td>Incident investigation, pre-deploy risk review, on-demand SRE tasks</td><td>On-call load, operations automation</td></tr>
+    <tr><td class="nw">Amazon Nova Act</td><td>A service for fleets of UI-workflow agents that mix Python and natural language and escalate to a human (GA 2025-12-02); a custom Nova 2 Lite model, MCP and Strands integration, HIPAA eligible since May 2026</td><td>Browser automation, QA</td></tr>
+  </table></div>
+
+  <h3>Objections and fact-based answers</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Objection</th><th>Answer</th></tr>
+    <tr><td>"We already use LangGraph on ECS."</td><td>Keep LangGraph. Runtime adds a microVM per session, scale to zero, no CPU charge during I/O wait and a built-in JWT or SigV4 authorizer. Or stay on ECS and add Gateway, Memory and Observability only.</td></tr>
+    <tr><td>"Lock-in."</td><td>Framework code stays yours; MCP, A2A and AG-UI are open protocols; each AgentCore service can be adopted or dropped on its own.</td></tr>
+    <tr><td>"We need OpenAI models."</td><td>OpenAI models and gpt-oss are on Bedrock; Bedrock Managed Agents for OpenAI is in preview; any external model works through your framework.</td></tr>
+    <tr><td>"We need Claude's own harness."</td><td>Claude Managed Agents runs on Bedrock in beta (header <code>managed-agents-2026-04-01</code>), operated and billed by AWS with IAM access; its tools can run on your AgentCore Runtime.</td></tr>
+    <tr><td>"Our users are in Entra ID."</td><td>Runtime and Gateway accept Entra ID JWTs; Identity's Microsoft provider does on-behalf-of exchange for Graph (Day 6).</td></tr>
+    <tr><td>"What does a conversation cost?"</td><td>Runtime compute is about $0.0067 for a 10-minute session at 90% I/O wait (AWS pricing example); tokens usually dominate, so show the cost calculator from Day 7.</td></tr>
+    <tr><td>"Sessions longer than 8 hours."</td><td>Runtime Instances run up to 14 days, or a Lambda durable function chains sessions and waits up to a year.</td></tr>
+  </table></div>
+
+  <div class="callout tip"><b class="h">Go deeper: every platform, layer by layer</b><a href="day10.html">Deep dive B: Platform map: AWS and the alternatives</a> maps Microsoft Foundry, Google, Databricks, Snowflake, OpenAI and Anthropic to the AWS layers. Start with <a href="day10.html#d10s5">Databricks</a>, <a href="day10.html#d10s6">Snowflake</a> or <a href="day10.html#d10s9">Handling the comparison conversation</a>.</div>
+  <div class="callout tip"><b class="h">How to use the matrix with a customer</b>Ask which two columns matter most to them (often identity and where it runs), compare only those, and cite the source and date. Competitors ship monthly: re-check any cell older than a quarter before you quote it.</div>
+  <details class="say" open><summary>Talk track: "why AgentCore and not Foundry or Gemini?"</summary><div class="in"><p>"All three are serious platforms now, so let's compare what matters to you. AgentCore runs any framework and any model, gives every session its own microVM, signs users in with Cognito, Okta or Entra, and enforces tool rules in a policy engine outside your agent code. If your data, IAM and spend are on AWS, that keeps the agent next to them. If you already run LangGraph or CrewAI, you keep that code."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is Databricks Agent Bricks a competitor or a partner?</dt><dd>Both, depending on the account: it governs agents through Unity Catalog and takes any framework and model. Where the data platform is Databricks on AWS, AgentCore and Bedrock can still serve the agents. Databricks Model Serving can also call Bedrock models as external models (provider <code>amazon-bedrock</code>, IAM role through a Unity Catalog service credential).</dd>
+    <dt>What about Snowflake Cortex Agents?</dt><dd>A fully managed agent inside Snowflake: Cortex Analyst writes SQL over semantic views, Cortex Search retrieves, plus code execution, custom tools and MCP connectors; Snowflake recommends model <code>auto</code>. It fits agents over Snowflake data; tools that reach external services (web search, MCP connectors) go over the public internet.</dd>
+    <dt>Why not LangSmith Deployment for our LangGraph agents?</dt><dd>It is a real option: Agent Server is "the runtime for agent workloads, with durable execution, real-time streaming, and horizontal scaling", hosts LangGraph, ADK, Claude Agent SDK, Strands, CrewAI and AutoGen, and runs as Cloud (on AWS, Azure, GCP), Hybrid, Self-hosted or Standalone. Compare on isolation per session, identity and where the data stays; LangSmith tracing works with either.</dd>
+    <dt>What about Salesforce Agentforce?</dt><dd>It targets agents inside Salesforce (Agentforce Builder, the Atlas Reasoning Engine, Agent Script). For agents in your own product, it is not the same buying decision.</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Videos: re:Invent 2026 keynotes" data-min="248">
+    <div class="yt" data-id="Q4zmoZfJdEs" data-title="AWS re:Invent 2026 - CEO Keynote with Matt Garman" data-ch="Amazon Web Services" data-len="2:28:09" data-min="148" data-why="The December 2026 launches, including the AgentCore and Bedrock previews named on this page."></div>
+    <div class="yt" data-id="z8R2Bu9C7y8" data-title="AWS re:Invent 2026 - Data &amp; AI Keynote" data-ch="Amazon Web Services" data-len="1:39:13" data-min="100" data-why="AI and agent launches in more depth."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: name four columns you would compare agent platforms on, and one 2026 name change for each of Google, Microsoft and OpenAI.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Framework choice, model choice, session isolation and runtime, identity and governance, protocols (MCP, A2A), and where it runs. Google: Vertex AI became Gemini Enterprise Agent Platform and Agent Engine became Agent Runtime. Microsoft: Azure AI Foundry became Microsoft Foundry. OpenAI: Agent Builder and Evals closed on 2026-11-30, with the Agents SDK recommended.</div></div>
+  <div class="quiz" data-q="d8s7"></div>
+</section>
+
+<!-- ================= D8S8 CUSTOMER STORIES AND PROGRAMS ================= -->
+<section class="sec" id="d8s8" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Customer stories and programs</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> pick the published story closest to the customer's situation (a startup, an enterprise, a cost or a speed problem), quote its numbers exactly as AWS published them, and connect them to the programs that lower the cost of trying: <span class="g" data-g="awsmkt">AWS Marketplace</span>, Activate credits and the Generative AI Accelerator.</p>
+
+  <div id="w-d8stories"></div>
+
+  <h3>Programs that help a startup start</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="12" y="14" width="126" height="22" rx="4" style="fill:#2d6be0"/><text x="75" y="29" text-anchor="middle" class="w" font-size="8.5">AWS Marketplace</text><g font-size="7.5"><rect class="bx" x="12" y="44" width="40" height="18" rx="3"/><text x="32" y="56" text-anchor="middle">agents</text><rect class="bx" x="55" y="44" width="40" height="18" rx="3"/><text x="75" y="56" text-anchor="middle">tools</text><rect class="bx" x="98" y="44" width="40" height="18" rx="3"/><text x="118" y="56" text-anchor="middle">services</text></g><text x="75" y="84" text-anchor="middle" class="m" font-size="8">on the AWS bill</text></svg></div><div><h4>AI Agents and Tools in AWS Marketplace</h4><p>Since 2025-07-16: pre-built agents, agent tools, agent-development solutions, professional services and software with embedded agents from AWS Partners, with natural-language search and procurement on the AWS bill. Gateway has a Marketplace connector (Day 6).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><circle cx="75" cy="44" r="26" style="fill:#ff9900"/><text x="75" y="48" text-anchor="middle" font-size="10" font-weight="700">$200K</text><text x="75" y="88" text-anchor="middle" class="m" font-size="8">up to, more for AI startups</text></svg></div><div><h4>AWS Activate</h4><p>Credits for startups: up to $200,000, with more available for AI startups (Activate page). Credits pay for the pilot, so the business case can start from usage, not a budget request.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><g font-size="8"><rect class="bx" x="10" y="30" width="30" height="30" rx="4"/><text x="25" y="49" text-anchor="middle">1</text><rect class="bx" x="45" y="30" width="30" height="30" rx="4"/><text x="60" y="49" text-anchor="middle">...</text><rect x="80" y="30" width="30" height="30" rx="4" style="fill:#159a5a"/><text x="95" y="49" text-anchor="middle" class="w">10</text><rect class="bx" x="115" y="30" width="28" height="30" rx="4"/><text x="129" y="49" text-anchor="middle">VC</text></g><text x="75" y="84" text-anchor="middle" class="m" font-size="8">10 weeks, then a demo day</text></svg></div><div><h4>AWS Generative AI Accelerator</h4><p>A 10-week program with mentorship, credits and a demo to investors; the 2026 call includes agentic workflows. The credit amount changes per cohort: check the current page before quoting it.</p></div></div>
+  </div>
+
+  <div class="callout biz"><b class="h">Using a story well (AIB-C01 habit)</b>Match on the customer's problem, not the logo. A story about cost (PGA TOUR, Monday.com) helps a CFO; a story about speed to production (Cox Automotive, BNB Chain) helps a CTO; a story about evaluation (Motorway) helps the team that will run it. Quote the number and the source; never round a case-study claim up.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Monday.com saved 57% with AgentCore."</b> The 57% is from Bedrock smart routing on an internal benchmark, and smart routing is a gated preview.</li>
+    <li><b>"Case-study dates show when the customer went live."</b> The search index shows December 2026 for several, which may be update dates. Check the page.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: proof points</summary><div class="in"><p>"Cox Automotive has 17 agentic solutions in production on AgentCore and seven more in development, and their teams reached production in about a month. BNB Chain lets developers deploy persistent agents in under 15 minutes. For your pilot, Activate credits cover the usage, and if part of the problem is already solved by a partner, AWS Marketplace lets you buy that piece on your AWS bill."</p></div></details>
+  <div class="teach"><p class="tq">Teach it back: which story would you use with a CFO, which with a platform team, and why?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>With a CFO, PGA TOUR (95% lower cost for its content solution) or Monday.com (57% lower cost with smart routing on an internal benchmark, a preview feature), because they speak to cost. With a platform team, Cox Automotive (17 solutions in production, production in a month, using Runtime, Memory, Observability, Identity and Strands) or Motorway (an evaluation pipeline with Strands and AgentCore), because they show how it runs at scale.</div></div>
+  <div class="quiz" data-q="d8s8"></div>
+</section>

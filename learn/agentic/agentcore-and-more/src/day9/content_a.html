@@ -1,0 +1,168 @@
+<!-- ================= D9S1 HOW TO READ A MODEL ================= -->
+<section class="sec" id="d9s1" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>How to read a model</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every model is either closed weight (you rent it through an API) or <span class="g" data-g="openweight">open weight</span> (you can download the weights and run them yourself), and its <span class="g" data-g="modelcard">model card</span> tells you the ten things an agent builder needs: context, max output, modalities, reasoning, tools, structured output, caching, quota burndown, Regions and lifecycle.</p>
+
+  <div class="callout tip"><b class="h">Builds on</b>This deep dive extends <a href="day1.html#d1s5">Model IDs, profiles, quotas</a>, <a href="day1.html#d1s6">The model catalog for agents</a>, <a href="day1.html#d1s7">Beyond Bedrock</a> and <a href="day1.html#d1s8">Models for multi-agent roles</a> (Day 1), and <a href="day2.html#d2s4">Model providers in Strands</a> (Day 2). Day 1 gave you one table; here you get a map of every family, where each one runs and what changes when you swap one for another. Facts were checked on the Bedrock model cards and provider docs on 2026-12-22.</div>
+
+  <h3 id="planh">Plan for this deep dive</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>Closed weight and open weight</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="40" y="10" width="70" height="40" rx="6"/><text x="75" y="34" text-anchor="middle" font-size="9">weights</text><rect x="64" y="52" width="22" height="16" rx="3" style="fill:#e2680a"/><text x="75" y="63" text-anchor="middle" class="w" font-size="8">API</text><text x="75" y="86" text-anchor="middle" class="m" font-size="8">you only see the API</text></svg></div><div><h4>Closed weight</h4><p>The provider keeps the weights. You call an API (the provider's own, Bedrock, Google Cloud, Microsoft Foundry). Examples: Claude, GPT-5.6 and GPT-6.x, Gemini, Nova 2. You cannot self-host or inspect them; fine-tuning, if offered at all, is a service the platform runs.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="14" width="56" height="34" rx="6"/><text x="38" y="35" text-anchor="middle" font-size="9">weights</text><path d="M66,31 L96,31" style="stroke:#159a5a" stroke-width="2" marker-end="url(#va)"/><rect class="bx" x="98" y="10" width="44" height="18" rx="3"/><text x="120" y="22" text-anchor="middle" font-size="7.5">Bedrock</text><rect class="bx" x="98" y="32" width="44" height="18" rx="3"/><text x="120" y="44" text-anchor="middle" font-size="7.5">your GPUs</text><text x="75" y="80" text-anchor="middle" class="m" font-size="8">download, host, tune</text></svg></div><div><h4>Open weight</h4><p>The weights are published (usually on Hugging Face) under a licence. Examples: Amazon <span class="g" data-g="ergo">Ergo-1.0</span>, OpenAI <span class="g" data-g="gptoss">gpt-oss</span>, Google <span class="g" data-g="gemma4">Gemma 4</span>, Llama, DeepSeek, Qwen, Kimi, Mistral. You can run them serverless on Bedrock, on SageMaker AI, or on your own GPUs with vLLM.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="20" y="10" width="110" height="76" rx="5"/><line x1="32" y1="28" x2="118" y2="28" style="stroke:#888"/><line x1="32" y1="42" x2="104" y2="42" style="stroke:#888"/><line x1="32" y1="56" x2="112" y2="56" style="stroke:#888"/><rect x="32" y="66" width="40" height="12" rx="2" style="fill:#2d6be0"/><text x="52" y="75" text-anchor="middle" class="w" font-size="7">LICENSE</text></svg></div><div><h4>Open weight is not "anything goes"</h4><p>Each family has its own licence. Gemma 4 links Apache 2.0; Llama 4 has Meta's Llama 4 licence; Kimi's licence treats Bedrock as a "Certified Inference Partner". Read the licence linked from the card before you fine-tune, redistribute or build a product on it.</p></div></div>
+  </div>
+
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Question</th><th>Closed weight</th><th>Open weight</th></tr>
+    <tr><td class="nw">Who runs it</td><td>The provider or a cloud platform</td><td>Bedrock, SageMaker AI, any cloud, or you</td></tr>
+    <tr><td class="nw">Fine-tuning</td><td>Only what the platform offers</td><td>Any method (full, LoRA); bring the result back through <span class="g" data-g="custimport">Custom Model Import</span> or host it yourself</td></tr>
+    <tr><td class="nw">Data path</td><td>Provider or platform terms (for example <span class="g" data-g="aws_review">aws_review</span> for Opus 5.6 on Bedrock)</td><td>On your own GPUs nothing leaves your VPC; on Bedrock AWS is the processor</td></tr>
+    <tr><td class="nw">Lifecycle</td><td>The platform retires the model; calls fail after EOL</td><td>On a platform the same EOL applies; self-hosted weights never expire, but you own patching and capacity</td></tr>
+    <tr><td class="nw">Typical role in an agent</td><td>Lead, planner, hard tool use, coding</td><td>Cheap workers, extraction, private or air-gapped steps, tuned specialists</td></tr>
+  </table></div>
+
+  <h3>Ten things to read on a model card</h3>
+  <div class="anim" id="a-d9card"></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Field</th><th>What to look for</th><th>Example (Bedrock cards, Dec 2026)</th></tr>
+    <tr><td class="nw">1. Context window</td><td>Total tokens in plus out per request</td><td>Claude 5.x 1M; GPT-5.6 Sol 1,050,000; DeepSeek V3.2 164K; gpt-oss-120b 128K</td></tr>
+    <tr><td class="nw">2. Max output</td><td>Longest single reply; caps long tool arguments and code files</td><td>Claude 5.x 128K; Ergo 131,072; Llama 4 Maverick 8K; DeepSeek V3.2 8K</td></tr>
+    <tr><td class="nw">3. Modalities</td><td>Input and output types</td><td>Gemma 4 31B: text, image, video in; Nova 2.5 Sonic: speech in and out</td></tr>
+    <tr><td class="nw">4. Reasoning and <span class="g" data-g="effort">effort</span></td><td>Always on, optional or fixed; default level</td><td>Opus 5.6 always on (medium); Nova 2 Lite off by default; Ergo fixed</td></tr>
+    <tr><td class="nw">5. Tool use</td><td>Client tools, server-side tools, tool_choice limits</td><td>Claude 5.6: tool_choice auto or none only; DeepSeek V3.2 on mantle: client tools yes, server tools no</td></tr>
+    <tr><td class="nw">6. <span class="g" data-g="structout">Structured output</span></td><td>Schema-constrained JSON and strict tools</td><td>Claude 5.x and Ergo yes; Nova 2 Lite no</td></tr>
+    <tr><td class="nw">7. Prompt caching</td><td>Implicit or explicit, minimum tokens, TTL</td><td>Claude 5.x explicit, 512 tokens, 5 min or 1 h; GPT-5.6 and Ergo 30 min</td></tr>
+    <tr><td class="nw">8. Quota <span class="g" data-g="burndown">burndown</span></td><td>How many quota tokens one output token costs</td><td>10x on Claude 5.x and GPT-5.6; 1:1 unless the card says otherwise</td></tr>
+    <tr><td class="nw">9. Endpoints, Regions, profiles</td><td>runtime or <span class="g" data-g="mantle">mantle</span>; In-Region, geo or global <span class="g" data-g="cris">CRIS</span></td><td>Opus 5.6: us. and global. only; Gemma 4: mantle only; Haiku 5.5 In-Region only in eu-west-2</td></tr>
+    <tr><td class="nw">10. Lifecycle</td><td>Active or <span class="g" data-g="legacy">Legacy</span>, launch date, "EOL no sooner than", Legacy length</td><td>Llama 4 Maverick: Legacy, EOL 2027-03-30; Kimi K3.1: Active, 45-day notice</td></tr>
+  </table></div>
+  <p class="small">Cards also carry the tier list (Standard, Priority, Flex, Reserved), batch support, the licence or EULA link and, on newer cards, a price table. The Bedrock catalog index is not a lifecycle list: it still links models that are past EOL, so always open the card or call <code>GetFoundationModel</code> and read <code>modelLifecycle</code>.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Open weight means free."</b> On Bedrock you pay per token like any other model (Ergo is $1.00 in / $3.00 out per 1M on global). Self-hosting moves the cost to GPUs and people.</li>
+    <li><b>"Open weight means open source."</b> You get the weights, not necessarily the training data or code, and the licence may restrict use. OpenAI calls gpt-oss "open-source"; most cards just link a licence file.</li>
+    <li><b>"The bigger context window wins."</b> An agent needs room for output, tool results and thinking. A 1M window with an 8K max output (Llama 4 Maverick) cannot write a long file in one turn.</li>
+    <li><b>"Same family, same card."</b> gpt-oss-120b on bedrock-runtime and on mantle has different IDs and APIs; Kimi K3 is runtime only while K2.5 is on both.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: closed or open weight, for a startup CTO</summary><div class="in"><p>"Think of it as rent or own. Closed models like Claude or GPT are rented through an API and are usually the strongest for planning and hard tool use. Open-weight models like Ergo, gpt-oss, Qwen or DeepSeek you can rent per token on Bedrock today and still take home later: fine-tune them, run them in your own VPC, keep them after the platform retires them. Most agent systems use both: a closed model as the lead and open-weight models for the many cheap steps."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is an open-weight model on Bedrock any less private than Claude on Bedrock?</dt><dd>No. On Bedrock, AWS runs both and is the processor. The difference is that the open-weight model can also be run entirely by you.</dd>
+    <dt>Where do I read the licence?</dt><dd>On the model card, "End User License Agreements and Terms of Use". Open-weight cards usually link the LICENSE file on Hugging Face; closed models link the AWS third-party model terms.</dd>
+    <dt>What do I check first for an agent?</dt><dd>Tool use and tool_choice rules, max output, structured output, then Regions and lifecycle. Price comes after it works.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: what is the difference between closed and open weight, and name five fields you read on a model card for an agent.</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Closed weight: the provider keeps the weights and you call an API; you cannot self-host. Open weight: the weights are published under a licence, so you can run them on Bedrock, SageMaker AI or your own GPUs and fine-tune them. On a card I read context window, max output, modalities, reasoning and effort, tool use and tool_choice limits, structured output, caching, quota burndown, endpoints and Regions, and the lifecycle status with its EOL date.</div></div>
+  <div class="quiz" data-q="d9s1"></div>
+</section>
+
+<!-- ================= D9S2 ANTHROPIC CLAUDE ================= -->
+<section class="sec" id="d9s2" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Anthropic Claude</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> four current Claude models (Fable 5.2, Opus 5.6, Sonnet 5.6, Haiku 5.5) all have 1M context and 128K output, all think adaptively, and on Bedrock the 5.6 models add strict request rules (sampling, tool_choice, retention mode) that break code written for Claude 4.</p>
+
+  <h3>The current lineup <span class="chip v">Dec 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Model</th><th>Anthropic's positioning</th><th class="nw">Default effort</th><th class="nw">Claude API price (in / out per 1M)</th><th class="nw">Bedrock ID</th><th class="nw">Bedrock profiles</th></tr>
+    <tr><td class="nw">Fable 5.2</td><td>Demanding reasoning and long-horizon agentic work; "when Opus 5.6 at higher effort still falls short"</td><td class="nw">high</td><td class="nw">$8 / $40</td><td class="nw"><code>anthropic.claude-fable-5-2</code></td><td class="nw">us., global.</td></tr>
+    <tr><td class="nw">Opus 5.6</td><td>Long-running agentic coding and knowledge work; "start here for most workloads"</td><td class="nw">medium</td><td class="nw">$4 / $20</td><td class="nw"><code>anthropic.claude-opus-5-6</code></td><td class="nw">us., global. (no eu.)</td></tr>
+    <tr><td class="nw">Sonnet 5.6</td><td>Best combination of speed and intelligence</td><td class="nw">medium</td><td class="nw">$2 / $10</td><td class="nw"><code>anthropic.claude-sonnet-5-6</code></td><td class="nw">us., in., global.</td></tr>
+    <tr><td class="nw">Haiku 5.5</td><td>High-volume, latency-sensitive classification, extraction, routing</td><td class="nw">medium</td><td class="nw">from $0.10 / from $0.50</td><td class="nw"><code>anthropic.claude-haiku-5-5</code></td><td class="nw">us., ca., eu., au., jp., in., global.; In-Region only in eu-west-2</td></tr>
+  </table></div>
+  <p class="small">Prices are Anthropic's first-party Claude API list prices, as of Dec 2026 (platform.claude.com). Batch is 50% off. Cache reads cost 5% of input on Opus and Sonnet 5.6, 2.5% on Fable 5.2 and 10% on the others. Bedrock bills Claude through AWS Marketplace and shows it under the provider in Cost Explorer; check the Bedrock pricing page for Bedrock rates. Haiku 5.5 has tiered pricing above 100,000 prompt tokens. Mythos 5.2 exists with limited availability.</p>
+
+  <h3>Request rules on Bedrock <span class="chip chg">Changed 2026</span></h3>
+  <div class="anim" id="a-d9params"></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Rule</th><th>Opus 5.6, Sonnet 5.6, Fable 5.2</th><th>Haiku 5.5</th></tr>
+    <tr><td class="nw">Thinking</td><td>Adaptive and always on; tune <code>effort</code> (low, medium, high, xhigh, max)</td><td>Adaptive, can be disabled (effort then capped at high)</td></tr>
+    <tr><td class="nw">Sampling</td><td><code>temperature</code> 1.0 or <code>top_p</code> 0.99, or neither; no <code>top_k</code></td><td>Card is silent: send no sampling parameters</td></tr>
+    <tr><td class="nw">tool_choice</td><td><code>auto</code> or <code>none</code>; forcing a tool returns 400</td><td>Same family rules apply; test before forcing</td></tr>
+    <tr><td class="nw">Thinking blocks</td><td>Bound to model, conversation prefix and AWS account; replay unchanged</td><td>Same</td></tr>
+    <tr><td class="nw">Extended thinking</td><td colspan="2"><code>thinking.type: "enabled"</code> with <code>budget_tokens</code> is not accepted on models after the 4.6 generation</td></tr>
+    <tr><td class="nw">Data retention</td><td>Opus 5.6 and Fable 5.2 need retention mode <span class="g" data-g="aws_review">aws_review</span> (up to 30 days, possible human review) unless ZDR- or EFS-approved</td><td>No retention-mode requirement on the card</td></tr>
+    <tr><td class="nw">Tiers, batch</td><td>Standard tier only; batch supported on 5.6</td><td>Standard only; no batch inference</td></tr>
+    <tr><td class="nw">Quota</td><td colspan="2">10x output <span class="g" data-g="burndown">burndown</span>; request reserves input + max_tokens at start</td></tr>
+  </table></div>
+
+  <h3>Where Claude runs</h3>
+  <p>The same dateless model ID (<code>claude-opus-5-6</code>) works on the Claude API, Claude Platform on AWS, Microsoft Foundry and both flavours of Claude Models on Google Cloud (Google managed and Anthropic managed). Bedrock uses its own IDs and profiles. Lifecycle differs: Anthropic's retirement dates (Opus and Sonnet 5.6 not before 2027-12-21) bind the Claude API, Claude Platform on AWS and Foundry; Bedrock and Google-managed Google Cloud set their own dates. That is why Claude Sonnet 4.5 is retired on the Claude API but still callable on bedrock-runtime until 2027-04-08.</p>
+
+  <div class="callout claude"><b class="h">Claude lens (CCAR-F)</b><ul>
+    <li><b>Model selection</b> is a tested architecture decision: Opus 5.6 or Fable 5.2 as the orchestrator, Sonnet 5.6 for most subagents, Haiku 5.5 for classification and routing. Move up a tier only when evals at higher effort still fail.</li>
+    <li><b>Effort before model:</b> on 5.x you raise <code>effort</code> instead of switching on extended thinking, which later models reject.</li>
+    <li><b>Subagent handoffs:</b> pass a summary, not the other model's thinking blocks; they are bound to the model that wrote them.</li>
+    <li><b>Structured output</b> on 5.6 uses JSON outputs plus strict tools, not a forced tool_choice.</li>
+  </ul></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"temperature 0 makes the agent deterministic."</b> On 5.6 it is rejected. Get consistency from structured outputs, strict tools and evaluation, not sampling.</li>
+    <li><b>"Bedrock and the Claude API retire models on the same day."</b> Partner platforms set their own dates. Check the Bedrock card for Bedrock.</li>
+    <li><b>"Haiku is the 5.6 generation too."</b> The current Haiku is 5.5 (2026-10-07); it is the only current Claude with an eu. profile and the only one where thinking can be switched off.</li>
+    <li><b>"Fable is Opus with a different name."</b> It is a separate tier above Opus, at twice the Opus 5.6 list price, with default effort high.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: which Claude, for an engineering lead</summary><div class="in"><p>"Anthropic's own advice is to start with Opus 5.6 and only go to Fable 5.2 if your evals still fail at high effort. Sonnet 5.6 at half the price is the workhorse for subagents and most tool calls, and Haiku 5.5 handles routing and extraction at a fraction of that. On Bedrock, plan for three things before go-live: send no temperature, do not force tools, and agree the aws_review retention mode with security if you want Opus 5.6."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>We need EU data residency. Which Claude?</dt><dd>Haiku 5.5 has an <code>eu.</code> profile. Opus 5.6 and Fable 5.2 have only <code>us.</code> and <code>global.</code> on Bedrock, so they are not an EU-only option.</dd>
+    <dt>Can we get more than 128K output?</dt><dd>On the Claude API's Message Batches API, several 5.x models (including Haiku 5.5, Opus 5.5, Sonnet 5.5) accept up to 300K with the <code>output-300k-2026-03-24</code> beta. Not documented for Bedrock.</dd>
+    <dt>Why does Opus 5.6 return an error on our first call?</dt><dd>Usually the retention mode is not set to aws_review, or the code sends temperature or a forced tool_choice.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name the four current Claude models with their role, and three request rules that differ on Opus 5.6.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Fable 5.2 for the hardest long-horizon reasoning, Opus 5.6 as the default for agentic coding and knowledge work, Sonnet 5.6 as the fast workhorse for subagents, Haiku 5.5 for high-volume classification, extraction and routing. All have 1M context and 128K output. On Opus 5.6 thinking is always on and you tune effort; sampling is temperature 1.0 or top_p 0.99 or nothing; tool_choice is auto or none; and on Bedrock it needs the aws_review retention mode unless the account is ZDR-approved.</div></div>
+  <div class="quiz" data-q="d9s2"></div>
+</section>
+
+<!-- ================= D9S3 OPENAI ================= -->
+<section class="sec" id="d9s3" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>OpenAI: GPT and gpt-oss</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> OpenAI's closed GPT-6.x and GPT-5.6 models and its open-weight <span class="g" data-g="gptoss">gpt-oss</span> models are all on Bedrock behind the OpenAI-compatible Responses and Chat Completions APIs, but IDs, endpoints and features differ between bedrock-runtime, bedrock-mantle and the OpenAI API.</p>
+
+  <h3>The families</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Model</th><th>Role (OpenAI's guidance where given)</th><th class="nw">Context / output</th><th class="nw">Bedrock status</th></tr>
+    <tr><td class="nw">GPT-6.3 Astra <span class="chip v">new</span></td><td>OpenAI's flagship for complex reasoning and coding</td><td class="nw">1,050,000 / 130,000</td><td class="nw">Active, launched 2026-12-11</td></tr>
+    <tr><td class="nw">GPT-6.2 Sol</td><td>Balance of intelligence and cost</td><td class="nw">see card</td><td class="nw">Active</td></tr>
+    <tr><td class="nw">GPT-6 Luna</td><td>Cost-sensitive, high-volume work</td><td class="nw">see card</td><td class="nw">Active</td></tr>
+    <tr><td class="nw">GPT-5.6 Sol / Terra / Luna</td><td>Previous generation; Sol "frontier reasoning and agentic performance"</td><td class="nw">Sol: 1,050,000 / 128,000</td><td class="nw">Active, Sol launched 2026-07-13</td></tr>
+    <tr><td class="nw">Daybreak Blue / Red</td><td>Security models (GPT-6 and 5.6 based), need approval</td><td class="nw">-</td><td class="nw">Active, from 2026-12-01</td></tr>
+    <tr><td class="nw">gpt-oss-120b / 20b</td><td>Open-weight reasoning models; also GPT OSS Safeguard 120B / 20B for safety classification</td><td class="nw">120b: 128K / 16K</td><td class="nw">Active, launched 2025-08-05</td></tr>
+  </table></div>
+
+  <h3>Same model, three doors</h3>
+  <div id="dg-d9oai"></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Door</th><th>GPT-5.6 Sol</th><th>gpt-oss-120b</th><th>What you get there</th></tr>
+    <tr><td class="nw">bedrock-runtime<br><code>/openai/v1</code></td><td>Responses, Chat Completions, Converse; must name <code>us.openai.gpt-5.6-sol</code> or <code>global.openai.gpt-5.6-sol</code> (no In-Region)</td><td><code>openai.gpt-oss-120b-1:0</code>; Chat Completions, Converse, Invoke; no Responses</td><td>Guardrails, CRIS, application inference profiles; Responses is synchronous only, no server tools except web search</td></tr>
+    <tr><td class="nw">bedrock-mantle<br><code>/openai/v1</code> or <code>/v1</code></td><td><code>openai.gpt-5.6-sol</code>, In-Region only (us-east-1, us-east-2 listed)</td><td><code>openai.gpt-oss-120b</code> at <code>/v1</code>; Responses and Chat Completions</td><td>Server-side tools, background Responses, Projects; no Guardrails, no CRIS</td></tr>
+    <tr><td class="nw">OpenAI API</td><td>OpenAI's own model names and features first</td><td>gpt-oss weights can also be self-hosted</td><td>OpenAI is the processor; API key over the internet</td></tr>
+  </table></div>
+<pre class="cp"><code><span class="c"># pip install openai   (Bedrock API key in OPENAI_API_KEY; short-term keys recommended)</span>
+from openai import OpenAI
+client = OpenAI(base_url="https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1")
+r = client.responses.create(model="global.openai.gpt-5.6-sol",      <span class="c"># runtime: CRIS ID required</span>
+                            input="Summarise this ticket in 3 bullets: ...")
+print(r.output_text)
+<span class="c"># IAM: the inference profile plus bedrock:InvokeModel on</span>
+<span class="c"># arn:aws:bedrock:us-east-1:ACCOUNT:project/default (the account's default project)</span></code></pre>
+
+  <h3>GPT-5.6 Sol on Bedrock: the numbers <span class="chip v">as of Dec 2026</span></h3>
+  <div class="kpis"><div><b>$4.00</b><span>input per 1M (global, up to 272K input)</span></div><div><b>$20.00</b><span>output per 1M (global)</span></div><div><b>$0.40</b><span>cache read per 1M (30-minute cache)</span></div><div><b>10x</b><span>output burndown on runtime TPM</span></div></div>
+  <p class="small">From the Bedrock model card, Standard tier, as of 2026-12-22. In-Region and geo CRIS cost 10% more ($4.40 / $22.00; the card says In-Region "include a 10% fee over OpenAI rates"). Above 272K input tokens, global is $8.00 in / $30.00 out. Priority, Flex and Reserved are not offered for this model.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"GPT models on Bedrock need the OpenAI API key."</b> They use a Bedrock API key or SigV4, at the Bedrock <code>/openai/v1</code> base URL. The OpenAI SDK works unchanged.</li>
+    <li><b>"Converse works the same for every model."</b> GPT-5.6 Sol on Converse rejects document blocks and images inside a toolResult with ValidationException; send files through the Responses API <code>input_file</code> part.</li>
+    <li><b>"gpt-oss supports the Responses API on Bedrock."</b> Only on mantle, with the ID without <code>-1:0</code>.</li>
+    <li><b>"Server-side tools work on the recommended endpoint."</b> bedrock-runtime Responses has no server tools except web search and no background mode; those live on mantle.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: OpenAI on AWS</summary><div class="in"><p>"If your team already writes against the OpenAI SDK, you can point it at Bedrock by changing the base URL and the key. GPT-6.3 Astra, GPT-5.6 and the open-weight gpt-oss models are there, on your AWS bill, with IAM and CloudTrail. Use bedrock-runtime by default for Guardrails and cross-Region capacity; use mantle only when you need OpenAI-style server tools or background jobs."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we fine-tune gpt-oss and still use Bedrock?</dt><dd>Yes. Custom Model Import accepts GPT-OSS 20B and 120B based models (us-east-1 only), invoked with InvokeModel on demand.</dd>
+    <dt>Why does the runtime reject our In-Region GPT-5.6 ID?</dt><dd>GPT-5.6 Sol has no In-Region option on bedrock-runtime. Name <code>us.</code> or <code>global.</code>, or use mantle In-Region.</dd>
+    <dt>Which OpenAI model for a cheap worker?</dt><dd>OpenAI points to GPT-6 Luna for cost-sensitive, high-volume work; gpt-oss-120b is the open-weight option. Measure cost per task, not price per token.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: how do the bedrock-runtime and bedrock-mantle doors differ for GPT-5.6 Sol and gpt-oss-120b?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>On bedrock-runtime GPT-5.6 Sol needs a CRIS ID (us. or global.) and supports Responses, Chat Completions and Converse; you get Guardrails and CRIS but Responses is synchronous with no server tools except web search. On mantle it is In-Region only with the bare ID and adds server-side tools and background Responses, without Guardrails or CRIS. gpt-oss-120b uses openai.gpt-oss-120b-1:0 on runtime (Chat Completions, Converse, Invoke, no Responses) and openai.gpt-oss-120b on mantle at /v1 with Responses.</div></div>
+  <div class="quiz" data-q="d9s3"></div>
+</section>

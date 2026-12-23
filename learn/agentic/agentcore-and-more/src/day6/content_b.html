@@ -1,0 +1,310 @@
+<!-- ================= D6S4 POLICY ================= -->
+<section class="sec" id="d6s4" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Policy: control of tool calls</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a <span class="g" data-g="policyengine">policy engine</span> attached to a gateway checks every tool call against <span class="g" data-g="cedarpol">Cedar</span> or <span class="g" data-g="dogwoodlang">Dogwood</span> policies before the target runs: nothing is allowed unless a policy permits it, any matching forbid wins, and the decision does not depend on what the model was told.</p>
+
+  <div class="callout tip"><b class="h">Coming from Days 2 and 3</b>Day 3 argued that rules which must never break belong in code, not in the prompt, and Day 2 did it with a Strands hook. Policy does the same job outside the agent: at the gateway, for every agent and framework that goes through it, where the agent cannot reason its way around the rule.</div>
+
+  <h3>How a decision is made</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="14" width="130" height="20" rx="4"/><text x="75" y="28" text-anchor="middle" font-size="8.5">principal: OAuthUser + tags</text><rect class="bx" x="10" y="40" width="130" height="20" rx="4"/><text x="75" y="54" text-anchor="middle" font-size="8.5">action: Target___tool</text><rect class="bx" x="10" y="66" width="130" height="20" rx="4"/><text x="75" y="80" text-anchor="middle" font-size="8.5">context.input: tool arguments</text></svg></div><div><h4>The request</h4><p>Principal: <code>AgentCore::OAuthUser</code> from the JWT <code>sub</code>, other claims as tags; or <code>AgentCore::IamEntity</code> with <code>principal.id</code> = the caller ARN (no tags). Action: <code>AgentCore::Action::"&lt;Target&gt;___&lt;tool&gt;"</code>. Resource: the gateway ARN. Arguments: <code>context.input.*</code>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="16" width="56" height="26" rx="5" style="fill:#7d8998"/><text x="38" y="33" text-anchor="middle" class="w" font-size="9">no match</text><text x="38" y="62" text-anchor="middle" font-size="9" font-weight="700">DENY</text><rect x="84" y="16" width="56" height="26" rx="5" style="fill:#159a5a"/><text x="112" y="33" text-anchor="middle" class="w" font-size="9">permit</text><rect x="84" y="50" width="56" height="26" rx="5" style="fill:#e5484d"/><text x="112" y="67" text-anchor="middle" class="w" font-size="9">+ forbid</text><text x="112" y="90" text-anchor="middle" font-size="9" font-weight="700">DENY</text></svg></div><div><h4>Default deny, forbid wins</h4><p>No permit that matches means deny. A matching forbid beats any number of permits. Every decision is logged to CloudWatch.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="10" y="30" width="58" height="34" rx="6" style="fill:#2d6be0"/><text x="39" y="46" text-anchor="middle" class="w" font-size="9">LOG_ONLY</text><text x="39" y="57" text-anchor="middle" class="w" font-size="7.5">log, allow</text><rect x="82" y="30" width="58" height="34" rx="6" style="fill:#e2680a"/><text x="111" y="46" text-anchor="middle" class="w" font-size="9">ENFORCE</text><text x="111" y="57" text-anchor="middle" class="w" font-size="7.5">allow or deny</text><line x1="68" y1="47" x2="80" y2="47" style="stroke:var(--muted)" stroke-width="1.5" marker-end="url(#va)"/></svg></div><div><h4>Two modes</h4><p><span class="g" data-g="logonly">LOG_ONLY</span> evaluates and logs what it would deny; <code>ENFORCE</code> denies. Start in LOG_ONLY on real traffic, read the would-deny log, then switch.</p></div></div>
+  </div>
+
+  <div class="anim" id="a-cedar"></div>
+
+  <h3>Policies you will write</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c">// From the getting-started guide: refunds under $1000</span>
+permit(principal,
+  action == AgentCore::Action::"RefundTarget___process_refund",
+  resource == AgentCore::Gateway::"&lt;gateway-arn&gt;")
+when {
+  context.input.amount &lt; 1000
+};
+
+<span class="c">// Only callers whose JWT scope includes refund:write</span>
+permit(principal,
+  action == AgentCore::Action::"RefundTarget___process_refund",
+  resource == AgentCore::Gateway::"&lt;gateway-arn&gt;")
+when {
+  principal.hasTag("scope") &amp;&amp;
+  principal.getTag("scope") like "*refund:write*"
+};</code></pre>
+  </div><div>
+<pre class="cp"><code><span class="c">// Dogwood temporal rule (docs example, abridged):</span>
+<span class="c">// pay a claim only if it was approved in this session in the last hour</span>
+permit(principal,
+  action == AgentCore::Action::"InsuranceAPI___disburse_payment",
+  resource == AgentCore::Gateway::"arn:...")
+when temporal {
+  formerly within 1h
+    AgentCore::Action::"InsuranceAPI___approve_claim"::response{
+      eventResource: resource,
+      input.claimId: context.input.claimId,
+      output.approved: true }
+};</code></pre>
+  <p class="small">A policy that names one action must name one gateway ARN: the service rejects <code>permit(principal, action, resource);</code>. The engine builds its schema from the gateway's tool definitions (one action per tool), and the default validation mode <code>FAIL_ON_ANY_FINDINGS</code> rejects a policy that names a tool or field that does not exist.</p>
+  </div></div>
+
+  <div id="w-pol"></div>
+
+  <h3>Dogwood: Cedar plus history and guardrails <span class="chip chg">Changed 2026</span></h3>
+  <ul>
+    <li><b>Dogwood</b> is an open-source superset of Cedar, so every Cedar policy is valid Dogwood. The docs now say "Write Dogwood". It adds <code>when temporal {}</code> and <code>when guardrails {}</code> blocks (and <code>unless</code> forms).</li>
+    <li><b><span class="g" data-g="temporalpol">Temporal policies</span></b> read the session's call history: <code>formerly within</code>, <code>since within</code>, <code>count</code>, <code>sum</code>. Up to 20 temporal policies per engine, 3 operators per policy, a 24-hour maximum window.</li>
+    <li><b>The session header is yours to send</b>: <code>x-amzn-bedrock-agentcore-policy-session-id</code>. The gateway does not create it, and without it calls to an engine with temporal policies fail. Counts are per session, not across sessions. Changing a temporal policy ends open sessions with HTTP 409.</li>
+    <li><b>Guardrails in policy</b> (Jun 2026): Bedrock Guardrails checks tool inputs and outputs for prompt injection, harmful content and sensitive data at the gateway. Dec 2026 added third-party providers (Check Point Lakera Guard, Netskope AI Guardrails, Rubrik Agent Cloud, SentinelOne Prompt Security, Zscaler AI Guard; CrowdStrike announced as coming; you bring your own licence), which <b>fail closed</b> when a check fails, and streaming effects (<code>interruptOutput</code>, <code>redactOutput</code>, <code>redactInput</code>). More: <a href="day11.html#d11s8">Deep dive C: Guardrails beyond Bedrock</a>.</li>
+  </ul>
+  <div class="anim" id="a-temporal"></div>
+
+  <h3>Authoring from plain English</h3>
+  <p>Policy can generate candidate policies from a description, validate them against the tool schema, and run automated reasoning to flag rules that are too permissive, too restrictive or can never match. In the CLI: <code>agentcore gateway policy generate --gateway-id &lt;arn&gt; --prompt "Only allow refunds under 1000 dollars"</code>. Always read the result before you add it. For a whole procedure, with your recorded calls and proofs, use <a href="#d6s4g">AWS Greenlight for Agents</a>.</p>
+
+  <div class="kpis">
+    <div><b>$0.025</b><span>per 1,000 authorization requests (pricing page example)</span></div>
+    <div><b>GA Mar 2026</b><span>preview Dec 2025; GovCloud since Aug 2026</span></div>
+    <div><b>20 / 3 / 24 h</b><span>temporal policies per engine / operators per policy / longest window</span></div>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Policy protects every action the agent takes."</b> It sees only traffic through the gateway. Direct AWS calls with the agent's role, shell commands in a sandbox and calls that bypass the gateway need IAM, a Strands Box and bypass protection (Day 7).</li>
+    <li><b>"ENFORCE is locked once set."</b> Anyone with <code>bedrock-agentcore:UpdateGateway</code> can switch to LOG_ONLY or detach the engine; no separate condition key protects it. Guard that permission.</li>
+    <li><b>"Temporal rules work out of the box."</b> Only if every client sends the policy session header.</li>
+    <li><b>"Rename the target, keep the policies."</b> Actions carry the <code>Target___</code> prefix; renaming breaks every policy that names them.</li>
+    <li><b>"A limit of 500 stops 500.00004."</b> The gateway rounds amounts to 4 decimal places before comparing, so "more than 500.0" lets 500.00004 through. Write "500.0 or more", or use a whole-number field in cents.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: "how do we stop the agent refunding $5,000?"</summary><div class="in"><p>"We do not ask the model nicely. Every tool call goes through the gateway, and a policy engine checks it before the refund API runs: refunds up to the limit are allowed for agents with the refund scope, anything larger needs a manager approval earlier in the same session. It is deterministic: the same call always gets the same answer, whatever the prompt says. We run it in log-only mode on real traffic for a week, check what it would have blocked, then switch it to enforce."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can rules depend on the user's group or tenant?</dt><dd>Yes, through JWT claims, which become principal tags (<code>principal.getTag("tenant")</code>). IAM callers have only <code>principal.id</code>; the origin identity <span class="chip prev">Preview</span> tells apart agents that share a role.</dd>
+    <dt>Does it slow calls down?</dt><dd>It adds an authorization step per call; temporal rules publish a <code>TemporalLatency</code> metric so you can watch it.</dd>
+    <dt>Can we manage policies as code?</dt><dd>Yes: CloudFormation <code>Policy</code> and <code>PolicyEngine</code> types, the AgentCore CLI, and CDK (the Policy submodule is still alpha).</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Lab 6a: a gateway with a Lambda tool, Cognito JWT inbound and Policy" data-min="35">
+    <h3>Lab 6a: refund tool behind a gateway, LOG_ONLY then ENFORCE <span class="chip aws">AWS</span></h3>
+    <p>Run in a sandbox account only. Needs Node.js 20.12+, <code>npm install -g @aws/agentcore</code>, a Cognito user pool with an app client and a test user, and a role allowed to create IAM roles, Lambda functions and <code>bedrock-agentcore:*</code> resources. Creates a gateway, a target, a policy engine and a policy (CloudFormation stack from the CLI) plus your Lambda function. Tag the Lambda with your standard tags (Project, Environment, Owner, ManagedBy, CostCenter).</p>
+<pre class="cp"><code><span class="c"># 1. Lambda (Python 3.13) named lab6-refund; the event is the tool's input map</span>
+def lambda_handler(event, context):
+    tool = context.client_context.custom["bedrockAgentCoreToolName"]   <span class="c"># "RefundTarget___process_refund"</span>
+    return {"refunded": event["amount"], "tool": tool.split("___", 1)[1]}
+
+<span class="c"># 2. Project, gateway with Cognito JWT inbound (wizard: choose CUSTOM_JWT, paste the</span>
+<span class="c">#    user pool discovery URL and your app client ID), target, policy engine in LOG_ONLY</span>
+agentcore create --name Lab6 --template empty &amp;&amp; cd Lab6
+agentcore add gateway                                   <span class="c"># name: RefundGateway, authorizer: CUSTOM_JWT</span>
+cat &gt; refund_tools.json &lt;&lt;'EOF'
+[{"name": "process_refund", "description": "Refund a customer order in whole dollars",
+  "inputSchema": {"type": "object", "properties": {"amount": {"type": "integer"}}, "required": ["amount"]}}]
+EOF
+agentcore add gateway-target --gateway RefundGateway --target-configuration '{
+  "name": "RefundTarget", "targetType": "lambdaFunctionArn",
+  "lambdaFunctionArn": {"lambdaArn": "arn:aws:lambda:us-east-1:&lt;account-id&gt;:function:lab6-refund",
+                        "toolSchemaFile": "refund_tools.json"}}'
+agentcore add policy-engine --name RefundEngine --attach-to-gateways RefundGateway --attach-mode enforce
+<span class="c"># before the first deploy, edit agentcore.json: set the gateway's policyEngineConfiguration.mode to "LOG_ONLY"</span>
+agentcore deploy &amp;&amp; agentcore status --json            <span class="c"># note the gateway ARN</span>
+
+<span class="c"># 3. The policy (it must name the gateway ARN), then redeploy</span>
+cat &gt; refund_policy.cedar &lt;&lt;'EOF'
+permit(principal, action == AgentCore::Action::"RefundTarget___process_refund",
+  resource == AgentCore::Gateway::"&lt;gateway-arn&gt;") when { context.input.amount &lt; 1000 };
+EOF
+agentcore add policy --name RefundLimit --engine RefundEngine --statement file://refund_policy.cedar
+agentcore deploy
+
+<span class="c"># 4. Token for the test user (app client must allow USER_PASSWORD_AUTH), then two calls</span>
+TOKEN=$(aws cognito-idp initiate-auth --auth-flow USER_PASSWORD_AUTH --client-id &lt;app-client-id&gt; \
+  --auth-parameters USERNAME=&lt;user&gt;,PASSWORD=&lt;password&gt; --query AuthenticationResult.AccessToken --output text)
+agentcore invoke --gateway RefundGateway --bearer-token "$TOKEN" --path /mcp --payload \
+ '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"RefundTarget___process_refund","arguments":{"amount":2000}}}'
+<span class="c"># LOG_ONLY: the $2000 call succeeds; the CloudWatch policy log shows it would be denied.</span>
+<span class="c"># 5. Set policyEngineConfiguration.mode back to "ENFORCE" in agentcore.json, deploy, repeat: now denied.</span>
+<span class="c">#    Check the deployed mode with: agentcore gateway get --id &lt;gateway-id&gt;</span>
+
+<span class="c"># Cleanup: the gateway and the engine are removed separately</span>
+agentcore remove gateway --name RefundGateway
+agentcore remove policy-engine --name RefundEngine
+agentcore deploy --yes
+aws lambda delete-function --function-name lab6-refund</code></pre>
+    <p class="small">Commands follow the Policy getting-started guide (Dec 2026), which attaches in enforce mode and uses <code>--authorizer-type NONE</code> for simplicity. This lab keeps JWT inbound on purpose and goes through LOG_ONLY first to show the safe rollout. Removing a gateway does not remove its policy engine, hence two remove commands.</p>
+  </div>
+  <div class="opt-blk" data-t="Video: the AgentCore governance loop" data-min="20">
+    <div class="yt" data-id="5dJ54AGXZR8" data-title="The AgentCore Governance Loop: Policy, Guardrails, Observability" data-ch="AWS Events" data-len="20:04" data-min="20" data-why="Policy with Guardrails and the logs that prove it, recorded in December 2026."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: how does the engine decide a tool call, and why roll out in LOG_ONLY first?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The engine builds a request from the call: the principal from the JWT (claims as tags) or the IAM ARN, the action Target___tool, the gateway as resource and the arguments in context.input. It evaluates every policy: if no permit matches the call is denied, and if any forbid matches it is denied even when permits match. Temporal blocks read the session history keyed by the policy session header; guardrail blocks call the guardrail. In LOG_ONLY the engine only logs what it would deny, so you can run real traffic, see which legitimate calls a new policy would break, fix it, and only then switch to ENFORCE.</div></div>
+  <div class="quiz" data-q="d6s4"></div>
+</section>
+
+<!-- ================= D6S4G GREENLIGHT ================= -->
+<section class="sec" id="d6s4g" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>AWS Greenlight for Agents</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="greenlight">AWS Greenlight for Agents</span> <span class="chip prev">Preview</span> runs in your coding agent, drafts Dogwood policies from your procedures and the agent's recorded calls, proves them with automated reasoning before you approve them, and hands them to the gateway policy engine or a Strands Box, which enforce them; Greenlight is not in the request path.</p>
+
+  <h3>The worked example from the docs</h3>
+  <p>A refund procedure says any refund over USD $500.00 needs a manager's approval. Greenlight writes a policy that denies a larger refund until the approval call has happened, replays last week's calls to show which refunds it would have stopped, then verifies that <b>no sequence of calls in a session</b> lets a refund over $500.00 through without that approval. Tests cover the cases you think of; the solver searches all of them.</p>
+  <div class="anim" id="a-green"></div>
+
+  <h3>Six steps, each with an HTML page</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Step</th><th>What happens</th></tr>
+    <tr><td class="nw">1 Agent</td><td>Say <code>govern my agent</code> in Kiro, Claude Code or Codex. Pick the profile and Region, then an AgentCore gateway (ready, with a policy engine), a Strands Box, or No Target</td></tr>
+    <tr><td class="nw">2 Sources</td><td>Past tool calls, documents in the project folder (or AWS Context), a look-back window from 1 minute to 30 days, and an S3 bucket for test results</td></tr>
+    <tr><td class="nw">3 Clarifications</td><td>Conflicts between sources, assumptions ("shortly before the reset"), and "the agent's word" (a value only the agent supplies, such as a receipt number it reads out: trust it, don't, or ask each time)</td></tr>
+    <tr><td class="nw">4 Decisions</td><td>About 10 minutes to write and check. For a policy that would deny calls the agent already made, or that uses a guessed limit, it shows a scenario: "Deny it or allow it?"</td></tr>
+    <tr><td class="nw">5 Approval</td><td>A report (Overview, Policies, Properties, Requirements). Ask "check: can the agent ever issue a refund without a manager's approval?" Approving saves version 1; it does not turn anything on</td></tr>
+    <tr><td class="nw">6 Enforcement</td><td>Gateway: log only (recommended), "what would it have denied?", then <code>promote</code> to enforce. Box: no log-only mode; written into <code>policy.dw</code>, live on the next run. <code>roll back</code> undoes the last change</td></tr>
+  </table></div>
+
+  <h3>Five checks and what the results mean</h3>
+  <div class="two"><div>
+    <ul>
+      <li><b>Validation</b>: every policy against the tool schema.</li>
+      <li><b>Simulation</b>: replays recorded calls, shows what each policy would deny.</li>
+      <li><b>Analysis</b>: redundant policies, unreachable tools, tools any input reaches.</li>
+      <li><b><span class="g" data-g="propcheck">Property checks</span></b>: "can X ever happen?" for every possible call.</li>
+      <li><b>Test cases</b>: for each temporal policy, one session that follows the rule and one that breaks it.</li>
+    </ul>
+  </div><div>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Result</th><th>Meaning</th></tr>
+      <tr><td class="nw">Verified</td><td>Holds for every sequence the policies allow</td></tr>
+      <tr><td class="nw">Verified, assuming</td><td>Holds if a named call did what it should</td></tr>
+      <tr><td class="nw">Verified, not replayed</td><td>A path exists but replay could not confirm it</td></tr>
+      <tr><td class="nw">Holds only for these spellings</td><td>Exact strings or <code>like</code> patterns only; not reported as verified</td></tr>
+      <tr><td class="nw">Not verified</td><td>Fails, with a trace of calls</td></tr>
+      <tr><td class="nw">Inconclusive</td><td>Neither pass nor fail</td></tr>
+    </table></div>
+  </div></div>
+
+  <div id="w-glvs"></div>
+
+  <h3>What it changes, and what it cannot see</h3>
+  <ul>
+    <li><b>Changes</b>: only its own policies (prefix <code>pb_&lt;project id&gt;_</code>; <code>pbmc_</code> to keep model-target calls working under enforce; temporary <code>pbtmp_</code>), the engine mode (one setting for the whole engine) and a CloudWatch dashboard. It does not change credentials or IAM and does not store keys. It leaves HTTP passthrough requests to you and warns that enforce will deny them unless your own policy allows them.</li>
+    <li><b>Blind spots</b>: it treats every input as any value of its type; it does not read your directory or IAM (so it cannot know who is a manager unless a policy or tool says so); it assumes a tool can return any value of the right type; it ignores controls outside the policies (authorizer, IAM, checks in the tool); it assumes each session starts with no history. A trace shows your policies do not stop a sequence, not that the sequence will happen.</li>
+    <li><b>After enforcement</b> it offers a permissions check (IAM Access Analyzer against AgentCore's recommended roles) and a network check (Network Access Analyzer), because an agent that can reach AWS or the internet directly can go around the gateway.</li>
+    <li><b>Cost</b>: no Greenlight price was found; you pay for the gateway, CloudWatch Logs and S3 it uses.</li>
+  </ul>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Greenlight blocks bad calls."</b> The gateway policy engine or the Strands Box blocks them. Greenlight writes and checks policies, so agents keep working if Greenlight is down.</li>
+    <li><b>"Verified means the agent is safe."</b> It means the policies hold the property under the stated assumptions. A tool that lies about its result, or a path around the gateway, is outside the proof.</li>
+    <li><b>"Approve turns the policies on."</b> Approve saves a version. Enforcement is a separate step, log only first on a gateway.</li>
+    <li><b>"It will overwrite our hand-written policies."</b> It touches only policies with its own prefix (and the engine mode, which it asks about).</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: Greenlight for a risk-averse CTO</summary><div class="in"><p>"Your compliance team has the refund procedure in a PDF. Greenlight reads it and last week's real tool calls, asks you to settle anything ambiguous, and writes the policies. Then it does something tests cannot: it proves, across every possible sequence of calls, that the agent can never refund more than $500 without a manager's approval, or shows you the exact sequence that gets through. You read the report, approve, run it in log-only mode, and promote it. It is in preview, so we would start with one agent."</p></div></details>
+  <div class="teach"><p class="tq">Teach it back: what does Greenlight do, what enforces its policies, and name two things its proofs cannot see.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Greenlight, in preview, runs inside a coding agent, reads your procedures and the agent's recorded tool calls, settles conflicts and assumptions with you, writes Dogwood policies, and checks them with validation, simulation, analysis, property checks and test cases before you approve them. The AgentCore Gateway policy engine or a Strands Box enforces them, so Greenlight is not in the request path. Its proofs treat inputs as any value of their type, do not read your directory or IAM, assume a tool can return any value of the right type, and ignore controls outside the policies such as the authorizer or checks inside the tool.</div></div>
+  <div class="quiz" data-q="d6s4g"></div>
+</section>
+
+<!-- ================= D6S5 MEMORY ================= -->
+<section class="sec" id="d6s5" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Memory</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> AgentCore Memory stores raw conversation <span class="g" data-g="memstm">events</span> per user and session (short-term), and asynchronously turns them into <span class="g" data-g="memltm">long-term records</span> through <span class="g" data-g="memstrategy">strategies</span> (facts, preferences, summaries, episodes), filed under <span class="g" data-g="memns">namespaces</span> that you can lock down with IAM.</p>
+
+  <div class="callout tip"><b class="h">Coming from Day 2</b>A Strands session manager saves one conversation so another process can continue it. AgentCore Memory does that and more: it extracts what is worth keeping across sessions, so next week's session starts knowing the user prefers email and has a premium plan. The Strands integration is a session manager, so the agent code barely changes.</div>
+
+  <h3>Short-term and long-term</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Layer</th><th>What it holds</th><th>APIs</th><th>Facts</th></tr>
+    <tr><td class="nw">Short-term (events)</td><td>Raw turns and tool results, keyed by <code>actorId</code> and <code>sessionId</code>; filterable metadata; JSON payloads up to 100 KB</td><td><code>CreateEvent</code>, <code>ListSessions</code>, <code>ListEvents</code>, <code>GetEvent</code></td><td>Retention up to 365 days (<code>eventExpiryDuration</code>, fixed per event at write time)</td></tr>
+    <tr><td class="nw">Long-term (records)</td><td>Extracted, consolidated memories under a namespace</td><td><code>RetrieveMemoryRecords</code> (semantic search), <code>ListMemoryRecords</code>, <code>GetMemoryRecord</code>; <code>IngestData</code> to feed data in directly</td><td>Asynchronous: not readable the moment the event is written. Record TTL <code>recordExpiryDurationDays</code> of at least 31 days per strategy (Oct 2026); without it records never expire</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-mem"></div>
+
+  <h3>Strategies</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Strategy</th><th>Keeps</th><th>Typical namespace</th></tr>
+    <tr><td class="nw">Semantic</td><td>Facts ("order 123 was a laptop")</td><td><code>/facts/{actorId}/</code></td></tr>
+    <tr><td class="nw">User preference</td><td>Preferences ("prefers email, never call")</td><td><code>/preferences/{actorId}/</code></td></tr>
+    <tr><td class="nw">Summary</td><td>A running summary per session</td><td><code>/summaries/{actorId}/{sessionId}/</code></td></tr>
+    <tr><td class="nw">Episodic (Dec 2025)</td><td>Episodes of what happened and how it went, plus reflections across them</td><td>per actor</td></tr>
+    <tr><td class="nw">Built-in override</td><td>Built-in strategy with your prompts and a Bedrock model in your account (cheaper storage, you pay the model)</td><td>yours</td></tr>
+    <tr><td class="nw">Self-managed</td><td>Your own extraction pipeline; Memory stores and searches the records</td><td>yours</td></tr>
+  </table></div>
+  <p class="small">Mix strategies in one memory (up to 6). A memory with no strategy keeps events only and makes no long-term records. Up to 150 memories per Region. Long-term extraction is capped at 150,000 tokens per minute, which a bulk <code>IngestData</code> load can hit. Records can be streamed out as they change (Mar 2026). For erasure requests, <code>DeleteEvent</code> and <code>DeleteMemoryRecord</code> remove items permanently.</p>
+  <div class="callout aws"><b class="h">Where extraction runs</b>Built-in strategies run their model through cross-Region inference within the geography: data stays stored in the memory's Region, but prompts and outputs may be processed in another Region of that geography (for example eu-west-1 can use eu-south-1 or eu-south-2), and CloudWatch and CloudTrail do not record which Region ran it. To keep inference on a model you choose, use a built-in strategy with overrides. Policy and Evaluations work the same way. More: <a href="day11.html#d11s4">Deep dive C: Where inference runs: Region, geo, global</a>.</div>
+
+  <h3>Namespaces and isolation</h3>
+  <ul>
+    <li>Templates use <code>{actorId}</code>, <code>{sessionId}</code>, <code>{memoryStrategyId}</code>, and since Aug 2026 up to 5 custom lowercase keys per memory (for example <code>{orgname}</code>), each with optional <code>allowedValues</code> (up to 10) or a <code>regexPattern</code>. Values come from <code>CreateEvent</code> <code>extractionConfig.namespaceVariables</code>; a missing value skips extraction and emits <code>NamespaceResolutionFailure</code>.</li>
+    <li>Namespaces are stored with one leading and one trailing slash. IAM conditions <code>bedrock-agentcore:namespace</code> and <code>namespacePath</code> must use that exact form, or they do not match.</li>
+    <li>A condition key that is absent makes <code>StringLike</code> false, so a Deny on <code>StringLike</code> does not fire. Add a Deny when the key is <code>Null</code>.</li>
+    <li>Set <code>actorId</code> from the authenticated user (the JWT <code>sub</code>), never from text the model or the client chose. For hard isolation, one memory per tenant with its own KMS key.</li>
+  </ul>
+  <div id="w-ns"></div>
+
+  <h3>With Strands (and LangGraph)</h3>
+<pre class="cp"><code><span class="c"># pip install 'bedrock-agentcore[strands-agents]'</span>
+from strands import Agent
+from bedrock_agentcore.memory.integrations.strands.config import AgentCoreMemoryConfig, RetrievalConfig
+from bedrock_agentcore.memory.integrations.strands.session_manager import AgentCoreMemorySessionManager
+
+config = AgentCoreMemoryConfig(
+    memory_id=MEM_ID, actor_id=user_sub, session_id=session_id,     <span class="c"># actor = the authenticated user</span>
+    retrieval_config={
+        "/preferences/{actorId}/": RetrievalConfig(top_k=5, relevance_score=0.7),
+        "/facts/{actorId}/": RetrievalConfig(top_k=10, relevance_score=0.3)})
+
+with AgentCoreMemorySessionManager(config, region_name="us-east-1") as sm:   <span class="c"># with: flushes batched events</span>
+    agent = Agent(model=model, session_manager=sm)
+    agent("Change my delivery address to the office, and remember I prefer email.")</code></pre>
+  <p class="small">LangGraph: <code>AgentCoreMemorySaver</code> from <code>langgraph_checkpoint_aws</code> (actor_id, thread_id) for short-term state. Memory also works with LangChain and LlamaIndex. With <code>batch_size</code> above 1, use <code>with</code> or <code>close()</code>, or the last buffered messages are lost.</p>
+
+  <h3>Price (pricing page examples, 2026-12-21)</h3>
+  <div class="kpis">
+    <div><b>$1.00 / GB</b><span>short-term ingest ($0.20 per GB retrieved, $0.10 per GB-month stored; consumption pricing since Oct 2026)</span></div>
+    <div><b>$0.75</b><span>per 1,000 long-term records per month, built-in strategy ($0.25 with an override, plus your model)</span></div>
+    <div><b>$0.50</b><span>per 1,000 long-term retrievals</span></div>
+  </div>
+
+  <div class="callout tip"><b class="h">Mental map: agent memory elsewhere</b>
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI</th></tr>
+      <tr><td>AgentCore Memory (events and long-term records)</td><td>Foundry Memory <span class="chip prev">Preview</span>: user profile, chat summary, procedural</td><td>Memory Bank and Memory Profiles</td><td>Agent memory on Lakebase</td><td>Cortex Agents threads; CoWork user memory</td><td>Compaction in the Agents API (context, not memory)</td></tr>
+    </table></div>
+    As of Dec 2026. More: <a href="day10.html#d10s2">Deep dive B: The layers to compare</a>.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"The agent can read back what it learned a second ago."</b> Long-term extraction is asynchronous. Within the session, use the events (short-term).</li>
+    <li><b>"Memory is a vector database for our documents."</b> It stores what users and agents said and did. Documents belong in a knowledge base (<a href="#d6s6">Knowledge: memory vs RAG</a>).</li>
+    <li><b>"Namespaces isolate tenants by themselves."</b> They organize records. Isolation comes from setting the actor and tenant variables server-side plus IAM namespace conditions (or one memory per tenant).</li>
+    <li><b>"Remember everything."</b> Memory is an attack surface too: an injected "fact" can come back in every later session (memory poisoning, Day 7). Extract only what the use case needs and set TTLs.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: memory without building a memory system</summary><div class="in"><p>"Your agent forgets the customer between sessions today, or you are about to build a vector store, an extraction job and a cleanup job to fix that. Memory keeps the raw conversation per user and session, and in the background pulls out the facts, preferences and summaries worth keeping, filed per user and per tenant. The agent retrieves the few that matter at the start of each session. In Strands it is a session manager, so it is a few lines."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>How do we delete a user's data?</dt><dd>Records live under the user's namespaces; delete them there, and events expire with <code>eventExpiryDuration</code>. Record TTLs (31 days or more) clean up long-term data automatically.</dd>
+    <dt>Can several agents share one user's memory?</dt><dd>Yes: memories are shareable across agents; scope each agent's IAM to the namespaces it may read and write.</dd>
+    <dt>Is it encrypted?</dt><dd>Always with a service key, optionally with your KMS key. Event metadata is not encrypted with the customer key, so keep it free of sensitive data.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="vYAyTwmWg1M" data-title="Amazon Bedrock AgentCore - Memory | Amazon Web Services" data-ch="Amazon Web Services" data-len="8:02" data-min="8" data-why="Short-term vs long-term memory and strategies, from AWS. Recorded before custom namespace variables (Aug 2026)."></div>
+  <div class="opt-blk" data-t="Lab 6b: Strands agent with AgentCore Memory" data-min="20">
+    <h3>Lab 6b: remember a preference across sessions <span class="chip aws">AWS</span></h3>
+    <p>Sandbox account only. Needs Python 3.10+, <code>pip install 'bedrock-agentcore[strands-agents]'</code>, an AgentCore CLI project (Lab 6a's works), Bedrock model access, and a role allowed <code>bedrock-agentcore:*</code> on Memory plus <code>bedrock:InvokeModel*</code>. Creates one memory.</p>
+<pre class="cp"><code>agentcore add memory --name LabMemory --strategies SEMANTIC,SUMMARIZATION,USER_PREFERENCE
+agentcore deploy &amp;&amp; agentcore status --json            <span class="c"># note the memory id</span>
+
+<span class="c"># session 1 (python)</span>
+config = AgentCoreMemoryConfig(memory_id=MEM_ID, actor_id="lab-user-1", session_id="lab-session-0000000000000000000001",
+            retrieval_config={"/preferences/{actorId}/": RetrievalConfig(top_k=5, relevance_score=0.5)})
+with AgentCoreMemorySessionManager(config, region_name="us-east-1") as sm:
+    Agent(model=model, session_manager=sm)("I only want updates by email, never by phone.")
+
+<span class="c"># wait a few minutes (extraction is asynchronous), then session 2 with a NEW session_id</span>
+<span class="c"># and the same actor_id: ask "How should you contact me?" and check the answer.</span>
+
+<span class="c"># Cleanup</span>
+agentcore remove memory --name LabMemory &amp;&amp; agentcore deploy --yes</code></pre>
+    <p class="small">The preference must come back in session 2 only through long-term memory, because the session ID changed. If it does not, list records with <code>ListMemoryRecords</code> on <code>/preferences/lab-user-1/</code>; the namespace templates were set by the CLI's strategies.</p>
+  </div>
+  <div class="opt-blk" data-t="Video: Memory deep dive (re:Invent 2025, AIM331)" data-min="49">
+    <div class="yt" data-id="Sh0Ro00_rpA" data-title="AWS re:Invent 2025 - Make agents remember with Amazon Bedrock AgentCore Memory (AIM331)" data-ch="AWS Events" data-len="48:48" data-min="49" data-why="Strategies, extraction and retrieval in depth from the service team."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: follow one user message from CreateEvent to a memory retrieved in next week's session.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The session manager calls CreateEvent with the user's actorId (from the JWT) and the sessionId, and the event lands in short-term memory. In the background, each strategy on the memory extracts what it cares about: the preference strategy pulls out "prefers email". Records are consolidated with what already exists and stored under the resolved namespace, such as /preferences/user-42/. Next week a new session starts with a new sessionId; the session manager calls RetrieveMemoryRecords on that namespace with the new question, gets the top matches above the relevance threshold and adds them to the agent's context. Records expire with their TTL; IAM namespace conditions keep other tenants out.</div></div>
+  <div class="quiz" data-q="d6s5"></div>
+</section>
+

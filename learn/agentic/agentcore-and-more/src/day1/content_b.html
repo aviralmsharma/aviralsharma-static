@@ -1,0 +1,172 @@
+<!-- ================= D1S5 IDS, PROFILES, QUOTAS ================= -->
+<section class="sec" id="d1s5" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Model IDs, inference profiles and quotas</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> pick the model ID that matches your data-residency rule (single Region, geographic profile, or global profile), grant IAM on both the profile and the underlying model, and size <span class="g" data-g="maxtokens">maxTokens</span> honestly, because Bedrock reserves input + maxTokens from your quota at the start of every call.</p>
+
+  <h3>Four kinds of model identifier</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Kind</th><th>Looks like</th><th>When</th></tr>
+    <tr><td class="nw">Base model, one Region</td><td><code>anthropic.claude-haiku-5-5</code>, <code>openai.gpt-oss-120b-1:0</code></td><td>Models that offer in-Region inference; data and processing stay in that Region</td></tr>
+    <tr><td class="nw">Geographic profile</td><td><code>us.anthropic.claude-opus-5-6</code>, <code>eu.</code>, <code>jp.</code>, <code>in.</code>, ...</td><td>Routes among Regions inside one geography. Some models are offered only this way (Claude Opus and Sonnet 5.6)</td></tr>
+    <tr><td class="nw">Global profile</td><td><code>global.anthropic.claude-sonnet-5-6</code></td><td>Routes to any commercial Region; about 10% cheaper than geographic profiles; most capacity</td></tr>
+    <tr><td class="nw">Application inference profile</td><td><code>arn:aws:bedrock:&lt;region&gt;:&lt;account-id&gt;:application-inference-profile/&lt;id&gt;</code></td><td>Your own tagged wrapper for cost tracking per team, tenant or app (Day 7)</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-cris"></div>
+
+  <h3>Facts about cross-Region inference</h3>
+  <ul>
+    <li><b>The prefix is a data-residency decision.</b> <code>us.</code> stays in US Regions; <code>global.</code> can go to any commercial Region. Traffic stays on the AWS network, and CloudTrail records the Region that served the call in <code>additionalEventData.inferenceRegion</code>.</li>
+    <li><b>Destinations depend on where you call from.</b> Example from the Opus 5.6 model card: <code>us.anthropic.claude-opus-5-6</code> called from us-east-1 can be served in us-east-1, us-east-2 or us-west-2. <code>GetInferenceProfile</code> returns the current list.</li>
+    <li><b>No routing fee</b>: the price follows the source Region. Inference profiles do not support Provisioned Throughput.</li>
+    <li><b>IAM needs two ARNs</b> for least privilege: the inference profile ARN <i>and</i> the foundation-model ARN with a wildcard Region (<code>arn:aws:bedrock:*::foundation-model/&lt;model-id&gt;</code>), because the call may be served anywhere in the profile. Missing the second gives <code>AccessDeniedException</code>.</li>
+    <li><b>Global profiles and SCPs:</b> a global profile needs the region-less ARN <code>arn:aws:bedrock:::foundation-model/&lt;id&gt;</code>, and a Region-name deny in an SCP does not catch it, because <code>aws:RequestedRegion</code> is <code>"unspecified"</code>; to block global routing, deny on that value. A geographic profile needs every destination Region allowed, and CRIS can route to Regions that are not enabled in your account. More in <a href="day11.html#d11s4">Deep dive C: Where inference runs</a>.</li>
+  </ul>
+
+  <h3>How a call uses your quota</h3>
+  <div class="two"><div>
+    <ol>
+      <li><b>At the start:</b> Bedrock deducts <code>input tokens + max_tokens</code> from tokens-per-minute (TPM) and tokens-per-day. If that exceeds the quota, the call is throttled.</li>
+      <li><b>During generation:</b> the deduction is adjusted to the real output.</li>
+      <li><b>At the end:</b> it settles on <code>InputTokenCount + CacheWriteInputTokenCount + OutputTokenCount x burndown</code> and gives back the rest. Cache reads do not count.</li>
+    </ol>
+    <p class="small">You are billed only for real usage; the reservation affects throttling, not your bill.</p>
+  </div><div>
+    <div class="callout aws"><b class="h">Burndown: 10x on Claude 5.x</b>The <span class="g" data-g="burndown">burndown rate</span> is how many quota tokens one output token uses. The Opus 5.6 and Haiku 5.5 model cards say <b>10x for output tokens</b> on bedrock-runtime, and the quota page says the same for GPT-5.6 Sol, Terra and Luna. Other models are 1:1 unless their card says otherwise. Models only on bedrock-mantle have separate input and output quotas instead.</div>
+  </div></div>
+  <div id="w-quota"></div>
+
+  <h3>Service tiers and batch</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw"><span class="g" data-g="tier">Tier</span></th><th>What you get</th><th>Watch out</th></tr>
+    <tr><td class="nw">Reserved</td><td>Committed input and output TPM for 1 or 3 months at a fixed monthly price, 99.5% uptime target; overflow goes to Standard</td><td>Through the account team; minimum 100,000 input TPM and 10,000 output TPM; size input TPM from <code>InputTokenCount + CacheWriteInputTokens</code>, not from raw prompt size</td></tr>
+    <tr><td class="nw">Priority</td><td>Fastest processing at a premium (AWS cites up to 25% better output tokens per second on most models)</td><td>Shares the on-demand quota</td></tr>
+    <tr><td class="nw">Standard</td><td>The default</td><td></td></tr>
+    <tr><td class="nw">Flex</td><td>Discounted for latency-tolerant work (AWS lists agentic workflows, evaluations, summarization)</td><td>Shares the on-demand quota, so a big Flex job can starve production traffic</td></tr>
+    <tr><td class="nw">Batch</td><td>Asynchronous jobs at 50% off on-demand for supported models (Claude Opus and Sonnet 5.6 included)</td><td>No prompt caching in batch</td></tr>
+  </table></div>
+  <p class="small">Set the tier per request with <code>service_tier</code> (<code>reserved</code>, <code>priority</code>, <code>default</code>, <code>flex</code>); CloudWatch shows <code>ResolvedServiceTier</code>, the tier that actually served the call. Claude Opus 5.6, Sonnet 5.6, Fable 5.2 and Haiku 5.5 support <b>Standard only</b> <span class="chip chg">Changed 2026</span>. The exact Priority premium and Flex discount per model are on the pricing page, which renders prices by script; read them there before quoting.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Throttling means we need a quota increase."</b> First check <code>maxTokens</code>: an unset or huge value reserves far more than you use. Then use a cross-Region profile, adaptive retries, then a quota request.</li>
+    <li><b>"Global profiles move our data outside AWS."</b> Traffic stays on the AWS network, but it can be processed in any commercial Region. If residency matters, use a geographic profile.</li>
+    <li><b>"Cache hits use quota like any input."</b> Cache reads do not count against quota at all; cache writes do.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: getting throughput without surprises</summary><div class="in"><p>"Three settings decide whether you get throttled. Use a cross-Region profile, global if residency allows, which also saves about 10%. Set max tokens to what you really need, because Bedrock reserves it up front, and on Claude 5.x output counts ten times against quota. And cache your repeated prefix: cache reads do not count against quota at all. Only after those, ask for a quota increase or reserved capacity."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Why does my IAM policy fail for a us. model ID?</dt><dd>It probably allows only the inference profile ARN. Add the foundation-model ARN with <code>*</code> for the Region.</dd>
+    <dt>Can I pin a call to one Region for compliance?</dt><dd>Use an in-Region model ID where the model offers it, or a geographic profile for the geography. Some models (Claude Opus and Sonnet 5.6) have no in-Region option.</dd>
+    <dt>How do I see which Region served a call?</dt><dd>CloudTrail <code>additionalEventData.inferenceRegion</code>.</dd>
+    <dt>With global CRIS, where are our logs and any stored copies?</dt><dd>CloudWatch and CloudTrail logs stay in the source Region. Copies kept for abuse detection (where a retention mode keeps them) are stored in the destination Region that served the call. Details in <a href="day11.html#d11s5">Deep dive C: Data protection on Bedrock and AgentCore</a>.</dd>
+  </dl></div></details>
+  <div class="callout tip"><b class="h">Mental map: the same thing elsewhere</b>Cross-Region processing has other names on other platforms (as of Dec 2026).
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>Cross-Region inference: geographic (<code>us.</code>, <code>eu.</code>) and <code>global.</code> profiles</td><td>not mapped in this guide</td><td>not mapped in this guide</td><td>External models (provider <code>amazon-bedrock</code>) "may be processed outside the origin region"</td><td>Cortex cross-region inference: <code>ANY_REGION</code>, <code>AWS_GLOBAL</code>, <code>AWS_US</code>, <code>AWS_EU</code>, <code>DISABLED</code>; credits billed in the requesting region</td><td>Claude Platform on AWS: workspaces created before 2026-09-18 may process data outside AWS</td><td>Self-hosted: you pick the Region</td></tr>
+    </table></div>
+    <a href="day10.html#d10s2">Deep dive B: The layers to compare</a></div>
+  <div class="teach"><p class="tq">Teach it back: why can a request be throttled although we use only a fraction of our TPM?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model">Because Bedrock deducts input plus max_tokens when the request starts. With max_tokens near the model's maximum, a few concurrent requests reserve the whole TPM quota even if each produces only a few hundred tokens. The reservation is settled afterwards (input + cache writes + output x burndown), so the bill is fine but concurrency is not. Fix: set max_tokens to a realistic size; remember Claude 5.x output counts 10x.</div></div>
+  <div class="quiz" data-q="d1s5"></div>
+</section>
+
+<!-- ================= D1S6 CATALOG ================= -->
+<section class="sec" id="d1s6" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>The model catalog for agents</h2><span class="meta">18 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> Bedrock lists 19 providers and more than 100 models; for agents the questions are tool-use quality, reasoning, context size, latency, price, lifecycle status and data handling, and the newest Claude models changed several request rules.</p>
+
+  <p>The 19 providers on the Bedrock catalog index (Dec 2026): AI21, Amazon, Anthropic, Cohere, DeepSeek, Google (Gemma, not Gemini), Luma, Meta, MiniMax, Mistral, Moonshot, NVIDIA, OpenAI, Qwen, Stability, TwelveLabs, Writer, xAI, Z.AI. The table keeps the agent-relevant ones. Hover a cell for its source.</p>
+  <div id="w-models"></div>
+
+  <h3>Claude 5.6 request rules <span class="chip chg">Changed 2026</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th>Rule</th><th>Opus 5.6 / Sonnet 5.6 (and Fable 5.2)</th><th>Why it matters</th></tr>
+    <tr><td class="nw">Thinking</td><td>Adaptive thinking is always on and cannot be disabled. <span class="g" data-g="effort">Effort</span>: low, medium (default), high, xhigh, max. Fable 5.2 defaults to high. Haiku 5.5 can switch thinking off.</td><td>Budget output tokens (and 10x quota) for thinking; tune effort, not on/off.</td></tr>
+    <tr><td class="nw">Sampling</td><td>Only <code>temperature</code> 1.0 or <code>top_p</code> 0.99, or neither; no <code>top_k</code></td><td>Old code that sends temperature 0.2 fails. Send no sampling parameters.</td></tr>
+    <tr><td class="nw">Tool choice</td><td><code>auto</code> or <code>none</code> only; forcing a tool (<code>any</code> / <code>tool</code>) returns 400</td><td>Use strict tools or structured outputs instead of forcing.</td></tr>
+    <tr><td class="nw">Thinking blocks</td><td>Bound to the model, the conversation prefix and (on 5.6 and Haiku 5.5) the AWS account; replay earlier turns unchanged</td><td>Do not edit history that contains thinking blocks; cross-account replay fails.</td></tr>
+    <tr><td class="nw">Refusals</td><td>HTTP 200 with stop reason <code>refusal</code>; a fallback-credit beta (<code>fallback-credit-2026-07-01</code>) lets you retry on a listed fallback model at cache-read rates for the cached prefix: Opus 5.6 -> Opus 5.5, 5, 4.8; Sonnet 5.6 -> Sonnet 5.5, 5; Fable 5.2 -> Opus 5, 4.8. <span class="chip prev">Beta</span><br>Billing: a refusal with <code>stop_details.category</code> bio, frontier_llm or reasoning_extraction is billed before any output; cyber, cryptanalysis, general_harms and null are not. A mid-stream refusal bills the input plus the output already streamed, and every refusal counts against quota.</td><td>Handle refusal as a normal branch in the loop. Asking the model to print its reasoning as text triggers a billed reasoning_extraction refusal: use adaptive thinking instead.</td></tr>
+    <tr><td class="nw">Data retention</td><td>Opus 5.6 and Fable 5.2 need the <span class="g" data-g="aws_review">aws_review</span> retention mode: inputs and outputs kept up to 30 days for abuse detection, flagged traffic may get human review inside the AWS boundary; ZDR-approved or Enterprise Frontier Safeguards customers are exempt.<br>The mode is a per-Region setting on the account or a project: <code>none</code>, <code>default</code>, <code>aws_review</code>, <code>provider_data_share</code> (legacy) or <code>inherit</code>. The effective mode is the first non-inherit value of project, then account, then the model default. Set it with <code>aws bedrock put-account-data-retention</code> (no console page at launch) and enforce it with the condition keys <code>bedrock:DataRetentionMode</code> / <code>bedrock-mantle:DataRetentionMode</code>. <span class="chip chg">Changed 2026</span></td><td>A compliance conversation for regulated startups before they adopt Opus 5.6. Mode details in <a href="day11.html#d11s5">Deep dive C: Data protection on Bedrock and AgentCore</a>.</td></tr>
+    <tr><td class="nw">Tiers, APIs</td><td>Standard tier only. On bedrock-runtime: Messages, Converse, Invoke (not Responses or Chat Completions). Billed through AWS Marketplace, shown under the provider in Cost Explorer</td><td>Plan capacity with CRIS and caching, not Priority.</td></tr>
+  </table></div>
+
+  <h3>Lifecycle: Active, Legacy, End-of-life</h3>
+  <ul>
+    <li>A model moves from <b>Active</b> to <b><span class="g" data-g="legacy">Legacy</span></b> (still callable, with an announced end date) to <b>EOL</b>, when calls fail with <code>ResourceNotFoundException</code> ("This model version has reached the end of its life").</li>
+    <li>Examples: Claude Sonnet 4 reached EOL on 2026-10-14; Sonnet 4.5 is Legacy (EOL 2027-04-08); Opus 4.5 EOL 2027-05-23; Llama 4 Maverick and Scout, Llama 3.3, DeepSeek R1 and V3.1, Qwen3 Coder, Devstral 2 and Kimi K2 Thinking are Legacy with EOL 2027-03-30.</li>
+    <li>Anything pinned to an old ID (apps, agent configs, environment variables) breaks on the EOL date. Put model IDs in configuration and test the replacement early.</li>
+    <li><b>Legacy traps:</b> new customers are blocked, no new Provisioned Throughput or fine-tuning jobs, and an existing account can lose access after 15 days without traffic, which hits rarely used agents first. Models launched on or after 2026-09-07 may get only a 45-day Legacy period (Kimi K3: Legacy 2026-12-16, EOL 2027-01-30). Read <code>modelLifecycle</code> from <code>GetFoundationModel</code> in a scheduled check. More in <a href="day9.html#d9s9">Deep dive A: Lifecycle, end of life, migration</a>. <span class="chip chg">Changed 2026</span></li>
+  </ul>
+
+  <div class="callout tip"><b class="h">Model lens: one line per family (Bedrock model cards, Dec 2026)</b>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Family</th><th>Context / max output</th><th>What to know for agents</th></tr>
+      <tr><td class="nw">Anthropic Claude Opus/Sonnet 5.6</td><td>1M / 128K</td><td>Runtime only, Standard tier only, 10x output burndown; Opus 5.6 needs aws_review</td></tr>
+      <tr><td class="nw">OpenAI GPT-5.6 Sol, GPT-6.3 Astra</td><td>1,050,000 / 128,000 (6.3 Astra: 130,000)</td><td>GPT-5.6 Sol on runtime needs a <code>us.</code> or <code>global.</code> profile; Standard tier only; GPT-6.3 Astra launched 2026-12-11</td></tr>
+      <tr><td class="nw">OpenAI gpt-oss-120b</td><td>128K / 16K</td><td>Open weight, reasoning on by default; Standard, Priority, Flex</td></tr>
+      <tr><td class="nw">Google Gemma 4 31B</td><td>256K</td><td>Apache 2.0, mantle only; Gemini is not on Bedrock</td></tr>
+      <tr><td class="nw">Amazon Ergo-1.0, Nova 2 Lite</td><td>1M / 131,072; 1M / 64K</td><td>Ergo: open weight MoE, $1.00 / $3.00 per 1M tokens (global), effort fixed. Nova 2 Lite: no structured outputs, reasoning off by default</td></tr>
+      <tr><td class="nw">Open weight: Kimi K3, DeepSeek V3.2, Qwen3 Coder Next, Mistral Large 3, Llama 4 Maverick</td><td>1M; 164K / 8K; 256K / 16K; 256K / 32K; 1M / 8K</td><td>Licence files on Hugging Face (Llama 4 its own licence). Kimi K3 is on a 45-day lifecycle; Llama 4 Maverick is Legacy (EOL 2027-03-30)</td></tr>
+    </table></div>
+    <a href="day9.html#d9s6">Deep dive A: Open weight: Llama, DeepSeek, Qwen, Kimi, Mistral</a> and <a href="day9.html#d9s2">Deep dive A: Anthropic Claude</a></div>
+
+  <div class="callout tip"><b class="h">Mental map: the same thing elsewhere</b>The "model catalog" layer on other platforms (as of Dec 2026).
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>Bedrock model catalog (serverless); SageMaker JumpStart to host models yourself</td><td>Microsoft Foundry model catalog</td><td>Model Garden on Gemini Enterprise Agent Platform (Vertex AI renamed 2026-04-22)</td><td>Foundation Model APIs, plus external models in Model Serving (provider <code>amazon-bedrock</code>)</td><td>Models inside Cortex Agents; Snowflake recommends model <code>auto</code></td><td>OpenAI API models; Claude API and Claude Platform on AWS</td><td>vLLM or SGLang serving open weights</td></tr>
+    </table></div>
+    <a href="day10.html#d10s2">Deep dive B: The layers to compare</a></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"The catalog page shows what is current."</b> The index still links some EOL models; the lifecycle page is the source of truth.</li>
+    <li><b>"Bedrock never keeps prompts."</b> Model providers have no access to Bedrock's model deployment accounts, logs or your prompts. But some frontier models now require a retention mode (aws_review) for abuse detection unless you are approved for ZDR.</li>
+    <li><b>"Gemini is on Bedrock."</b> Google's open-weight Gemma models are; Gemini is not.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: model choice on Bedrock</summary><div class="in"><p>"Bedrock gives you the frontier Claude models, Amazon's own Nova and the open-weight Ergo, OpenAI's GPT and open-weight models, and the main open-weight families, behind one API and one IAM model. Pick per role, not per company: a frontier model to plan and check, faster ones for the many routine steps. Keep IDs in config because lifecycles are short, and check the data-retention terms for the newest frontier models."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Which model is the default for agents?</dt><dd>There is no single one. A common split today: Claude Opus 5.6 or Fable 5.2 as lead, Sonnet 5.6 for most work, Haiku 5.5, Nova 2 Lite or Ergo for high-volume simple steps (next sections).</dd>
+    <dt>Do open-weight models need hosting?</dt><dd>Not on Bedrock: Ergo, gpt-oss, Llama, Qwen, DeepSeek, Mistral and others are serverless per token. Self-hosting (vLLM on EKS) is an option, covered in <a href="#d1s7">Beyond Bedrock</a>.</dd>
+  </dl></div></details>
+  <div class="quiz" data-q="d1s6"></div>
+</section>
+
+<!-- ================= D1S7 BEYOND BEDROCK ================= -->
+<section class="sec" id="d1s7" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Beyond Bedrock: other ways to reach a model</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the same agent can call Bedrock, <span class="g" data-g="cpoa">Claude Platform on AWS</span>, the Anthropic or OpenAI APIs, or a self-hosted open-weight model, and the choice changes who processes the data, how you authenticate, how you pay and which features you get.</p>
+
+  <div id="dg-providers"></div>
+
+  <div class="tw"><table class="t">
+    <tr><th>Path</th><th>Who processes the data</th><th>Auth from your agent</th><th>Why a startup picks it</th></tr>
+    <tr><td class="nw">Amazon Bedrock</td><td>AWS (providers have no access to the deployment accounts)</td><td>IAM SigV4 with a role (or a Bedrock API key)</td><td>One API for many models, IAM, VPC and PrivateLink, AWS billing and credits, Guardrails, CRIS</td></tr>
+    <tr><td class="nw">Claude Platform on AWS</td><td>Anthropic</td><td>AWS IAM auth to <code>aws-external-anthropic.{region}.api.aws</code>, billed through AWS Marketplace</td><td>Anthropic's own platform features first, with AWS sign-in and AWS billing</td></tr>
+    <tr><td class="nw">Anthropic API</td><td>Anthropic</td><td>API key (<code>x-api-key</code>) over the internet</td><td>Direct access to every Anthropic feature and beta</td></tr>
+    <tr><td class="nw">OpenAI API</td><td>OpenAI</td><td>API key over the internet</td><td>OpenAI-only models or features; note GPT models are also on Bedrock</td></tr>
+    <tr><td class="nw">Self-hosted (vLLM or SGLang on EKS, SageMaker AI)</td><td>You</td><td>Whatever you put in front (IAM inside the VPC)</td><td>Fine-tuned or niche open models, full control, GPU cost you manage</td></tr>
+    <tr><td class="nw">AWS AI Factories (re:Invent 2026)</td><td>AWS, in the customer's own data center</td><td>Through Bedrock</td><td>Claude and OpenAI models through Bedrock in your own data center</td></tr>
+  </table></div>
+  <div class="callout tip"><b class="h">Model lens: where each family can be reached</b><ul>
+    <li><b>Claude</b>: the same dateless IDs (for example <code>claude-opus-5-6</code>) on the Claude API, Claude Platform on AWS, Microsoft Foundry and Claude on Google Cloud; Bedrock uses <code>global.anthropic.claude-opus-5-6</code>. Bedrock and Google-managed Google Cloud set their own retirement dates; Foundry and Claude Platform on AWS follow Anthropic's.</li>
+    <li><b>OpenAI GPT</b>: OpenAI API, or Bedrock, where In-Region prices "include a 10% fee over OpenAI rates" (GPT-5.6 Sol input: $4.00 per 1M tokens on global CRIS, $4.40 In-Region). <b>Gemini</b>: Google only, not on Bedrock; Gemma 4 is.</li>
+    <li><b>Open weight</b>: serverless on Bedrock, Custom Model Import for your own weights (Llama, Mistral, Qwen, GPT-OSS architectures; not Llama 4 or DeepSeek; under 200 GB), SageMaker JumpStart, or vLLM on EKS.</li>
+  </ul><a href="day9.html#d9s7">Deep dive A: Where each model runs</a> and <a href="day10.html#d10s7">Deep dive B: OpenAI and Anthropic as platforms</a></div>
+  <p class="small">Agent frameworks hide most of this: Strands has providers for Bedrock, Anthropic, OpenAI, Gemini, LiteLLM, Ollama and more (Day 2). Claude Platform on AWS GA date: about May 2026 per search metadata, not confirmed on a dated primary page.</p>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Claude Platform on AWS is just Bedrock."</b> It is Anthropic's platform: Anthropic is the data processor, and capacity is a separate pool from both the Claude API and Bedrock. Calls carry an <code>anthropic-workspace-id</code> header (<code>wrkspc_...</code>) and need IAM <code>aws-external-anthropic:CreateInference</code> plus <code>sts:GetWebIdentityToken</code> after <code>aws iam enable-outbound-web-identity-federation</code>. Workspaces created before 2026-09-18 00:00 UTC may process data outside AWS. For FedRAMP High, or when AWS must be the sole processor, Anthropic points to Claude in Bedrock.</li>
+    <li><b>"Calling a model API is the same as calling Bedrock."</b> Direct APIs mean internet egress, API keys to manage, and the provider's data terms.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: why Bedrock instead of calling the provider directly?</summary><div class="in"><p>"Bedrock gives you the same frontier models behind your AWS security model: IAM roles instead of API keys, private connectivity, CloudTrail, guardrails, cross-Region capacity and one bill that your credits apply to. You can still mix: many teams call Bedrock for most traffic and keep a direct API for one feature. Agent frameworks make that a provider switch, not a rewrite."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Do we lose features on Bedrock?</dt><dd>Sometimes a provider ships a feature first on its own API. Check the model card's feature table (for example Opus 5.6 lists computer use, structured outputs, compaction, Guardrails).</dd>
+    <dt>Can an agent fail over from Bedrock to a direct API?</dt><dd>Yes, through a gateway or router (LiteLLM, Claude Apps Gateway, AgentCore Gateway inference targets with fallback, Day 6), but the data then leaves AWS and the provider's terms apply.</dd>
+  </dl></div></details>
+  <div class="callout tip"><b class="h">Mental map: the same thing elsewhere</b>A model gateway in front of several providers (as of Dec 2026).
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>AgentCore Gateway inference targets; Amazon Bedrock Gateway (gated preview) for dollar budgets per user</td><td>Azure API Management AI gateway (can front Amazon Bedrock too)</td><td>not mapped in this guide</td><td>Unity AI Gateway</td><td>not mapped in this guide</td><td>Claude Apps Gateway (ordered upstreams across Bedrock, Claude Platform on AWS, Anthropic API, Vertex, Foundry)</td><td>LiteLLM, Agent Router (formerly Envoy AI Gateway), agentgateway; hosted: OpenRouter, Vercel AI Gateway, Helicone</td></tr>
+    </table></div>
+    <a href="day10.html#d10s2">Deep dive B: The layers to compare</a> and <a href="day12.html#d12s3">Deep dive D: LiteLLM, OpenRouter, Portkey and others</a></div>
+  <div class="quiz" data-q="d1s7"></div>
+</section>

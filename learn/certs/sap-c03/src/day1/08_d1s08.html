@@ -1,0 +1,158 @@
+<!-- ================= D1S08 CROSS-ACCOUNT ACCESS, EXTERNAL ID, ABAC ================= -->
+<section class="sec" id="d1s08" data-title="Cross-account access, external ID, ABAC" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Cross-account access, external ID, ABAC: least privilege with temporary credentials</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a principal reaches another account either by <b>assuming a role</b> there (trust policy plus temporary credentials) or through a <b>resource-based policy</b> that names it, and you keep that access narrow with an <b>external ID</b> for third parties, <b>source keys</b> for AWS services, <b>tags (ABAC)</b> instead of one role per project, <b>permissions boundaries</b> for delegated role creation, <b>session policies</b> per session and <b>source identity</b> for audit.</p>
+
+  <h3>Why it matters</h3>
+  <p>In a multi-account organization nothing works without cross-account access: pipelines deploy into workload accounts, security tools read every account, SaaS vendors monitor yours. Skill 2.1.3 asks you to grant that access with temporary credentials and the least privilege. Exam stems describe the risk ("a vendor serves many customers", "developers must create roles", "hundreds of projects") and the options differ in exactly the mechanisms below.</p>
+
+  <h3>Role assumption end to end</h3>
+  <div class="arch"><svg viewBox="0 0 900 240" role="img" aria-label="Cross-account role assumption">
+    <rect x="10" y="26" width="240" height="200" rx="10" fill="none" stroke="#CD2264" stroke-width="2"/><text x="22" y="46" font-weight="600">Account B (trusted)</text>
+    <rect x="640" y="26" width="250" height="200" rx="10" fill="none" stroke="#CD2264" stroke-width="2"/><text x="652" y="46" font-weight="600">Account A (trusting)</text>
+    <rect x="40" y="92" width="180" height="58" rx="8" fill="#ED7100"/><text class="w" x="130" y="116" text-anchor="middle">Caller</text><text class="w" x="130" y="134" text-anchor="middle">role Deployer</text>
+    <rect x="360" y="40" width="180" height="56" rx="8" fill="#DD344C"/><text class="w" x="450" y="66" text-anchor="middle">AWS STS</text><text class="w" x="450" y="84" text-anchor="middle">AssumeRole</text>
+    <rect x="665" y="58" width="200" height="58" rx="8" fill="#DD344C"/><text class="w" x="765" y="82" text-anchor="middle">Role TargetRole</text><text class="w" x="765" y="100" text-anchor="middle">trust + permissions</text>
+    <rect x="665" y="158" width="200" height="48" rx="8" fill="#7AA116"/><text class="w" x="765" y="187" text-anchor="middle">S3, DynamoDB, ...</text>
+    <path class="ln" d="M220,104 L358,64" marker-end="url(#va)"/><text class="m" x="258" y="70">1 AssumeRole</text>
+    <path class="ln" d="M540,66 L663,82" marker-end="url(#va)"/><text class="m" x="552" y="104">2 trust policy</text>
+    <path class="ln" d="M360,88 L222,126" stroke-dasharray="6 4" marker-end="url(#va)"/><text class="m" x="270" y="140">3 temporary credentials</text>
+    <path class="ln" d="M220,142 L663,182" marker-end="url(#va)"/><text class="m" x="400" y="178">4 calls as the role session</text>
+  </svg><div class="cap2">1 Deployer's identity policy must allow sts:AssumeRole on the role ARN. 2 STS checks the role's trust policy: principal and conditions. 3 STS returns an access key ID, secret access key, session token and expiration. 4 Calls carry the principal arn:aws:sts::A:assumed-role/TargetRole/session and only the role's permissions.</div></div>
+  <ul>
+    <li><b>Both sides must allow</b>: the caller's identity policy (account B) and the role's trust policy (account A). This is the cross-account rule from the previous section, applied to <code>sts:AssumeRole</code>.</li>
+    <li>While using the role the caller <b>gives up its own permissions</b>; it has only what the role allows.</li>
+    <li><b>Session duration:</b> <code>DurationSeconds</code> from 900 seconds up to the role's maximum session duration, which you set between 1 and 12 hours (default 1 hour). The default request is 3,600 seconds.</li>
+    <li><b>Role chaining</b> (using role credentials to assume another role) caps the CLI or API session at <b>one hour</b>; asking for more fails.</li>
+  </ul>
+
+  <h3>The alternative: a resource-based policy</h3>
+  <div class="cmp"><div><h4>Assume a role in the other account</h4><ul>
+    <li>Works for every service: the role is an identity in account A.</li>
+    <li>The caller switches identity and loses its own permissions for that session.</li>
+    <li>Account A controls everything in one place: trust policy plus permissions policy.</li>
+  </ul></div><div><h4>Resource-based policy names the principal</h4><ul>
+    <li>Only for services with resource policies: S3 buckets, SQS queues, SNS topics, KMS keys, Secrets Manager secrets and many more (the "Resource Based" column in "AWS services that work with IAM").</li>
+    <li>The principal keeps working in its own account with its own permissions: ideal for copying data between a bucket in A and resources in B.</li>
+    <li>Still needs an Allow in the caller's identity policy.</li>
+  </ul></div></div>
+
+  <h3>The confused deputy problem and the external ID</h3>
+  <p>A SaaS vendor (say, a cost tool) assumes a role in each customer's account. Your role trusts the <b>vendor's account</b>. The vendor's software is the <b>deputy</b>: it acts for whichever customer asks. Role ARNs are not secret. If another customer types <i>your</i> role ARN into the vendor's console, the vendor would happily assume your role on that customer's behalf. The vendor has been tricked into using its trust against you.</p>
+  <p>The fix is an <b>external ID</b>: a value the <b>vendor generates</b>, unique per customer, that the vendor always sends in <code>AssumeRole</code> for that customer, and that your trust policy requires. The other customer cannot change which external ID the vendor sends for their tenant, so the call into your role fails.</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"AWS": "arn:aws:iam::999988887777:root"},
+    "Action": "sts:AssumeRole",
+    "Condition": {"StringEquals": {"sts:ExternalId": "c7f3a9e2-customer-4411"}}
+  }]
+}</code></pre>
+  <ul>
+    <li>The external ID is <b>not a secret</b>; anyone who can view the role can read it. Its value comes from being chosen by the vendor and unique per customer, not from being hidden.</li>
+    <li>2 to 1,224 characters. Customers must not pick it themselves, or two customers could choose the same value.</li>
+    <li>A careful vendor tests each new role ARN without the external ID and refuses to store it if that succeeds.</li>
+  </ul>
+  <div class="anim" id="a-d1s08-deputy"></div>
+
+  <h3>Service principals: aws:SourceArn and aws:SourceAccount</h3>
+  <p>The same problem exists <b>between AWS services</b>. A bucket policy that allows <code>cloudtrail.amazonaws.com</code> with no condition accepts logs from <i>any</i> account's trail that names your bucket. When a service principal calls on behalf of a resource, the request context carries where it came from. Condition on it:</p>
+  <ul>
+    <li><code>aws:SourceArn</code>: the specific resource (this trail, this SNS topic, this fleet).</li>
+    <li><code>aws:SourceAccount</code>: the account the service acts for.</li>
+    <li><code>aws:SourceOrgID</code> and <code>aws:SourceOrgPaths</code>: your organization or an OU path, which also works centrally in an RCP.</li>
+  </ul>
+<pre><code>{
+  "Effect": "Allow",
+  "Principal": {"Service": "cloudtrail.amazonaws.com"},
+  "Action": "s3:PutObject",
+  "Resource": "arn:aws:s3:::central-trail-logs/AWSLogs/111122223333/*",
+  "Condition": {"StringEquals": {"aws:SourceAccount": "111122223333"}}
+}</code></pre>
+  <p class="small">External ID protects roles that trust another <b>account</b>; source keys protect resources that trust an AWS <b>service</b>. Exam options mix them up on purpose.</p>
+
+  <h3>Session tags and ABAC</h3>
+  <p><b>Role-based access control (RBAC)</b> writes one policy per job or project and lists resources in it, so every new project means a new role or a policy edit. <b>Attribute-based access control (ABAC)</b> writes one policy that compares <b>tags</b>: allow the action when the principal's tag equals the resource's tag.</p>
+<pre><code>{
+  "Effect": "Allow",
+  "Action": ["ec2:StartInstances", "ec2:StopInstances"],
+  "Resource": "*",
+  "Condition": {"StringEquals": {"aws:ResourceTag/project": "${aws:PrincipalTag/project}"}}
+}</code></pre>
+  <div class="tw"><table class="t">
+    <tr><th>Condition key</th><th>Compares</th><th>Typical use</th></tr>
+    <tr><td class="nw"><code>aws:PrincipalTag/key</code></td><td>Tag on the caller: IAM tags on the role or user, or <b>session tags</b></td><td>"Who is asking" in ABAC</td></tr>
+    <tr><td class="nw"><code>aws:ResourceTag/key</code></td><td>Tag already on the target resource</td><td>"What is being touched"</td></tr>
+    <tr><td class="nw"><code>aws:RequestTag/key</code></td><td>Tag being set in this request</td><td>Force correct tags at creation: <code>aws:RequestTag/project</code> must equal <code>${aws:PrincipalTag/project}</code></td></tr>
+  </table></div>
+  <ul>
+    <li><b>Session tags</b> are passed at assume time: <code>Tags</code> in <code>AssumeRole</code>, the PrincipalTag attribute in a SAML assertion, or claims in an OIDC token. Up to <b>50</b> per session, single-valued. The trust policy must also allow <code>sts:TagSession</code>, or the assume call fails.</li>
+    <li>Session tags are not passed on when the session assumes another role, unless set as <b>transitive</b> (<code>TransitiveTagKeys</code>).</li>
+  </ul>
+  <div class="callout first"><b class="h">First look: SAML and OIDC</b>Two open standards a corporate identity provider (IdP) uses to tell AWS who signed in: SAML 2.0 sends a signed XML assertion, OIDC a signed JSON token. Both can carry user attributes that become session tags. The next section covers them in full.</div>
+  <ul>
+    <li><b>Why ABAC scales:</b> a new project needs only new tags, no new policy; new resources tagged correctly are reachable at once; attributes can come straight from the corporate directory (next section).</li>
+    <li><b>The catch:</b> tags become permissions. Control who may set or change the tag keys you use for access, or a user can retag a resource into their own project.</li>
+  </ul>
+  <div class="anim" id="a-d1s08-abac"></div>
+
+  <h3>Permissions boundaries for delegated administration</h3>
+  <p>Developers want to create roles for their Lambda functions without a ticket. Giving them <code>iam:CreateRole</code> alone lets them create a role more powerful than themselves. A <b>permissions boundary</b> solves it: they may create or change roles <b>only if</b> a fixed boundary policy is attached, and they may not edit or remove that boundary.</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Sid": "CreateOnlyWithBoundary",
+     "Effect": "Allow",
+     "Action": ["iam:CreateRole", "iam:PutRolePolicy", "iam:AttachRolePolicy", "iam:PutRolePermissionsBoundary"],
+     "Resource": "arn:aws:iam::111122223333:role/app/*",
+     "Condition": {"StringEquals": {"iam:PermissionsBoundary": "arn:aws:iam::111122223333:policy/AppBoundary"}}},
+    {"Sid": "NoBoundaryEscape",
+     "Effect": "Deny",
+     "Action": ["iam:DeleteRolePermissionsBoundary", "iam:CreatePolicyVersion", "iam:DeletePolicy", "iam:SetDefaultPolicyVersion"],
+     "Resource": ["arn:aws:iam::111122223333:role/*", "arn:aws:iam::111122223333:policy/AppBoundary"]}
+  ]
+}</code></pre>
+  <p>Every role they create is capped at <code>AppBoundary</code>, whatever policies they attach. The effective permissions are the intersection of the identity policies and the boundary (and of the SCPs). To use the new role with Lambda they also need <code>iam:PassRole</code>; scope it to the same <code>role/app/</code> path.</p>
+
+  <h3>Session policies and source identity</h3>
+  <ul>
+    <li><b>Session policy</b>: pass an inline policy and up to 10 managed policy ARNs in the <code>AssumeRole*</code> call (2,048 characters of plaintext in total). The session gets the intersection with the role's permissions. One broker role can hand each tenant or job a session scoped to its own prefix, with no extra roles.</li>
+    <li><b>Source identity</b>: a value (for example the user name) set when the role is assumed with <code>sts:SetSourceIdentity</code> allowed. It is logged in CloudTrail for every action, <b>cannot be changed</b> during the session and <b>persists through role chaining</b>. Require it with the <code>sts:SourceIdentity</code> condition in the trust policy; later requests carry <code>aws:SourceIdentity</code>.</li>
+  </ul>
+  <div class="callout first"><b class="h">First look: CloudTrail</b>AWS CloudTrail records API calls in your accounts, including who made them. An organization trail collects them centrally (Day 2, Central logging and detection). Source identity makes the human behind a shared role visible in those records.</div>
+
+  <div data-opt="Deep dive: source identity vs role session name vs session tags">
+    <div class="tw"><table class="t">
+      <tr><th></th><th>Role session name</th><th>Session tags</th><th>Source identity</th></tr>
+      <tr><td>Set by</td><td>Caller, any string (can be required with <code>sts:RoleSessionName</code>)</td><td>Caller or IdP, needs <code>sts:TagSession</code></td><td>Caller or IdP, needs <code>sts:SetSourceIdentity</code></td></tr>
+      <tr><td>In role chaining</td><td>New name each hop</td><td>Only if transitive</td><td>Always kept, cannot change</td></tr>
+      <tr><td>Main purpose</td><td>Tell sessions apart</td><td>ABAC decisions</td><td>Audit: who really acted</td></tr>
+    </table></div>
+    <p>Two practical notes from the IAM docs: the console Switch Role feature cannot pass session tags, and you cannot switch in the console to a role that requires a source identity; use the CLI or API. For federation, every role connected to an IdP that sends tags or source identity needs <code>sts:TagSession</code> or <code>sts:SetSourceIdentity</code> in its trust policy, or the sign-in fails; a separate IdP entry for the roles that need it avoids editing them all.</p>
+    <p>Trusted identity propagation (next section) goes further: it carries the user's directory identity itself to services that support it.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>For third-party SaaS: a dedicated role per vendor, trust only the vendor's account, require the vendor-issued <code>sts:ExternalId</code>, give the least permissions, and review the role with Access Analyzer (data perimeters section). For your own accounts inside one organization you do not need an external ID; use <code>aws:PrincipalOrgID</code> or specific role ARNs.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"The external ID is a password, so the customer should make up a strong secret." No. It is not secret, and the <b>vendor</b> must generate it so it is unique per customer.</li>
+    <li>"An external ID protects a bucket that trusts cloudtrail.amazonaws.com." No. Service principals are protected with <code>aws:SourceArn</code>, <code>aws:SourceAccount</code> or <code>aws:SourceOrgID</code>.</li>
+    <li>"I can chain roles and keep a 12-hour session." Role chaining caps the session at one hour.</li>
+    <li>"A permissions boundary grants the new role its permissions." It only caps; the role still needs identity policies.</li>
+    <li>"Session tags follow the session into the next role." Only if they are marked transitive.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "third-party", "vendor serves many customers", "prevent another customer from" &rarr; external ID. "AWS service writes to the bucket" &rarr; aws:SourceArn or aws:SourceAccount. "Hundreds of projects", "without a new role for each team" &rarr; ABAC with session tags. "Developers create their own roles safely" &rarr; permissions boundary with iam:PermissionsBoundary. "Identify the person behind the shared role" &rarr; source identity.</li>
+    <li><b>Usual distractors:</b> an IAM user with access keys for the vendor; a customer-chosen external ID; a role per project when tags would do; session policies as if they could grant.</li>
+    <li><b>Deciding detail:</b> does the principal need to keep its own permissions while touching the other account (resource-based policy), or act fully inside it (role)?</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Should the trust policy name the vendor's account or a specific vendor role?</dt><dd>The AWS example names the vendor's account plus the external ID. Naming a specific role ARN is tighter if the vendor gives you one. Either way, the external ID is what stops the confused deputy.</dd>
+    <dt>When is a resource-based policy better than a role?</dt><dd>When the caller must use its own account's resources at the same time, such as copying objects from a bucket in A into a bucket in B, and the service supports resource policies.</dd>
+    <dt>How do I stop users from passing arbitrary session tags?</dt><dd>Condition <code>sts:TagSession</code> in the trust policy with <code>aws:RequestTag/key</code> and <code>aws:TagKeys</code>, and allow transitive keys only through <code>sts:TransitiveTagKeys</code>.</dd>
+    <dt>Can a session policy break a resource policy grant?</dt><dd>Only partly: in the same account, a resource policy that names the session ARN is not limited by the session policy. Use an explicit Deny when you need a hard limit.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain the confused deputy problem and why the external ID fixes it, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>A SaaS vendor assumes roles in many customers' accounts, and each role trusts the vendor's AWS account. The vendor's software is a deputy acting for whichever customer asks. Role ARNs are not secret, so a malicious customer could register my role ARN in their own tenant, and the vendor would assume my role for them: it is a confused deputy. The vendor fixes this by generating a unique external ID per customer and always sending that customer's ID in AssumeRole. My trust policy requires my ID with an sts:ExternalId condition. When the other customer triggers the call, the vendor sends their ID, not mine, so the condition fails. The ID is not secret; it works because the vendor chooses it and the attacker cannot change what the vendor sends.</div></div>
+  <div class="quiz" data-q="d1s08"></div>
+</section>

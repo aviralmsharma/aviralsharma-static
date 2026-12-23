@@ -1,0 +1,164 @@
+<!-- ================= D4S03 RAG ARCHITECTURES ================= -->
+<section class="sec" id="d4s03" data-title="RAG architectures" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>RAG architectures: ingestion, vector stores and retrieval with Amazon Bedrock Knowledge Bases</h2><span class="meta">35 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> retrieval-augmented generation (RAG) finds the few passages of <b>your</b> documents that match a question and puts them into the prompt, so the model answers from current, citable, permission-filtered text instead of from memory; <b>Bedrock Knowledge Bases</b> run the ingestion pipeline (parse, chunk, embed, store) and the retrieval (search, filter, rerank, generate with citations).</p>
+
+  <h3>Why it matters</h3>
+  <p>Skill 1.2.4 <span class="chip new">C03 new</span> asks you to design RAG ingestion and retrieval. Stems describe a chatbot that must answer from company documents, stay current, cite sources, respect who may read what, and cost little. The wrong answers fine-tune a model on the documents, trust the prompt to keep secrets, or pick a vector store that cannot do what the stem needs (hybrid search, a huge cheap archive, relationships between entities).</p>
+
+  <h3>Why retrieve instead of retrain</h3>
+  <p>A foundation model knows only what was in its training data, up to a cutoff date. Ask it about your leave policy and it will produce a fluent, plausible and possibly invented answer. RAG fixes this at request time: <b>retrieve</b> relevant text, <b>augment</b> the prompt with it, then let the model <b>generate</b> an answer from that text.</p>
+  <div class="cmp"><div><h4>RAG (retrieve at request time)</h4><ul>
+    <li><b>Grounding:</b> the answer is built from passages you supplied, so it can be checked.</li>
+    <li><b>Freshness:</b> change a document, re-sync, and the next answer uses it. No training run.</li>
+    <li><b>Citations:</b> each passage carries its source, so the app can show where a claim came from.</li>
+    <li><b>Permissions:</b> you can filter passages per user before the model sees them.</li>
+  </ul></div><div><h4>Fine-tuning (change the model's weights)</h4><ul>
+    <li>Teaches <b>behaviour</b>: tone, output format, domain vocabulary, a narrow task.</li>
+    <li>Facts baked into weights go stale and cannot be cited or filtered per user.</li>
+    <li>Every change means a new training job and a new custom model to host.</li>
+    <li>Often combined with RAG: fine-tune for style, retrieve for facts.</li>
+  </ul></div></div>
+  <p>Why not paste every document into the prompt? Tokens cost money and latency on every call (Day 4, Bedrock primer), context windows are finite, and models answer worse when the relevant sentence is buried in a long prompt. Retrieval sends only the few passages that matter.</p>
+
+  <h3>Embeddings and vector similarity from first principles</h3>
+  <p>Keyword search fails when the user and the document use different words ("parental leave" versus "Elternzeit", "laptop" versus "notebook"). RAG search works on <b>meaning</b>, using embeddings.</p>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect class="bx" x="8" y="30" width="52" height="34" rx="6"/><text class="m" x="34" y="51" text-anchor="middle" font-size="10">text</text><path class="ln" d="M60,47 L80,47" marker-end="url(#va)"/><rect x="82" y="22" width="60" height="50" rx="6" fill="#01A88D"/><text class="w" x="112" y="42" text-anchor="middle" font-size="10">[0.02,</text><text class="w" x="112" y="56" text-anchor="middle" font-size="10">-0.11, ...]</text></svg></div><div><h4>Embedding</h4><p>An <b>embedding model</b> turns a piece of text (or an image) into a fixed-length list of numbers, a <b>vector</b>. Amazon Titan Text Embeddings V2 outputs 256, 512 or 1,024 numbers.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><path class="ln" d="M20,80 L20,10 M20,80 L140,80"/><circle cx="100" cy="30" r="5" fill="#01A88D"/><circle cx="110" cy="38" r="5" fill="#01A88D"/><circle cx="45" cy="62" r="5" fill="#ED7100"/><text class="m" x="104" y="18" text-anchor="middle" font-size="9">leave, Elternzeit</text><text class="m" x="52" y="50" text-anchor="middle" font-size="9">VPN setup</text></svg></div><div><h4>Similar meaning, nearby vectors</h4><p>The model was trained so that texts with similar meaning land <b>close together</b> in this space, whatever words they use. Distance becomes a proxy for relevance.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><path class="ln" d="M30,78 L120,30" marker-end="url(#va)"/><path class="ln" d="M30,78 L128,58" marker-end="url(#va)"/><path d="M70,57 A40,40 0 0,0 72,66" fill="none" stroke="#01A88D" stroke-width="2"/><text class="m" x="84" y="72" text-anchor="middle" font-size="10">angle</text></svg></div><div><h4>Similarity score</h4><p><b>Cosine similarity</b> (the angle between two vectors) or dot product gives one score per pair. The store returns the <b>top-k</b> chunks with the highest scores for the question vector.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="10" y="20" width="56" height="26" rx="5" fill="#01A88D"/><text class="w" x="38" y="37" text-anchor="middle" font-size="10">model A</text><rect x="84" y="20" width="56" height="26" rx="5" fill="#01A88D"/><text class="w" x="112" y="37" text-anchor="middle" font-size="10">model A</text><text class="m" x="38" y="64" text-anchor="middle" font-size="10">documents</text><text class="m" x="112" y="64" text-anchor="middle" font-size="10">questions</text><text class="m" x="75" y="86" text-anchor="middle" font-size="10">same space</text></svg></div><div><h4>One model for both sides</h4><p>Questions and documents must be embedded by the <b>same model</b> with the same dimensions. Vectors from two models are not comparable, so changing the model means <b>re-embedding everything</b>.</p></div></div>
+  </div>
+  <p>Comparing a question with every stored vector is too slow at millions of chunks, so vector stores build an <b>approximate nearest neighbour</b> (ANN) index that finds very good matches by checking only a small part of the data. That index, its memory and its query rate are what you pay for in a vector store.</p>
+  <div data-opt="Deep dive: dimensions, binary vectors and ANN indexes">
+    <p><b>Dimensions:</b> more dimensions can hold finer distinctions but cost more storage and memory per vector and slow the search. Titan Text Embeddings V2 lets you pick 256, 512 or 1,024; Cohere Embed v3 (English and Multilingual) and Amazon Nova Multimodal Embeddings use 1,024. A Managed Knowledge Base accepts a custom embedding model only if it produces float32 vectors with 1,024 dimensions.</p>
+    <p><b>Binary vectors:</b> Titan Text Embeddings V2 and Cohere Embed can emit binary vectors (one bit per dimension) instead of floating point, which shrinks storage a lot at some cost in precision. Among Knowledge Base vector stores, only OpenSearch Serverless and OpenSearch Service managed clusters store binary vectors; S3 Vectors is float32 only.</p>
+    <p><b>ANN graphs:</b> a common index type, HNSW (hierarchical navigable small world), links each vector to a few near neighbours in layers, and a search walks the graph from a coarse layer to fine ones. It is fast but lives in memory, which is why memory-heavy stores cost more per vector than S3 Vectors, which trades some latency for much cheaper storage. In OpenSearch Serverless, a Knowledge Base index must use the <b>faiss</b> engine if you want metadata filtering.</p>
+  </div>
+
+  <h3>The ingestion pipeline: from a file to searchable chunks</h3>
+  <div class="arch"><svg viewBox="0 0 900 300" role="img" aria-label="RAG ingestion pipeline and query path">
+    <text class="m" x="20" y="22" font-size="13">Ingestion (a sync job, run on demand or on a schedule)</text>
+    <rect x="20" y="36" width="150" height="70" rx="8" fill="#7AA116"/><text class="w" x="95" y="62" text-anchor="middle">1 Data source</text><text class="w" x="95" y="82" text-anchor="middle" font-size="12">S3, connector, custom</text>
+    <rect x="200" y="36" width="150" height="70" rx="8" fill="#01A88D"/><text class="w" x="275" y="62" text-anchor="middle">2 Parse</text><text class="w" x="275" y="82" text-anchor="middle" font-size="12">text, tables, images</text>
+    <rect x="380" y="36" width="150" height="70" rx="8" fill="#01A88D"/><text class="w" x="455" y="62" text-anchor="middle">3 Chunk</text><text class="w" x="455" y="82" text-anchor="middle" font-size="12">split into passages</text>
+    <rect x="560" y="36" width="150" height="70" rx="8" fill="#01A88D"/><text class="w" x="635" y="62" text-anchor="middle">4 Embed</text><text class="w" x="635" y="82" text-anchor="middle" font-size="12">chunk to vector</text>
+    <rect x="740" y="36" width="140" height="70" rx="8" fill="#527FFF"/><text class="w" x="810" y="58" text-anchor="middle">5 Vector store</text><text class="w" x="810" y="76" text-anchor="middle" font-size="12">vector + text</text><text class="w" x="810" y="92" text-anchor="middle" font-size="12">+ metadata</text>
+    <path class="ln" d="M170,71 L198,71" marker-end="url(#va)"/><path class="ln" d="M350,71 L378,71" marker-end="url(#va)"/><path class="ln" d="M530,71 L558,71" marker-end="url(#va)"/><path class="ln" d="M710,71 L738,71" marker-end="url(#va)"/>
+    <text class="m" x="20" y="152" font-size="13">Query (every request)</text>
+    <rect x="20" y="166" width="130" height="70" rx="8" fill="#ED7100"/><text class="w" x="85" y="192" text-anchor="middle">A Question</text><text class="w" x="85" y="212" text-anchor="middle" font-size="12">+ user identity</text>
+    <rect x="175" y="166" width="130" height="70" rx="8" fill="#01A88D"/><text class="w" x="240" y="192" text-anchor="middle">B Embed</text><text class="w" x="240" y="212" text-anchor="middle" font-size="12">same model</text>
+    <rect x="330" y="166" width="150" height="70" rx="8" fill="#527FFF"/><text class="w" x="405" y="192" text-anchor="middle">C Search</text><text class="w" x="405" y="212" text-anchor="middle" font-size="12">top-k + filter</text>
+    <rect x="505" y="166" width="130" height="70" rx="8" fill="#01A88D"/><text class="w" x="570" y="192" text-anchor="middle">D Rerank</text><text class="w" x="570" y="212" text-anchor="middle" font-size="12">optional</text>
+    <rect x="660" y="166" width="220" height="70" rx="8" fill="#01A88D"/><text class="w" x="770" y="192" text-anchor="middle">E Generate</text><text class="w" x="770" y="212" text-anchor="middle" font-size="12">answer with citations</text>
+    <path class="ln" d="M150,201 L173,201" marker-end="url(#va)"/><path class="ln" d="M305,201 L328,201" marker-end="url(#va)"/><path class="ln" d="M480,201 L503,201" marker-end="url(#va)"/><path class="ln" d="M635,201 L658,201" marker-end="url(#va)"/>
+    <path class="ln" d="M810,106 L810,130 L405,130 L405,164" marker-end="url(#va)"/>
+    <text class="m" x="450" y="270" text-anchor="middle" font-size="12">Steps C to E with a knowledge base: Retrieve returns C (and D); RetrieveAndGenerate does C, D and E in one call.</text>
+  </svg><div class="cap2">Ingestion writes chunks into the vector store once per change; the query path reads them on every request. Most RAG quality problems start in steps 2 and 3.</div></div>
+
+  <p><b>1 Sources and connectors.</b> A customer-managed knowledge base reads an <b>S3</b> bucket or a <b>custom data source</b> (your code pushes documents). Each S3 file can have a sidecar <code>&lt;file&gt;.metadata.json</code> with attributes such as <code>country</code> or <code>allowed_groups</code>, used later for filtering. A Managed Knowledge Base adds native connectors for SharePoint, Confluence, Google Drive, OneDrive and a web crawler (details below).</p>
+  <p><b>2 Parsing</b> turns a file into text the chunker can split. The parser decides whether a table survives.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Parser</th><th>What it does</th><th>Use when</th></tr>
+    <tr><td>Default</td><td>Extracts text only (txt, md, html, docx, xlsx, pdf). No charge.</td><td>Purely textual documents.</td></tr>
+    <tr><td>Bedrock Data Automation (BDA)</td><td>A fully managed service that extracts text plus figures, charts, tables and images, with no prompt to write. Priced per page or image.</td><td>Tables, charts and images that must be queryable, with the least effort. Check Region support first.</td></tr>
+    <tr><td>Foundation model as parser</td><td>A vision model (Claude, Nova or Llama 4 vision families) reads the content; you can customize its extraction prompt. Priced by input and output tokens.</td><td>Complex layouts where you want control over the output.</td></tr>
+  </table></div>
+  <p>Once you choose BDA or a model parser, it parses <b>every PDF</b> in the data source, including text-only ones, and bills for all of them. Both can also save extracted figures and images to an S3 location so answers can return them.</p>
+  <p><b>3 Chunking</b> decides the unit of retrieval. Too small and a chunk loses its context ("it is 14 weeks", but what is?). Too large and one chunk mixes topics, its vector becomes a blur, and you pay to send irrelevant text to the model.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Strategy</th><th>How it splits</th><th>Trade-off</th></tr>
+    <tr><td>Default</td><td>About <b>300 tokens</b> per chunk, keeping sentences whole.</td><td>A sound start for prose.</td></tr>
+    <tr><td>Fixed-size</td><td>You set max tokens and an <b>overlap</b> percentage between neighbours.</td><td>Predictable; overlap keeps a sentence that straddles a boundary findable, at the cost of some duplicate storage.</td></tr>
+    <tr><td>Hierarchical</td><td>Large <b>parent</b> chunks split into small <b>child</b> chunks. Search matches children; the <b>parent</b> is returned.</td><td>Precise matching with wide context. Not recommended with S3 Vectors, whose metadata limit (1 KB, 35 keys per vector) is too small for the parent text.</td></tr>
+    <tr><td>Semantic</td><td>A model finds topic boundaries (max tokens, buffer size, breakpoint percentile).</td><td>Chunks follow meaning, but ingestion calls a model, so it costs extra and is slower.</td></tr>
+    <tr><td>No chunking</td><td>Each file is one chunk.</td><td>For pre-split content such as one FAQ per file. PDF page numbers are not kept.</td></tr>
+    <tr><td>Custom</td><td>No chunking plus a <b>custom transformation Lambda</b> that reads from and writes to an intermediate S3 bucket.</td><td>Your own rules (split on legal clause numbers, add metadata). You own the code.</td></tr>
+  </table></div>
+  <p><b>4 Embedding</b> runs each chunk through the embedding model you chose (Titan Text Embeddings V2, Cohere Embed English or Multilingual, or Amazon Nova Multimodal Embeddings for multimodal content). <b>5 Storage</b> writes the vector, the chunk text, the source location and the metadata into the vector index. The metadata is what makes per-user filtering and citations possible later.</p>
+  <div class="anim" id="a-d4s03-ingest"></div>
+
+  <h3>Bedrock Knowledge Bases: managed or customer-managed</h3>
+  <p>A <b>knowledge base</b> (KB) is the Bedrock resource that owns this pipeline and the query APIs. Since June 2026 there are two kinds.</p>
+  <div class="cmp"><div><h4>Customer-managed KB (vector store)</h4><ul>
+    <li><b>You</b> choose, provision and scale the vector store; the KB writes to and queries it with its service role.</li>
+    <li>You pick parser, chunking strategy, embedding model and reranker.</li>
+    <li>Data sources: S3 and custom. <span class="chip chg">Changed Sep 2026</span> From 30 Sep 2026 you can no longer create new Confluence, SharePoint, Salesforce or Web Crawler connectors on this kind; existing ones keep working.</li>
+    <li>The design most exam-era questions assume.</li>
+  </ul></div><div><h4>Bedrock Managed Knowledge Base <span class="chip v">2026-06</span></h4><ul>
+    <li>GA 17 Jun 2026. Bedrock runs ingestion, storage and indexing; built-in embedding and reranking models at <b>no extra charge</b>.</li>
+    <li>Native connectors (S3, SharePoint, Confluence, Google Drive, OneDrive, Web Crawler, custom; Salesforce and Zendesk added Sep 2026), hybrid search, <b>agentic multi-hop retrieval</b>, <b>ACL-aware retrieval</b>, resource policies for cross-account use, AgentCore Gateway integration.</li>
+    <li>Priced at 5 USD per GB of raw data per month and 1 USD per 1,000 Retrieve calls.</li>
+    <li>AWS now recommends it as the default. It launched after the exam guide was drafted, so it may not be tested yet.</li>
+  </ul></div></div>
+  <p><span class="chip leg">Legacy</span> <b>Amazon Kendra</b>, once a common RAG retriever, closed to new customers on 30 Jul 2026. Treat "use Kendra" as a distractor for new designs.</p>
+
+  <h3>Choosing the vector store</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Store (customer-managed KB)</th><th>Pick it when</th><th>Watch out</th></tr>
+    <tr><td>Amazon OpenSearch Serverless</td><td>Default general choice: no cluster to run, <b>hybrid</b> keyword plus vector search, rich filters (<code>listContains</code>, <code>in</code>), binary vectors.</td><td>Index must use the faiss engine for filtering. Costs more than S3 Vectors for big, rarely queried sets.</td></tr>
+    <tr><td>Amazon OpenSearch Service managed cluster</td><td>You already run a domain or need cluster-level tuning.</td><td>You size, patch and scale the cluster.</td></tr>
+    <tr><td>Amazon S3 Vectors <span class="chip v">2025-12</span></td><td><b>Large, infrequently queried</b> vector sets at the lowest cost: up to 2 billion vectors per index, AWS states up to 90% lower cost; warm queries typically under 100 ms.</td><td>Float32 only; metadata 1 KB and 35 keys per vector with a KB; no <code>startsWith</code> or <code>stringContains</code> filters; avoid hierarchical chunking.</td></tr>
+    <tr><td>Amazon Aurora PostgreSQL (pgvector)</td><td>The team runs PostgreSQL and wants vectors next to relational data; hybrid search supported.</td><td>You size the cluster; store metadata in one indexed custom metadata column.</td></tr>
+    <tr><td>Amazon Neptune Analytics (GraphRAG)</td><td>Answers depend on <b>relationships between entities</b> across documents (multi-hop questions).</td><td>Builds a graph as well as embeddings; more moving parts.</td></tr>
+    <tr><td>Pinecone, Redis Enterprise Cloud, MongoDB Atlas</td><td>The company has standardized on that product (MongoDB Atlas also supports hybrid search).</td><td>Credentials live in a Secrets Manager secret the KB reads; the store is a partner service, so review where it runs for data residency.</td></tr>
+  </table></div>
+  <div class="anim" id="a-d4s03-chooser"></div>
+
+  <h3>Retrieval: from a question to a grounded answer</h3>
+  <ul>
+    <li><b>Retrieve</b> returns the matching chunks (5 by default) with scores, text, source location and metadata. Your code builds the prompt and calls the model itself, for example with Converse. Use it when you need your own prompt, model call, conversation logic or to merge other data first.</li>
+    <li><b>RetrieveAndGenerate</b> (and RetrieveAndGenerateStream) retrieves, then calls a foundation model or inference profile and returns the <b>answer with citations</b> that map parts of the answer to source chunks. One call, less code. A guardrail can be attached in <code>generationConfiguration</code>.</li>
+    <li><b>Metadata filtering:</b> a filter such as <code>country equals "DE"</code> combined with <code>andAll</code> / <code>orAll</code> restricts the search to matching chunks <b>before</b> ranking. It sharpens relevance and is the basis of per-user access.</li>
+    <li><b>Hybrid search</b> combines vector similarity with keyword matching. It rescues exact tokens that embeddings blur: part numbers, error codes, product names. On customer-managed KBs it works with OpenSearch Serverless, Aurora PostgreSQL and MongoDB Atlas (with a filterable text field); otherwise the KB uses semantic search.</li>
+    <li><b>Reranking:</b> the first search compares two separately made vectors. A <b>reranker model</b> (Amazon Rerank 1.0 or Cohere Rerank 3.5) reads the question and each candidate together and scores them again, so the truly relevant chunk moves up. Retrieve more candidates, rerank, keep the best few.</li>
+    <li><b>Query decomposition</b> (<code>QUERY_DECOMPOSITION</code> in the orchestration configuration) splits a compound question into sub-queries, runs each, then answers. <b>Agentic retrieval</b> in a Managed KB goes further: a model plans several retrieval hops and refines them.</li>
+    <li><b>Structured data retrieval:</b> for numbers in a warehouse, similarity search is the wrong tool (it cannot sum). A KB with an <b>Amazon Redshift query engine</b> turns the question into SQL (GenerateQuery), runs it on Redshift or SageMaker Lakehouse data (Day 3, Data lake and lakehouse), and answers from the result.</li>
+  </ul>
+  <div class="anim" id="a-d4s03-query"></div>
+  <div class="callout first"><b class="h">First look: checking that the answer follows the sources</b>A guardrail's <b>contextual grounding check</b> scores whether a generated answer is supported by the retrieved passages (grounding) and answers the question (relevance), and can block answers that score too low. Full coverage in <b>Day 4, Guardrails</b>. An agent can also call a knowledge base as one of its tools; that is <b>Day 4, Agents with AgentCore</b>.</div>
+
+  <h3>Security: who may see which chunk</h3>
+  <p>The KB reads your data with <b>its own service role</b>, not with the end user's identity. So the user's S3 permissions do not protect anything at query time: once a document is ingested, any caller allowed <code>bedrock:Retrieve</code> on the KB can get its chunks unless you filter.</p>
+  <ul>
+    <li><b>Per-user access, customer-managed KB:</b> put access attributes in each document's metadata (for example <code>allowed_groups</code>). Your backend authenticates the user, takes group claims from the <b>verified token</b>, and builds the filter itself. Never accept a filter from the client, and never rely on the system prompt ("do not reveal HR files"): text the model has seen can leak. For strict isolation between tenants, use separate KBs or indexes (Day 3, Multi-tenant SaaS isolation).</li>
+    <li><b>ACL-aware retrieval, Managed KB:</b> the connector crawls document permissions (allowed and denied users and groups) during ingestion; at query time you pass a user context and only permitted documents return. <b>Deny overrides allow</b>, and for connectors such as SharePoint and Confluence the KB also checks the source live, catching changes made since the last sync. AWS states plainly that this is <b>filtering, not authorization</b>: your app must authenticate the user and pass a verified identity, or use an identity-enhanced session from IAM Identity Center, SAML or OIDC.</li>
+    <li><b>Encryption:</b> Bedrock encrypts KB data with an AWS-owned key by default. You can use a <b>customer managed KMS key</b> for transient storage during ingestion, for queries and for S3 data sources; the vector store has its own encryption settings. Third-party connections use TLS where the provider supports it.</li>
+    <li><b>Private networking:</b> interface VPC endpoints for <code>bedrock-agent-runtime</code> (Retrieve, RetrieveAndGenerate) and <code>bedrock-agent</code> (creating KBs, starting ingestion jobs), with endpoint policies, keep calls off the internet (Day 1, Connecting VPCs).</li>
+    <li><b>Audit:</b> Retrieve and RetrieveAndGenerate are CloudTrail <b>data events</b>, so you must enable them with advanced event selectors to see who queried which KB.</li>
+  </ul>
+
+  <h3>Sync jobs and freshness</h3>
+  <p>A knowledge base is only as current as its last sync. <b>StartIngestionJob</b> scans a data source and processes only what was <b>added, changed or deleted</b> since the last run, so re-syncs are cheap. Start it after uploads (for example an S3 event that invokes a Lambda function) or on a schedule with EventBridge Scheduler. For urgent changes, <b>IngestKnowledgeBaseDocuments</b> writes documents straight into the index for S3 and custom sources; with S3 you must make the same change in the bucket, or the next sync overwrites it, and you must not run both at once. A Managed KB adds scheduled auto-sync <span class="chip v">2026-09</span>.</p>
+
+  <div data-opt="Deep dive: diagnosing a RAG system that gives wrong answers">
+    <p>Split the problem in two. <b>Retrieval failure:</b> the right chunk is not in the top results. Look at Retrieve output for failing questions. Fixes, in rough order: better parsing (tables), a different chunk size or hierarchical chunking, hybrid search for exact terms, a reranker over a larger candidate set, metadata filters to remove look-alike documents (another country's policy), query decomposition for compound questions.</p>
+    <p><b>Generation failure:</b> the right chunk was retrieved but the answer is still wrong or invented. Fixes: a stricter prompt template ("answer only from the sources, say you do not know otherwise"), a stronger model, a contextual grounding check.</p>
+    <p>Measure, do not guess: <b>Bedrock RAG evaluation</b> runs retrieve-only jobs (context relevance, context coverage) and retrieve-and-generate jobs (correctness, faithfulness, citation precision and coverage, and more), even on a RAG system hosted outside Bedrock if you bring its responses. More in <b>Day 4, Evaluating and monitoring AI</b>.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>A strong exam-era default: documents in <b>S3</b> with <code>.metadata.json</code> sidecars, a <b>customer-managed KB</b> on <b>OpenSearch Serverless</b> (hybrid search, rich filters), an FM or BDA parser when there are tables, <b>hierarchical or default chunking</b>, a <b>reranker</b>, <b>RetrieveAndGenerate</b> with citations and a guardrail, a backend that builds the <b>metadata filter from the verified user token</b>, VPC endpoints, and a sync triggered on every upload. Swap the store for <b>S3 Vectors</b> when the set is huge and rarely queried, and for <b>Neptune Analytics</b> when answers depend on relationships.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Fine-tune the model on our documents so it knows them." Fine-tuning changes behaviour; facts in weights go stale and cannot be cited or filtered per user. Use RAG for facts.</li>
+    <li>"S3 permissions protect documents inside the knowledge base." The KB service role read them during ingestion; at query time only filters (or ACL-aware retrieval) decide what each user gets.</li>
+    <li>"The system prompt can keep confidential chunks secret." Anything in the prompt can appear in the answer. Filter before the model sees it.</li>
+    <li>"A reranker fixes missing results." It only reorders the candidates the search returned. If an exact part number never matched, you need hybrid search.</li>
+    <li>"We can switch embedding models and keep the index." Vectors from different models are not comparable; re-embed everything.</li>
+    <li>"RAG over exported tables answers sales totals." Similarity search returns passages; it cannot aggregate. Use structured data retrieval (natural language to SQL).</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "answer from company documents", "up to date", "cite sources" &rarr; RAG with a knowledge base, not fine-tuning. "Tables and charts in PDFs" &rarr; BDA or FM parser. "Exact product codes not found" &rarr; hybrid search. "Most relevant passage not first" &rarr; reranker. "Hundreds of millions of vectors, queried rarely, lowest cost" &rarr; S3 Vectors. "Relationships, multi-hop" &rarr; GraphRAG with Neptune Analytics. "Questions about numbers in Redshift" &rarr; structured data retrieval. "Users see only documents they are allowed to" &rarr; metadata filters built server side (or ACL-aware retrieval in a Managed KB). "Own prompt or model call" &rarr; Retrieve; "cited answer in one call" &rarr; RetrieveAndGenerate.</li>
+    <li><b>Usual distractors:</b> Amazon Kendra (Legacy), fine-tuning for facts, prompt instructions as access control, relying on S3 bucket policies at query time, a reranker for a recall problem, hierarchical chunking on S3 Vectors, a NAT gateway when the stem says no internet path.</li>
+    <li><b>Deciding detail:</b> where the failure sits (parse, chunk, search, rank, generate) and which store supports the needed feature (hybrid: OpenSearch Serverless, Aurora, MongoDB Atlas; binary vectors: OpenSearch only; cheapest at scale: S3 Vectors).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>How big should chunks be?</dt><dd>Start with the default (about 300 tokens) and measure. Use hierarchical chunking when matches need precision but answers need surrounding context, and semantic chunking when documents change topic at irregular points and the extra ingestion cost is acceptable.</dd>
+    <dt>Retrieve or RetrieveAndGenerate?</dt><dd>RetrieveAndGenerate for a cited answer with the least code. Retrieve when you build the prompt yourself: merging other data, a custom conversation flow, a model behind your own gateway, or an agent that decides what to do with the chunks.</dd>
+    <dt>How do I keep one tenant's documents away from another's?</dt><dd>For many tenants with light isolation needs, a tenant attribute in metadata and a mandatory server-side filter. For strict isolation or per-tenant keys, a KB (or index) per tenant, so a missing filter cannot leak data.</dd>
+    <dt>How fresh is the answer?</dt><dd>As fresh as the last sync. Trigger StartIngestionJob on upload, schedule it for connectors, and use direct ingestion for urgent single documents.</dd>
+    <dt>Which store if I am unsure?</dt><dd>OpenSearch Serverless covers most features. Move to S3 Vectors when cost at scale dominates and query rates are low, to Aurora when vectors belong next to relational data, to Neptune Analytics for relationship questions.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain what happens between uploading a PDF and a user getting a cited answer from it, and where per-user access is enforced, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>An ingestion job reads the new PDF from S3 with the knowledge base's service role. A parser extracts text, and a BDA or foundation-model parser keeps tables intact. The chunker splits it into passages, for example about 300 tokens, or small children under larger parents. An embedding model turns each chunk into a vector, and the vector store saves the vector with the chunk text, the source location and the metadata from the file's metadata.json, such as country and allowed groups. At query time the question is embedded with the same model. The backend adds a metadata filter built from the user's verified token, so the search only considers chunks that user may read. The store returns the top-k most similar chunks, a reranker reorders them, and RetrieveAndGenerate sends the best ones to a model, which answers with citations to the source chunks. Access is enforced by that server-side filter, not by S3 permissions or the prompt.</div></div>
+  <div class="quiz" data-q="d4s03"></div>
+</section>

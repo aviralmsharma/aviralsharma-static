@@ -1,0 +1,117 @@
+<!-- ================= D3S17 SHARING DATA ACROSS ACCOUNTS AND PARTNERS ================= -->
+<section class="sec" id="d3s17" data-title="Sharing data across accounts and partners" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Sharing data across accounts and partners: Lake Formation, Redshift data sharing, S3 and AWS Clean Rooms</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> share <b>lake tables</b> with Lake Formation grants (LF-tags or named resources) that travel through <b>AWS RAM</b> and are queried through <b>resource links</b>, share <b>live warehouse data</b> with <b>Redshift datashares</b> (across accounts and Regions, reads and writes), share <b>raw objects</b> with bucket policies, access points or <b>S3 Access Grants</b>, and when partners must analyze together <b>without seeing each other's rows</b>, use <b>AWS Clean Rooms</b>.</p>
+
+  <h3>Why it matters</h3>
+  <p>Skill 1.5.7 asks for cross-account data sharing with the Glue Data Catalog, Lake Formation and Clean Rooms. Every stem hides three facts: <b>who the consumer is</b> (an account in your organization, a partner, another Region), <b>what they may see</b> (files, tables, columns, rows, or only aggregates), and <b>which engine</b> they use. Wrong answers usually <b>copy the data</b> to the consumer, or give a partner raw rows when the requirement says they must not see them.</p>
+
+  <h3>Pick the mechanism by what the consumer may see</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Consumer may see</th><th>Mechanism</th><th>Data copied?</th></tr>
+    <tr><td>Objects under a prefix (files for ML, exports)</td><td>S3 bucket policy, access points or S3 Access Grants</td><td>No, read in place</td></tr>
+    <tr><td>Catalog tables, down to columns, rows and cells</td><td>Lake Formation cross-account grants (LF-tags or named resources) through AWS RAM</td><td>No, credentials vended per query</td></tr>
+    <tr><td>Live warehouse tables, possibly with writes back</td><td>Amazon Redshift data sharing (datashares)</td><td>No, consumer compute reads producer storage</td></tr>
+    <tr><td>Only approved results of a joint analysis, never raw rows</td><td>AWS Clean Rooms <span class="chip new">C03 new</span></td><td>No, each member's data stays in place</td></tr>
+  </table></div>
+  <div class="anim" id="a-d3s17-chooser"></div>
+
+  <h3>Lake Formation cross-account sharing</h3>
+  <p>The grants from Day 3, Data lake and lakehouse also work across accounts: grant a Data Catalog resource to <b>an external account, an organization, an OU or an IAM principal in another account</b>, and Lake Formation shares it through <b>AWS RAM</b>. Inside your organization the share is available at once; outside it, the consumer's data lake administrator must <b>accept a RAM invitation</b>.</p>
+  <div class="cmp"><div><h4>LF-tag based (LF-TBAC, recommended)</h4><ul>
+    <li>Grant a <b>tag expression</b>, for example <code>domain=sales AND env=prod</code>, to the consumer account or OU.</li>
+    <li>New tables that carry the tags are shared with <b>no new grant</b>.</li>
+    <li>Granting to organizations and OUs needs <b>cross-account version settings 3 or later</b>.</li>
+  </ul></div><div><h4>Named resources</h4><ul>
+    <li>Grant on a database, selected tables (optional column filtering) or all tables.</li>
+    <li>Simple for a few tables; every new table needs a new grant.</li>
+  </ul></div></div>
+  <div class="arch"><svg viewBox="0 0 900 300" role="img" aria-label="Lake Formation cross-account sharing with AWS RAM and a resource link">
+    <rect x="12" y="12" width="330" height="276" rx="10" fill="none" stroke="#CD2264" stroke-width="2"/><text class="m" x="24" y="32">Producer account 111122223333 (data lake)</text>
+    <rect x="30" y="48" width="140" height="58" rx="8" fill="#7AA116"/><text class="w" x="100" y="72" text-anchor="middle">S3 curated zone</text><text class="w" x="100" y="90" text-anchor="middle" font-size="12">registered with LF</text>
+    <rect x="190" y="48" width="140" height="58" rx="8" fill="#8C4FFF"/><text class="w" x="260" y="72" text-anchor="middle">Data Catalog</text><text class="w" x="260" y="90" text-anchor="middle" font-size="12">sales.orders</text>
+    <rect x="30" y="140" width="300" height="58" rx="8" fill="#DD344C"/><text class="w" x="180" y="164" text-anchor="middle">1 LF grant: SELECT on domain=sales</text><text class="w" x="180" y="182" text-anchor="middle" font-size="12">to account 444455556666</text>
+    <rect x="370" y="140" width="160" height="58" rx="8" fill="#DD344C"/><text class="w" x="450" y="164" text-anchor="middle">2 AWS RAM</text><text class="w" x="450" y="182" text-anchor="middle" font-size="12">share (auto-created)</text>
+    <rect x="558" y="12" width="330" height="276" rx="10" fill="none" stroke="#CD2264" stroke-width="2"/><text class="m" x="570" y="32">Consumer account 444455556666</text>
+    <rect x="576" y="140" width="296" height="58" rx="8" fill="#DD344C"/><text class="w" x="724" y="164" text-anchor="middle">3 Consumer LF admin grants</text><text class="w" x="724" y="182" text-anchor="middle" font-size="12">SELECT on target + DESCRIBE on link</text>
+    <rect x="576" y="48" width="140" height="58" rx="8" fill="#8C4FFF"/><text class="w" x="646" y="72" text-anchor="middle">4 Resource link</text><text class="w" x="646" y="90" text-anchor="middle" font-size="12">orders_link</text>
+    <rect x="732" y="48" width="140" height="58" rx="8" fill="#8C4FFF"/><text class="w" x="802" y="72" text-anchor="middle">5 Athena</text><text class="w" x="802" y="90" text-anchor="middle" font-size="12">analyst role</text>
+    <path class="ln" d="M330,169 L368,169" marker-end="url(#va)"/><path class="ln" d="M530,169 L574,169" marker-end="url(#va)"/>
+    <path class="ln" d="M732,77 L718,77" marker-end="url(#va)"/>
+    <path class="ln" d="M802,108 C802,250 100,250 100,108" stroke-dasharray="6 4" marker-end="url(#va)"/>
+    <text class="m" x="450" y="244" text-anchor="middle">6 query reads producer S3 with credentials vended by Lake Formation (no copy)</text>
+  </svg><div class="cap2">The producer keeps the data and the rules; the consumer gets a pointer (resource link) and grants onward only inside its own account.</div></div>
+  <ul>
+    <li><b>Resource links</b>: a Data Catalog object in the consumer account that points to the shared database or table. <b>Athena and Redshift Spectrum require one</b> to query a shared table; Glue ETL can use the catalog ID instead.</li>
+    <li>Granting on the resource link does <b>not</b> grant on the target: the consumer needs <code>DESCRIBE</code> on the link and <code>SELECT</code> on the shared table.</li>
+    <li>The consumer data lake administrator can grant the shared resource (or a <b>subset</b> of the granted LF-tag expression) to principals <b>in its own account</b>, but <b>never onward to other accounts</b>.</li>
+    <li>Column filters, row filters and cell-level data filters <b>still apply</b> across accounts.</li>
+  </ul>
+  <p><b>Without Lake Formation</b>, share the Glue Data Catalog with a <b>catalog resource policy</b> plus S3 bucket policies: table-level access, no row or column control. <b>Hybrid access mode</b> lets both models coexist.</p>
+  <div data-opt="Deep dive: direct principal shares, Regions and logging">
+    <ul>
+      <li><b>Direct cross-account share to an IAM principal</b>: the owner names a role in the other account. The permissions are the union of direct and account-level grants, and the recipient cannot share onward.</li>
+      <li><b>Cross-Region:</b> resource links created in other Regions can point to databases and tables in another Region, so Athena, EMR and Glue Spark can query from there without copying data or metadata (the data transfer still happens per query).</li>
+      <li><b>Order does not matter</b>: creating a resource link does not check that the target exists. Deleting a link never drops the shared table.</li>
+      <li><b>Audit</b>: when a consumer reads a shared table, Lake Formation <b>copies the CloudTrail event to the owner account</b>. By default it shows only the external principal ID; the <b>consumer must opt in</b> before the owner sees the role ARN.</li>
+    </ul>
+  </div>
+
+  <h3>Amazon Redshift data sharing</h3>
+  <p>A <b>datashare</b> exposes live schemas, tables, views and functions from a <b>producer</b> warehouse to <b>consumer</b> provisioned clusters or Serverless workgroups, across <b>accounts and Regions</b>. Nothing is copied, and consumers see <b>transactionally consistent</b> data as soon as a producer transaction commits. Across accounts the producer account <b>authorizes</b> the datashare and the consumer account <b>associates</b> it (whole account, one Region or chosen namespaces), then creates a local database from it.</p>
+  <ul>
+    <li><b>Who pays:</b> the consumer pays its compute and <b>cross-Region data transfer</b>; the producer pays storage. A busy BI warehouse cannot slow the ETL producer.</li>
+    <li><b>Writes</b> <span class="chip v">2024-11</span>: only when the producer grants write privileges (<code>INSERT</code>, <code>UPDATE</code>, <code>CREATE</code>); across accounts it must also <b>authorize for writes</b> and the consumer <b>associate for writes</b>.</li>
+    <li>Across accounts both sides must be <b>encrypted</b>, not necessarily with the same key.</li>
+  </ul>
+
+  <h3>S3 cross-account access: three options</h3>
+  <ul>
+    <li><b>Bucket policy plus IAM</b> on both sides (Day 1, Cross-account access, external ID, ABAC): fine for a few stable consumers; one policy of at most 20 KB.</li>
+    <li><b>Access points</b>: one policy per dataset or team. The bucket policy <b>delegates</b> with <code>s3:DataAccessPointAccount</code>, and the access point may be <b>owned by the consumer account</b>.</li>
+    <li><b>S3 Access Grants</b>: grants map a prefix to an IAM principal or a <b>directory user or group</b>; <code>GetDataAccess</code> returns <b>temporary credentials</b> for just that scope. Share the instance through <b>RAM</b>. Fits thousands of grants and per-user CloudTrail.</li>
+  </ul>
+
+  <h3>AWS Clean Rooms: analyze together, reveal nothing raw</h3>
+  <p>When neither side may see the other's records, sharing tables is wrong by definition. In a Clean Rooms <b>collaboration</b>, the creator gives members abilities: <b>who can query</b>, <b>who receives results</b> and <b>who pays</b>.</p>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="14" y="20" width="56" height="44" rx="6" fill="#7AA116"/><text class="w" x="42" y="46" text-anchor="middle" font-size="10">Glue table</text><path class="ln" d="M70,42 L88,42" marker-end="url(#va)"/><rect x="90" y="20" width="50" height="44" rx="6" fill="#8C4FFF"/><text class="w" x="115" y="40" text-anchor="middle" font-size="10">config</text><text class="w" x="115" y="54" text-anchor="middle" font-size="10">table</text><text class="m" x="75" y="88" text-anchor="middle" font-size="10">data stays in place</text></svg></div><div><h4>Configured table</h4><p>A pointer to your table (S3 via Glue, Athena, Snowflake or Databricks) plus the <b>columns allowed</b> and an <b>analysis rule</b>. Without a rule it cannot be queried.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="14" y="16" width="36" height="56" rx="5" fill="#8C4FFF"/><text class="w" x="32" y="48" text-anchor="middle" font-size="10">SUM</text><rect x="57" y="16" width="36" height="56" rx="5" fill="#8C4FFF"/><text class="w" x="75" y="48" text-anchor="middle" font-size="10">list</text><rect x="100" y="16" width="36" height="56" rx="5" fill="#8C4FFF"/><text class="w" x="118" y="48" text-anchor="middle" font-size="10">SQL</text><text class="m" x="75" y="90" text-anchor="middle" font-size="10">aggregation, list, custom</text></svg></div><div><h4>Analysis rules</h4><p><b>Aggregation</b>: only COUNT, SUM, AVG over joins, with minimum thresholds. <b>List</b>: row-level output of the overlap. <b>Custom</b>: any SQL or PySpark, but only <b>approved analysis templates</b> or creators.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="20" y="22" width="110" height="44" rx="8" fill="#DD344C"/><text class="w" x="75" y="42" text-anchor="middle" font-size="10">fingerprint | sealed</text><text class="w" x="75" y="56" text-anchor="middle" font-size="10">HMAC | AES-GCM</text><text class="m" x="75" y="88" text-anchor="middle" font-size="10">encrypted before upload</text></svg></div><div><h4>C3R</h4><p>Cryptographic Computing for Clean Rooms: a client-side tool encrypts columns <b>before</b> they leave you. <b>Fingerprint</b> columns can be joined (members share one secret key), <b>sealed</b> columns only selected. No WHERE or SUM on encrypted columns.</p></div></div>
+  </div>
+  <ul>
+    <li>When a query touches several members' tables, Clean Rooms applies the <b>most restrictive</b> control: thresholds of 100 and 150 mean 150, and a template runs only if <b>every</b> data owner allowed it.</li>
+    <li><b>Differential privacy</b> (custom rule only) adds calibrated <b>noise</b> to results so the receiver cannot learn about one person by adding or removing records and comparing answers. A <b>privacy budget</b> limits how many queries can run.</li>
+    <li><b>Clean Rooms ML</b> builds <b>lookalike segments</b> (and, since Nov 2024, custom models) without either side sharing data. <b>PySpark analysis templates</b> run Spark jobs under the custom rule. <b>Analysis logs</b> support audits.</li>
+  </ul>
+  <p class="small"><b>AWS Data Exchange</b> (not on the C03 services list) is the marketplace for licensing data products to subscribers, including Redshift datashares. Recognize it; do not expect it as an answer.</p>
+  <div data-opt="Deep dive: what each analysis rule really allows">
+    <ul>
+      <li><b>Aggregation rule</b>: you name the <b>join columns</b> (used only to match, never output), the <b>aggregate columns</b> and their allowed functions, the <b>dimension columns</b> for GROUP BY, and a <b>minimum aggregation threshold</b> (at least 2) on a column such as a hashed email. Output rows below the threshold are silently removed. Only INNER JOIN, no subqueries.</li>
+      <li><b>List rule</b>: output is row-level, but only for rows that <b>overlap</b> on the join columns, with the listed columns. Typical use: enrich a partner's audience list with your segment flags.</li>
+      <li><b>Custom rule</b>: most SQL constructs, CTEs and subqueries, but only queries in <b>analysis templates</b> that every data owner reviewed, or queries from allowed creators. Optional add-ons: minimum aggregation thresholds, comparison controls, disallowed output columns and differential privacy. Two tables that both have differential privacy turned on cannot be joined.</li>
+      <li><b>Billing</b>: the creator designates the payer. The payer sees the charges but no CloudTrail event for the queries, because it neither runs them nor owns the tables.</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Inside the organization, use <b>one producer catalog</b> with LF-tags such as <code>domain</code> and <code>classification</code>, grant tag expressions to <b>consumer OUs</b>, and let each consumer's data lake administrator create resource links and grant to local roles. Use Redshift datashares for warehouse consumers. Use Clean Rooms only when the other side must <b>not</b> see your rows; it is not a general sharing tool.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"The consumer can query a shared table in Athena right away." It needs a <b>resource link</b> and grants on both the link and the target.</li>
+    <li>"The consumer account can re-share our table with its partner." A consumer data lake administrator can grant only inside its own account.</li>
+    <li>"Redshift data sharing is read-only and single-Region." Writes are supported (with explicit grants and write authorization) and so are cross-Region consumers.</li>
+    <li>"Clean Rooms copies both datasets into a neutral account." Clean Rooms reads each configured table from its original location at query time.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "new tables shared automatically", "column-level" &rarr; LF-tags through RAM plus resource links. "Live data, isolate BI compute", "another Region" &rarr; Redshift data sharing. "Directory users", "thousands of prefixes" &rarr; S3 Access Grants. "Partner", "without revealing", "overlap", "lookalike" &rarr; Clean Rooms; "encrypted while processed" &rarr; C3R.</li>
+    <li><b>Usual distractors:</b> copying data to each consumer; bucket policies for row or column limits; a table share to a partner who must not see rows; differential privacy with the aggregation rule.</li>
+    <li><b>Deciding detail:</b> whether the consumer is allowed to see <b>rows</b>. If yes, share in place (Lake Formation, datashare, S3). If no, Clean Rooms.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Lake Formation or Redshift data sharing for the same data?</dt><dd>Follow the engine and the storage. Open-format tables in S3 read by Athena, EMR and Glue: Lake Formation. Data that lives in Redshift managed storage and is read by other warehouses: datashares. Redshift datashares can also be managed by Lake Formation when one governance model is wanted.</dd>
+    <dt>Why does the producer not just add a bucket policy for the consumer?</dt><dd>Because it bypasses Lake Formation: the consumer could read every column and row of every file under the prefix. With registered locations, analysts need no S3 permissions at all.</dd>
+    <dt>Must the partner's data be in AWS for Clean Rooms?</dt><dd>No. Configured tables can point to Snowflake or Databricks as well as S3 and Athena; that provider charges its own egress and compute for each query.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain how a table in a data lake account reaches an Athena user in another account, and when you would use Clean Rooms instead, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The producer grants a Lake Formation permission, ideally an LF-tag expression, to the consumer account or OU. Lake Formation shares the catalog resource through AWS RAM; inside the organization it appears at once. The consumer's data lake administrator creates a resource link, grants DESCRIBE on the link and SELECT on the shared table to the analyst role, and Athena queries the link. Lake Formation vends temporary credentials to read the producer's S3 data and applies column and row filters, so nothing is copied. If the other party is a partner who must not see raw rows at all, I would not share tables: I would set up a Clean Rooms collaboration where each side adds configured tables with analysis rules, such as aggregation with minimum thresholds, and only approved aggregate results come out.</div></div>
+  <div class="quiz" data-q="d3s17"></div>
+</section>

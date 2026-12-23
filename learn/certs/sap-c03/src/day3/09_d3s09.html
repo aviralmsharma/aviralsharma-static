@@ -1,0 +1,76 @@
+<!-- ================= D3S09 STATELESS APPS AND REAL TIME ================= -->
+<section class="sec" id="d3s09" data-title="Stateless apps and real time" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Stateless apps and real time: externalized state and WebSocket APIs</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> keep no user state on the compute that serves a request (sessions go to <b>ElastiCache</b> or <b>DynamoDB with TTL</b>, files to <b>S3</b>), so any instance, task or function can answer and scaling never strands a user; for server push, an <b>API Gateway WebSocket API</b> holds the connections while stateless Lambda functions store <b>connection IDs in DynamoDB</b> and reply through the <b>@connections</b> callback API.</p>
+
+  <h3>Why it matters</h3>
+  <p>Auto Scaling, Spot, Fargate and Lambda all assume that a compute unit can disappear at any time. If a user's session or upload lives only on that unit, scale-in logs users out and a failed instance loses data. Skill 1.1.2 tests where state belongs; skill 1.1.12 tests real-time push. Stems: "users are logged out when the group scales in", "sticky sessions", "push updates to browsers without polling".</p>
+
+  <h3>Why sticky sessions hurt</h3>
+  <p>ALB <b>stickiness</b> (a cookie that pins a client to one target for a set time) is a workaround for state kept in memory. It costs you three things:</p>
+  <ul>
+    <li><b>Uneven load:</b> long-lived users stay on old targets; new instances added by scale-out receive only new users.</li>
+    <li><b>Lost sessions:</b> scale-in, a failed health check, a Spot interruption or a deployment removes the target and every session pinned to it.</li>
+    <li><b>Slower releases:</b> you must drain connections for the cookie lifetime before replacing a target.</li>
+  </ul>
+  <p>The fix is to make the tier <b>stateless</b>: every request carries a session ID (cookie or token) and the server reads the session from a shared store.</p>
+
+  <h3>Where each kind of state goes</h3>
+  <div class="tw"><table class="t">
+    <tr><th>State</th><th>Store</th><th>Why</th></tr>
+    <tr><td>Web sessions, shopping carts, rate counters</td><td><b>ElastiCache</b> (Valkey, Redis OSS) or <b>ElastiCache Serverless</b></td><td>In-memory, sub-millisecond reads, key expiry built in; Serverless removes node sizing</td></tr>
+    <tr><td>Sessions that must survive a cache failure, or need no cluster at all</td><td><b>DynamoDB</b> with a TTL attribute</td><td>Durable, serverless, scales per request; TTL deletes expired items without consuming write throughput</td></tr>
+    <tr><td>Uploads, generated files, user content</td><td><b>S3</b></td><td>Any instance can read them; never the local disk of one instance</td></tr>
+    <tr><td>Multi-step process state</td><td>Step Functions or durable functions</td><td>Day 3, Durable workflows</td></tr>
+  </table></div>
+  <div class="callout first"><b class="h">First look: ElastiCache</b>A managed in-memory data store. <b>Valkey</b> <span class="chip v">2024-10</span> is priced 20% lower on nodes and 33% lower on Serverless than the other engines. Engines, cluster modes and caching strategies are covered in Day 3, Caching.</div>
+
+
+  <h3>Real time: API Gateway WebSocket APIs</h3>
+  <p>HTTP is request-response: to see a new chat message, a client must poll. A <b>WebSocket</b> connection stays open in both directions, so the server can push. API Gateway <b>holds the connections</b> for you; your backend stays stateless and is called only when something happens. Messages are routed by <b>routes</b>:</p>
+  <div class="kv">
+    <b>$connect</b><span>Runs while the connection is being set up. The <b>only place to authorize</b> (IAM or a Lambda authorizer); if it fails, no connection. Typical integration: store the <code>connectionId</code> in DynamoDB.</span>
+    <b>$disconnect</b><span>Runs after the connection closed. <b>Best effort</b>: API Gateway cannot guarantee delivery, so do not rely on it alone to clean up.</span>
+    <b>Custom routes</b><span>Chosen by a <b>route selection expression</b> on the JSON body, for example <code>$request.body.action</code> sends <code>{"action":"sendmessage"}</code> to the sendmessage route.</span>
+    <b>$default</b><span>Non-JSON messages, or no route matched.</span>
+  </div>
+  <p><b>Talking back.</b> A backend sends to a client with a SigV4-signed <code>POST</code> to <code>https://{api-id}.execute-api.{region}.amazonaws.com/{stage}/@connections/{connection_id}</code> (the API Gateway Management API); <code>GET</code> returns connection status and <code>DELETE</code> disconnects. Posting to a closed connection returns <code>GoneException</code>: delete that ID from the table.</p>
+  <div class="anim" id="a-d3s09-chat"></div>
+
+  <h3>Limits and pricing to design around</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Limit</th><th>Value</th><th>Design consequence</th></tr>
+    <tr><td>Connection duration</td><td><b>2 hours</b></td><td>Clients must reconnect; the connection ID changes</td></tr>
+    <tr><td>Idle timeout</td><td><b>10 minutes</b></td><td>Send an application-level heartbeat message</td></tr>
+    <tr><td>Message payload</td><td><b>128 KB</b> (frames of 32 KB)</td><td>Send large content through S3 and push only a link</td></tr>
+    <tr><td>New connections</td><td>500 per second per account per Region</td><td>Reconnect storms after a deployment need jittered client retries</td></tr>
+    <tr><td>Integration timeout</td><td>29 seconds</td><td>Long work goes asynchronous; push the result later</td></tr>
+  </table></div>
+  <p>Pricing has two parts: <b>messages</b> (sent and received, metered in 32 KB units) and <b>connection minutes</b>. An idle but open connection still costs minutes.</p>
+  <p><b>Fan-out at scale:</b> publish the message once to SNS, EventBridge or SQS and let parallel workers each post to a slice of the connections. <b>AppSync Events</b> (Oct 2024) is managed WebSocket pub/sub with channels, outside the C03 service list.</p>
+  <div data-opt="Deep dive: large rooms and global audiences">
+    <p>One Lambda function looping over 50,000 connection IDs is slow, and when it runs as a WebSocket route integration it must answer within 29 seconds. Split the work: the route function only publishes the message; workers subscribed to a topic (or reading a queue) each query one shard of the room's connections and post in parallel. Keep the connections table keyed so a worker can read its slice directly, for example room plus a shard number.</p>
+    <p>A WebSocket API is <b>Regional</b>. For users on several continents, run an API per Region, keep each Region's connections in its own table (or a DynamoDB global table, Day 3, NoSQL at global scale), and replicate the messages between Regions, for example with EventBridge cross-Region rules (Day 3, Event routing across accounts and Regions).</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Store each connection as an item keyed by room or user with a <b>TTL of about 2 hours</b> (the maximum connection life), delete on <code>GoneException</code>, and keep <code>$disconnect</code> as a fast path, not the only cleanup. Authorize on <code>$connect</code> and save the user ID with the connection ID, because later messages carry no fresh credentials.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Sticky sessions make the app stateless." They hide the state on one instance; it is lost when that instance goes.</li>
+    <li>"$disconnect always fires, so the table stays clean." It is best effort; use TTL and GoneException handling as well.</li>
+    <li>"A WebSocket connection lasts as long as the browser tab." API Gateway closes it after 2 hours, or after 10 idle minutes.</li>
+    <li>"DynamoDB TTL removes items exactly at expiry." Deletion usually happens within a few days; filter expired items in reads.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "users logged out on scale-in", "session lost when an instance fails" &rarr; externalize sessions to ElastiCache or DynamoDB. "Push to clients without polling", "bidirectional", "chat", "live dashboard" &rarr; WebSocket API with a DynamoDB connections table and @connections.</li>
+    <li><b>Usual distractors:</b> enabling ALB stickiness; storing sessions on EBS or instance store; an EFS share for sessions when a key-value store fits; REST API long polling; one function pushing to every client synchronously.</li>
+    <li><b>Deciding detail:</b> where the connection ID or session lives. If it is in the memory of one instance or function, the design fails on scale-in.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>ElastiCache or DynamoDB for sessions?</dt><dd>ElastiCache when read latency and cost per operation matter most and losing sessions in a rare cache failure is acceptable (users log in again). DynamoDB when sessions must be durable, traffic is spiky or the team wants no cluster to size.</dd>
+    <dt>How does a client resume after the 2-hour limit?</dt><dd>It reconnects, gets a new connection ID and re-subscribes; the server writes the new ID with the user ID. Keep missed messages in a durable store so the client can fetch what it missed.</dd>
+    <dt>Can a non-Lambda backend push to clients?</dt><dd>Yes. Any code with IAM permission to call the API Gateway Management API can post to <code>@connections</code>, for example a worker running on ECS. The requests are signed with SigV4 like any AWS API call.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain why sticky sessions hurt scaling and how a serverless chat delivers one message to everyone in a room, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Sticky sessions pin a user to the instance that holds the session in memory, so load is uneven and scale-in, failures or deployments log users out. With sessions in ElastiCache or DynamoDB with TTL, and files in S3, any instance serves any request. For chat, the WebSocket API holds the connections. On $connect, after authorization, a function stores the connection ID and room in DynamoDB. A sendmessage message goes to a send function, which queries the room's IDs and posts to each through @connections. GoneException means the client left, so the ID is deleted; TTL catches the rest, because $disconnect is best effort and connections last at most 2 hours.</div></div>
+  <div class="quiz" data-q="d3s09"></div>
+</section>

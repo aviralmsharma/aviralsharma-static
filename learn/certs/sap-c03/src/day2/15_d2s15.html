@@ -1,0 +1,115 @@
+<!-- ================= D2S15 STORAGE BY ACCESS PATTERN ================= -->
+<section class="sec" id="d2s15" data-title="Storage by access pattern" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Storage by access pattern: block, file and object (EBS, instance store, EFS, FSx, S3)</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> pick storage by <b>how the data is reached</b>: a <b>block</b> disk for one instance in one AZ (EBS, instance store), a <b>file</b> system shared over NFS or SMB (EFS, the four FSx types), or <b>objects</b> by key over HTTPS at any scale (S3), and then pick the tier inside that family by latency, durability and how often the data is read.</p>
+
+  <h3>Why it matters</h3>
+  <p>Storage questions on the exam rarely ask "what is EFS". They describe an access pattern (Windows users with Active Directory, a Linux fleet in three AZs, an HPC job that reads S3 for two days, an archive read once a year) and offer four services that all store bytes. The right answer is the one whose <b>protocol, scope and latency</b> match. Get the three families straight first; the products then fall into place.</p>
+
+  <h3>Block, file and object from first principles</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="34" width="40" height="28" rx="4" style="fill:#ED7100"/><text x="28" y="52" class="w" text-anchor="middle">EC2</text><line x1="48" y1="48" x2="70" y2="48" style="stroke:var(--muted);stroke-width:2"/><rect class="bx" x="70" y="14" width="72" height="68" rx="4"/><rect x="78" y="22" width="14" height="12" style="fill:#7AA116"/><rect x="96" y="22" width="14" height="12" style="fill:#7AA116"/><rect x="114" y="22" width="14" height="12" style="fill:var(--line2)"/><rect x="78" y="38" width="14" height="12" style="fill:var(--line2)"/><rect x="96" y="38" width="14" height="12" style="fill:#7AA116"/><rect x="114" y="38" width="14" height="12" style="fill:var(--line2)"/><text x="106" y="72" class="m" text-anchor="middle">block 0..n</text></svg></div><div><h4>Block</h4><p>A raw disk of numbered fixed-size blocks. The <b>instance's own file system</b> (ext4, XFS, NTFS) decides what each block means, so normally <b>one instance</b> owns it. Lowest latency; any byte can be rewritten in place.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="6" y="10" width="34" height="22" rx="4" style="fill:#ED7100"/><rect x="6" y="38" width="34" height="22" rx="4" style="fill:#ED7100"/><rect x="6" y="66" width="34" height="22" rx="4" style="fill:#ED7100"/><line x1="40" y1="21" x2="84" y2="48" style="stroke:var(--muted);stroke-width:1.5"/><line x1="40" y1="49" x2="84" y2="48" style="stroke:var(--muted);stroke-width:1.5"/><line x1="40" y1="77" x2="84" y2="48" style="stroke:var(--muted);stroke-width:1.5"/><rect x="84" y="26" width="60" height="44" rx="5" style="fill:#7AA116"/><text x="114" y="46" class="w" text-anchor="middle">/share</text><text x="114" y="60" class="w" text-anchor="middle" style="font-size:9px">NFS or SMB</text></svg></div><div><h4>File</h4><p>A <b>file server</b> owns the file system and speaks <b>NFS</b> (Linux) or <b>SMB</b> (Windows). Many clients share one directory tree with permissions and <b>locks</b>, and can change part of a file.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect x="8" y="34" width="40" height="28" rx="4" style="fill:#ED7100"/><text x="28" y="52" class="w" text-anchor="middle">App</text><line x1="48" y1="48" x2="78" y2="48" style="stroke:var(--muted);stroke-width:2"/><text x="63" y="42" class="m" text-anchor="middle">HTTPS</text><rect x="78" y="12" width="66" height="72" rx="6" style="fill:#7AA116"/><text x="111" y="32" class="w" text-anchor="middle" style="font-size:9px">key: img/42.jpg</text><text x="111" y="50" class="w" text-anchor="middle" style="font-size:9px">data + metadata</text><text x="111" y="68" class="w" text-anchor="middle" style="font-size:9px">PUT whole object</text></svg></div><div><h4>Object</h4><p>Whole objects with metadata in a flat <b>key</b> space, reached through an <b>HTTPS API</b> (PUT, GET, LIST). No in-place edits: a change writes a <b>new object or version</b>. Scales to any number of clients and bytes.</p></div></div>
+  </div>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Block</th><th>File</th><th>Object</th></tr>
+    <tr><td>Interface</td><td>A device the OS formats</td><td>NFS or SMB mount, POSIX or Windows semantics</td><td>HTTPS API with keys</td></tr>
+    <tr><td>Sharing</td><td>One instance (Multi-Attach is the narrow exception)</td><td>Hundreds to thousands of clients</td><td>Unlimited, from anywhere with permission</td></tr>
+    <tr><td>Scope</td><td>One AZ</td><td>One AZ or across AZs, by product</td><td>Regional (one AZ only for Express One Zone and One Zone-IA)</td></tr>
+    <tr><td>Typical latency</td><td>Sub-millisecond to single-digit ms</td><td>Sub-ms (FSx) to about 1-3 ms (EFS)</td><td>Tens of ms first byte (single-digit ms for Express One Zone)</td></tr>
+    <tr><td>Good for</td><td>Boot disks, databases you run yourself</td><td>Shared home directories, content, lift-and-shift apps</td><td>Data lakes, media, backups, static assets, archives</td></tr>
+  </table></div>
+
+  <h3>Amazon EBS: network block volumes in one AZ</h3>
+  <ul>
+    <li>An EBS volume is a <b>network-attached</b> block device, replicated <b>inside one AZ</b>. It attaches only to instances <b>in the same AZ</b> and outlives the instance.</li>
+    <li>To move data to another AZ or Region you take a <b>snapshot</b>: point-in-time, <b>incremental</b> (only changed blocks after the first), stored in S3 by EBS. A snapshot restores into <b>any AZ</b> of its Region and can be copied to other Regions and accounts.</li>
+    <li><b>Elastic Volumes</b> change type, size, IOPS and throughput while the volume stays attached.</li>
+  </ul>
+  <div class="tw"><table class="t">
+    <tr><th>Type</th><th>Media</th><th>Size</th><th>Max IOPS</th><th>Max throughput</th><th>When it is the answer</th></tr>
+    <tr><td><b>gp3</b> <span class="chip chg">Changed Sep 2025</span></td><td>SSD</td><td>1 GiB - 64 TiB</td><td>80,000</td><td>2,000 MiB/s</td><td>Default for boot and most workloads. <b>3,000 IOPS and 125 MiB/s included</b> at any size; buy more separately. Before Sep 2025: 16 TiB, 16,000 IOPS, 1,000 MiB/s.</td></tr>
+    <tr><td><b>gp2</b></td><td>SSD</td><td>1 GiB - 16 TiB</td><td>16,000</td><td>250 MiB/s</td><td>Older default: IOPS are <b>tied to size</b> (3 IOPS per GiB, burst to 3,000 under 1 TiB). Migrate to gp3.</td></tr>
+    <tr><td><b>io2 Block Express</b></td><td>SSD</td><td>4 GiB - 64 TiB</td><td>256,000</td><td>4,000 MiB/s</td><td>Critical databases: sustained IOPS, sub-ms latency, <b>99.999% durability</b> (others 99.8-99.9%), Multi-Attach.</td></tr>
+    <tr><td><b>st1</b></td><td>HDD</td><td>125 GiB - 16 TiB</td><td>500 (1 MiB I/O)</td><td>500 MiB/s</td><td>Big <b>sequential</b> reads: logs, data warehouses, streaming. Not a boot volume.</td></tr>
+    <tr><td><b>sc1</b></td><td>HDD</td><td>125 GiB - 16 TiB</td><td>250 (1 MiB I/O)</td><td>250 MiB/s</td><td>Cold, rarely read throughput data at the lowest block price. Not a boot volume.</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Multi-Attach</b>: one io1, io2 or io2a volume on up to <b>16 Nitro instances in the same AZ</b>. The application must coordinate writes with a <b>cluster-aware file system</b>; ext4 or XFS on two hosts corrupts data.</li>
+    <li><b>EBS Adaptive Volumes</b> <span class="chip v">Nov 2026</span>: <b>gp3a</b> and <b>io2a</b> bill for the data you actually store, not the provisioned size; gp3a has no free IOPS baseline. Same limits as gp3 and io2.</li>
+    <li><b>EBS Multi-AZ volumes</b> <span class="chip v">Nov 2026</span>: gp3 and io2 volumes can now replicate writes synchronously to a <b>standby AZ</b> (RPO 0). Failover is a call you make (designed for under 10 seconds), not automatic. Exam-era answers still treat EBS as single-AZ.</li>
+  </ul>
+
+  <h3>Instance store: fast and temporary</h3>
+  <p>Some instance types include <b>disks physically attached to the host</b>, exposed as block devices at no extra charge. They give very high IOPS, but the data <b>survives a reboot only</b>: it is lost when the instance <b>stops, hibernates or terminates</b>, or when the disk fails. Use it for caches, buffers, scratch data and data the application already replicates across instances.</p>
+
+  <h3>Amazon EFS: managed NFS for Linux</h3>
+  <ul>
+    <li>A shared <b>NFS</b> file system for <b>Linux</b> clients (EC2, ECS, EKS, Lambda); Windows instances are not supported. It grows and shrinks with your files; you never provision capacity.</li>
+    <li><b>Regional</b> file systems store data across <b>multiple AZs</b> and offer a mount target per AZ, so a fleet in three AZs shares one tree. <b>One Zone</b> keeps data in one AZ for less money.</li>
+    <li><b>Throughput modes</b>: <b>Elastic</b> (default, scales automatically, pay per GB read and written; best for spiky loads), <b>Provisioned</b> (you set a rate; for steady, known demand), <b>Bursting</b> (throughput scales with stored size, using credits).</li>
+    <li><b>Storage classes</b>: Standard, <b>Infrequent Access</b> and <b>Archive</b>, with lifecycle rules that move untouched files (defaults: 30 and 90 days). Latency is about 1 ms for reads and 2.7 ms for writes on Standard, tens of ms on IA and Archive.</li>
+  </ul>
+
+  <h3>Amazon FSx: four managed file systems for specific needs</h3>
+  <div class="cmp">
+    <div><h4>FSx for Windows File Server</h4><ul><li>Native <b>SMB</b>, NTFS permissions, joins your <b>Active Directory</b>.</li><li><b>DFS Namespaces</b>, shadow copies, deduplication, <b>Multi-AZ</b>.</li><li>Answer for: Windows file shares, home directories, .NET and SQL Server shares.</li></ul></div>
+    <div><h4>FSx for Lustre</h4><ul><li><b>Parallel</b> file system for HPC, ML training, rendering; sub-ms latency.</li><li><b>Linked to an S3 bucket</b>: objects appear as files, load on first read, changes export back.</li><li><b>Scratch</b> (no replication, cheapest, for short jobs) or <b>persistent</b> (replicated, servers replaced automatically).</li></ul></div>
+    <div><h4>FSx for NetApp ONTAP</h4><ul><li><b>NFS, SMB and iSCSI</b> from one system: the multiprotocol answer.</li><li>NetApp features: <b>SnapMirror</b> replication, snapshots, cloning, compression, automatic tiering of cold data.</li><li>Answer for: <b>migrating from on-premises NetApp</b>, mixed Linux and Windows access, VMware storage.</li></ul></div>
+    <div><h4>FSx for OpenZFS</h4><ul><li><b>NFS v3 to v4.2</b> from Linux, Windows and macOS.</li><li>Up to 2 million IOPS at <b>hundreds of microseconds</b>; near-instant snapshots and clones.</li><li>Answer for: moving ZFS or Linux file servers without changes, latency-sensitive NFS.</li></ul></div>
+  </div>
+
+  <h3>Amazon S3 storage classes</h3>
+  <p>Every class is designed for <b>11 nines</b> of durability. They differ in AZ count, availability, first-byte time, minimum billing and retrieval fees.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Class</th><th>AZs</th><th>Availability</th><th>Access</th><th>Minimum duration</th><th>Use</th></tr>
+    <tr><td><b>Standard</b></td><td>3 or more</td><td>99.99%</td><td>Milliseconds</td><td>None</td><td>Hot data, the default</td></tr>
+    <tr><td><b>Intelligent-Tiering</b></td><td>3 or more</td><td>99.9%</td><td>Milliseconds (optional archive tiers need a restore)</td><td>None</td><td>Unknown or changing access; moves objects between tiers itself, no retrieval fees</td></tr>
+    <tr><td><b>Standard-IA</b></td><td>3 or more</td><td>99.9%</td><td>Milliseconds, per-GB retrieval fee</td><td>30 days, 128 KB billed minimum</td><td>Read about once a month, cannot be re-created</td></tr>
+    <tr><td><b>One Zone-IA</b></td><td>1</td><td>99.5%</td><td>Milliseconds, retrieval fee</td><td>30 days, 128 KB</td><td>Re-creatable copies, for example CRR replicas</td></tr>
+    <tr><td><b>Glacier Instant Retrieval</b></td><td>3 or more</td><td>99.9%</td><td>Milliseconds, higher retrieval fee</td><td>90 days, 128 KB</td><td>Archive read about once a quarter that must open instantly</td></tr>
+    <tr><td><b>Glacier Flexible Retrieval</b></td><td>3 or more</td><td>99.99% after restore</td><td>Restore first: expedited 1-5 min, standard 3-5 h, bulk 5-12 h</td><td>90 days</td><td>Archive read about once a year</td></tr>
+    <tr><td><b>Glacier Deep Archive</b></td><td>3 or more</td><td>99.99% after restore</td><td>Restore first: standard within 12 h, bulk within 48 h</td><td>180 days</td><td>Compliance archives kept for years, lowest price</td></tr>
+    <tr><td><b>Express One Zone</b></td><td>1 (you choose)</td><td>99.95%</td><td>Single-digit milliseconds</td><td>None</td><td>Latency-sensitive jobs next to compute in that AZ (next section)</td></tr>
+  </table></div>
+  <p><b>Cost angle:</b> the colder the class, the cheaper the GB-month and the higher the retrieval fee and minimum duration, so the right class depends on how often you read, not only on age. <b>Lifecycle rules</b> move or expire objects by age.</p>
+  <div class="callout first"><b class="h">First look: storage cost and data protection</b>Intelligent-Tiering maths, lifecycle design, gp2 to gp3 savings and EBS snapshot archiving are on <b>Day 4, storage, database and observability cost</b>. <b>S3 Object Lock</b> (write-once retention), EBS snapshot lock and AWS Backup against ransomware are on <b>Day 5, AWS Backup and ransomware protection</b>.</div>
+
+  <h3>File access to S3: Mountpoint and S3 Files</h3>
+  <div class="cmp">
+    <div><h4>Mountpoint for Amazon S3</h4><ul><li>Open-source <b>Linux</b> client that turns open and read into S3 API calls.</li><li>Built for <b>read-heavy, high-throughput</b> jobs (ML training, ETL, rendering) and writing <b>new</b> files.</li><li>Cannot <b>modify existing files</b>, delete directories, use symlinks or <b>file locks</b>.</li></ul></div>
+    <div><h4>Amazon S3 Files <span class="chip v">Apr 2026</span></h4><ul><li>Mounts a general purpose bucket as a <b>shared NFS file system</b> with full file semantics, built on EFS technology.</li><li>Data stays in S3 and is reachable through the <b>file system and the S3 API at the same time</b>; thousands of clients can mount it.</li><li>Caches active data for low latency. Newer than the exam; FSx for Lustre linked to S3 remains the exam-era answer for POSIX access to S3 data.</li></ul></div>
+  </div>
+
+  <div class="anim" id="a-d2s15-chooser"></div>
+
+  <div data-opt="Deep dive: IOPS, throughput and I/O size">
+    <p>Block performance has two limits, and the one you hit depends on <b>I/O size</b>: <b>throughput = IOPS x I/O size</b>. A gp3 volume at its included 3,000 IOPS doing 16 KiB database I/O moves about 47 MiB/s, well under its 125 MiB/s. The same volume streaming 1 MiB reads hits 125 MiB/s after only 125 IOPS. So databases buy <b>IOPS</b> and analytics buys <b>throughput</b>.</p>
+    <p>That is why HDD types are rated at <b>1 MiB I/O</b>: st1 reaches 500 MiB/s with only 500 IOPS, which is excellent for sequential scans and terrible for random 4 KiB I/O.</p>
+    <p>gp3 ties the two with ratios: up to <b>500 IOPS per GiB</b> (80,000 needs at least 160 GiB) and <b>0.25 MiB/s per provisioned IOPS</b> (2,000 MiB/s needs at least 8,000 IOPS). gp2 has no separate dial: you bought a bigger volume to get more IOPS, which is the main reason gp3 is cheaper. Finally, the <b>instance</b> has its own EBS bandwidth limit; a 2,000 MiB/s volume on a small instance never reaches 2,000 MiB/s.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Start from the access pattern, not the product: who reads (one host, a fleet, users over SMB, an API), from where (one AZ, many AZs, many Regions) and how fast. Then prefer the <b>managed shared</b> option over a self-managed file server on EBS: EFS for Linux NFS, FSx for Windows for SMB, FSx for ONTAP when the source is NetApp.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Multi-Attach lets a fleet share an EBS volume like a file share." It works only for io1, io2 and io2a, in one AZ, up to 16 Nitro instances, and needs a cluster-aware file system. For shared files use EFS or FSx.</li>
+    <li>"Instance store survives a stop." Only a reboot. Stop, hibernate, terminate or a disk failure loses the data.</li>
+    <li>"EFS works for Windows file shares." EFS is NFS for Linux. Windows shares with AD mean FSx for Windows File Server (or FSx for ONTAP).</li>
+    <li>"Glacier Flexible Retrieval objects can be read like any other object." They must be <b>restored</b> first; only Glacier Instant Retrieval serves a normal GET in milliseconds.</li>
+    <li>"One Zone classes are less durable." One Zone-IA has the same 11 nines design for device failure; it is <b>not resilient to the loss of the AZ</b>.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "SMB", "Active Directory", "DFS" point to <b>FSx for Windows</b>; "shared across AZs", "Linux", "unpredictable throughput" point to <b>EFS Regional with Elastic throughput</b>; "HPC", "parallel", "data in S3" point to <b>FSx for Lustre</b>; "NetApp", "SnapMirror", "NFS and SMB and iSCSI" point to <b>FSx for ONTAP</b>; "256,000 IOPS", "sub-millisecond", "99.999% durability" point to <b>io2 Block Express</b>; "temporary", "highest IOPS", "re-creatable" point to <b>instance store</b>.</li>
+    <li><b>Usual distractors:</b> EBS Multi-AZ sharing (it does not exist for fleets), EFS for Windows, Glacier Flexible Retrieval when the stem says "immediately", One Zone-IA for the only copy of important data, a self-managed NFS server on EC2.</li>
+    <li><b>Deciding detail:</b> protocol and OS first, then AZ scope, then latency and how often data is read.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>EFS or FSx for OpenZFS for Linux NFS?</dt><dd>EFS when you want no capacity planning, Regional multi-AZ storage and elastic throughput. FSx for OpenZFS when you need hundreds of microseconds of latency, very high IOPS, ZFS snapshots and clones, or a like-for-like move of a ZFS server.</dd>
+    <dt>Why is a snapshot the way to move an EBS volume to another AZ?</dt><dd>The volume lives in one AZ. The snapshot sits in Regional S3 storage managed by EBS, so you can create a new volume from it in any AZ of the Region, or copy it to another Region.</dd>
+    <dt>When is FSx for Lustre scratch the right choice?</dt><dd>For short, re-runnable jobs where the source data is safe in S3: no replication makes it the cheapest per throughput, and a lost server only means re-running the job.</dd>
+    <dt>Mountpoint or S3 Files?</dt><dd>Mountpoint for large sequential reads and writing new files at S3 throughput from Linux. S3 Files when many clients need full shared file semantics such as edits and locks on S3 data.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain in 60 seconds the difference between block, file and object storage, and name one AWS service for each with a typical use.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Block storage is a raw disk of numbered blocks; the instance's own file system gives them meaning, so one instance owns it and gets the lowest latency. On AWS that is EBS, a network volume replicated in one AZ, used for boot disks and self-managed databases, or instance store for temporary data. File storage puts the file system on a server and shares it over NFS or SMB, so many clients see one directory tree with permissions and locks: EFS for Linux across AZs, FSx for Windows for SMB with Active Directory, Lustre for HPC, ONTAP for NetApp migrations, OpenZFS for low-latency NFS. Object storage keeps whole objects with metadata under keys behind an HTTPS API; you replace objects instead of editing them, and it scales without limit: S3, with storage classes from Standard to Glacier Deep Archive chosen by how often data is read.</div></div>
+  <div class="quiz" data-q="d2s15"></div>
+</section>

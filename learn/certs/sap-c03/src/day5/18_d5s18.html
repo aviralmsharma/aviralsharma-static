@@ -1,0 +1,78 @@
+<!-- ================= D5S18 SAFE REMEDIATION AND SELF-HEALING ================= -->
+<section class="sec" id="d5s18" data-title="Safe remediation and self-healing" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Safe remediation and self-healing: backoff, circuit breakers, bulkheads, scaling and automated recovery</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> automation that heals can also <b>amplify</b> a failure, so every automatic action needs a <b>limit</b>: <b>timeouts</b>, <b>retries with capped exponential backoff, jitter and a retry budget</b>, <b>circuit breakers</b> that stop calling a failing dependency, <b>bulkheads</b> that keep one failure in one pool, <b>load shedding</b>, rate-controlled runbooks, and scaling and <b>health-check replacement</b> tuned so they do not fight each other.</p>
+
+  <h3>Why it matters</h3>
+  <p>A dependency slows down for two minutes. Every client retries three times, the retries triple the load, and the dependency, now overloaded, never recovers even after the original cause is gone. A self-sustaining outage like this is called a <b>metastable failure</b>. Skills 5.4.2 to 5.4.4 ask for remediation with safety limits, scaling on metrics and schedules, and recovery through health checks and replacement.</p>
+
+  <h3>The safety patterns</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Pattern</th><th>What it does</th><th>On AWS</th></tr>
+    <tr><td><b>Timeout</b></td><td>Gives up on a call that takes too long, so threads and connections are freed. Set it from the dependency's measured latency (for example a high percentile), not a default.</td><td>SDK client timeouts, API Gateway integration timeout, Lambda function timeout</td></tr>
+    <tr><td><b>Retry with capped exponential backoff and jitter</b></td><td>Waits longer after each failure (backoff), up to a cap, with a random part (jitter) so clients do not retry in step</td><td>AWS SDK retry modes; EventBridge and Lambda async retries are built in</td></tr>
+    <tr><td><b>Retry budget</b></td><td>Limits retries to a share of traffic; when most calls fail, stop retrying and fail fast</td><td>SDK <b>retry quota</b> (a token bucket)</td></tr>
+    <tr><td><b>Circuit breaker</b></td><td><b>Closed</b>: calls flow. Too many failures: <b>open</b>, fail fast without calling. After a pause: <b>half-open</b>, let a few probes through, close if they succeed</td><td>In code or a library; Step Functions plus DynamoDB state; the ECS <b>deployment</b> circuit breaker applies the idea to rollouts</td></tr>
+    <tr><td><b>Bulkhead</b></td><td>Separate pools per dependency or tenant, so one slow dependency or noisy tenant exhausts only its own pool</td><td>Separate connection pools, Lambda reserved concurrency per function, SQS queue per tenant tier, cells</td></tr>
+    <tr><td><b>Load shedding and rate limiting</b></td><td>When overloaded, reject excess work early and cheaply (and lowest priority first) to keep serving the rest</td><td>API Gateway throttling and usage plans, AWS WAF rate-based rules in front of ALB, API Gateway or CloudFront, a server-side concurrency limit</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Retries multiply across layers</b>: 3 attempts at each of 5 layers can turn one user request into 3<sup>5</sup> = 243 calls at the bottom. Retry at <b>one</b> layer, and only for <b>idempotent</b> operations (or with an idempotency token: Day 3, Messaging semantics).</li>
+    <li><b>Jitter</b> matters when many clients fail at the same moment: without it they all retry at the same instant (a thundering herd).</li>
+  </ul>
+  <div class="callout aws"><b class="h">AWS SDK retry modes</b> <b>standard</b> (the recommended default: backoff with jitter plus a retry quota), <b>adaptive</b> (standard plus a client-side rate limiter that can also delay the <b>first</b> attempt; for one client hitting one resource that throttles, poor for multi-tenant or multi-resource clients) and <b>legacy</b> (each SDK's old behavior, for compatibility only). <span class="chip chg">Changed Nov 2026</span> AWS announced updated, uniform retry timings and quota costs for all SDKs; the numbers are in the optional block below.</div>
+  <div data-opt="The Nov 2026 SDK retry behavior in numbers">
+    <p>With the updated behavior: <b>3 attempts</b> in total (DynamoDB and DynamoDB Streams 4, with a 25 ms base), full jitter on a <b>50 ms</b> base for transient errors (timeouts, 500, 502, 503, 504) and <b>1,000 ms</b> for throttling errors, delay = random(0, 1) x min(20 s, base x 2<sup>retry</sup>), and a <b>500-token</b> retry quota per client where a transient retry costs 14 tokens and a throttling retry 5. With 3 attempts the quota starts draining when more than about 22% of requests fail with transient errors (32% for throttling).</p>
+    <p>Until each SDK switches its default, you opt in with <code>AWS_NEW_RETRIES_2026=true</code>. Before that, legacy and standard timings, retry counts and quota costs differ by SDK and version, so older material quotes other numbers. Questions should not hinge on these values; the concepts (budget, jitter, mode choice) are what is tested.</p>
+  </div>
+  <div class="anim" id="a-d5s18-storm"></div>
+
+  <h3>Scaling policies: react, schedule, forecast</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Policy</th><th>How it works</th><th>Best for</th></tr>
+    <tr><td><b>Target tracking</b></td><td>Keeps a metric near a target (CPU 50%, requests per target); AWS creates and manages the alarms, scales out quickly and in gradually</td><td>The default for most workloads</td></tr>
+    <tr><td><b>Step scaling</b></td><td>Your alarm, with sized steps ("+2 at 70%, +5 at 85%")</td><td>Non-linear responses, custom metrics</td></tr>
+    <tr><td><b>Scheduled</b></td><td>Sets min, max or desired at a time or on cron</td><td>Known events: a sale, a batch at 02:00</td></tr>
+    <tr><td><b>Predictive</b></td><td>Forecasts load from history and launches capacity <b>ahead</b> of it; needs at least 24 hours of data; <b>forecast only</b> mode lets you check forecasts before it acts</td><td>Recurring daily or weekly patterns with slow-starting instances</td></tr>
+  </table></div>
+  <ul>
+    <li>EC2 Auto Scaling has its own predictive scaling; for ECS services predictive scaling comes through Application Auto Scaling (Day 3, Container platforms and scaling). Use predictive <b>with</b> target tracking: the forecast sets the floor, target tracking handles surprises.</li>
+    <li><b>Warm pools</b> keep pre-initialized instances <b>Stopped</b>, <b>Running</b> or <b>Hibernated</b> beside the group, so scale-out skips long boot and bootstrap time.</li>
+  </ul>
+
+  <h3>Automated recovery: detect, replace, retry</h3>
+  <ul>
+    <li><b>Auto Scaling health checks</b>: EC2 status checks are the default. Add the <b>ELB</b> (or VPC Lattice) health check type so an instance that is running but failing its load balancer check is <b>replaced</b>, not just taken out of rotation. EBS and custom health checks also exist. The <b>health check grace period</b> (300 s from the console, 0 s from the CLI or SDK) keeps booting instances from being killed before they are ready.</li>
+    <li><b>Instance refresh</b> replaces instances in batches to roll out a new launch template, with checkpoints, skip matching and <b>automatic rollback</b> (off by default).</li>
+    <li><b>ECS</b>: the service scheduler replaces tasks that fail container or load balancer health checks; <code>healthCheckGracePeriodSeconds</code> (default 0) protects slow starters. Failed rollouts stop with the deployment circuit breaker and alarms (Day 5, DevSecOps and deployment strategies).</li>
+    <li><b>Lambda asynchronous invocations</b>: a function error is retried <b>2 more times</b> by default (about 1 minute, then 2 minutes later); set <code>MaximumRetryAttempts</code> 0-2 and <code>MaximumEventAgeInSeconds</code> 60-21,600. Throttles and system errors are retried for up to 6 hours. Events that still fail go to an <b>on-failure destination</b> (SQS, SNS, Lambda, EventBridge, S3) with the invocation context, or to a <b>DLQ</b> (SQS or SNS) that gets only the event. Destinations can also record successes.</li>
+    <li><b>Lambda recursive loop detection</b> stops a function that triggers itself through SQS, SNS, S3 or EventBridge after about 16 invocations in the chain, emits <code>RecursiveInvocationsDropped</code> and sends a Health notification.</li>
+  </ul>
+
+  <div data-opt="Deep dive: why retries cause metastable failures, and how breakers and shedding end them">
+    <p>A system is <b>metastable</b> when it has a bad stable state. Normally it serves load L with capacity C. A trigger (a deploy, a cache flush, a brief network fault) cuts capacity. Clients time out and retry, so offered load becomes L times the number of attempts. Overloaded servers waste work on requests whose clients already gave up, so useful throughput falls further. When the trigger ends, capacity returns, but the retry load is now above it, and the system stays down. The fix is never "more retries"; it is removing load: retry quotas, circuit breakers, shedding, or cutting traffic at the edge.</p>
+    <p><b>Load shedding</b> works best when it is cheap and early: reject at the front door before parsing or calling dependencies, prefer rejecting low-priority work (health checks from a single source, background calls) and keep the latency of accepted requests within the client timeout, otherwise every accepted request is wasted too. Bound every queue so latency cannot grow without limit.</p>
+    <p>A <b>circuit breaker</b> is per dependency (and often per host or cell), keeps a small rolling window of results, and opens on a failure rate rather than a single error. While open it should return a fallback (cached data, a default, a "try later" message) so the user gets a fast answer. The half-open probe count must be small so a still-sick dependency is not hit by the full load.</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>For every automatic action, write down its limit and its stop condition: how many retries and with what budget, how many instances or tasks may be replaced at once (rate control, minimum healthy percentage), and which alarm cancels it. Then test it with FIS (Day 5, Resilience engineering and chaos tests): the safety limits are only real if a fault injection shows them working.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"More retries means more reliability." During a sustained failure retries only add load; a retry quota or breaker makes clients fail fast so the dependency can recover.</li>
+    <li>"Backoff alone prevents retry storms." Backoff spreads retries in time, but with 3 attempts every request still arrives 3 times while the failure lasts; the retry budget is what caps total load.</li>
+    <li>"The EC2 health check catches a hung application." It checks the instance and hardware; use the ELB health check type to replace instances whose application fails.</li>
+    <li>"A Lambda DLQ captures everything destinations do." A DLQ receives only discarded events; on-failure destinations add the error and invocation context, and on-success destinations record successes.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "retry storm", "thundering herd", "dependency cannot recover" &rarr; backoff with jitter plus retry budget or circuit breaker; "one tenant or dependency exhausts the pool" &rarr; bulkhead; "overloaded, keep serving priority traffic" &rarr; load shedding or throttling; "recurring daily peak, slow boot" &rarr; predictive scaling plus warm pools; "known event" &rarr; scheduled; "instances unhealthy behind the ALB are not replaced" &rarr; ELB health check type; "instances terminated while booting" &rarr; grace period; "keep failed async events with error details" &rarr; on-failure destination; "function triggers itself" &rarr; recursive loop detection.</li>
+    <li><b>Usual distractors:</b> raising max attempts, retries at every layer, adaptive mode for a multi-tenant service, step scaling to fix slow boot, a DLQ where the stem asks for success records or error context.</li>
+    <li><b>Deciding detail:</b> whether the stem needs less load on the dependency (budget, breaker, shedding) or faster capacity (predictive, warm pools), and which health signal triggers replacement.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Where should retries live in a five-tier call chain?</dt><dd>At one layer, usually the one closest to the failing call, with every other layer failing fast. Pass a deadline down the chain so lower layers stop work the caller has already abandoned.</dd>
+    <dt>How do I keep automatic replacement from making an outage worse?</dt><dd>Cap it: instance refresh minimum healthy percentage, ECS deployment limits, Automation error thresholds. If a whole AZ looks unhealthy, shift traffic away (ARC zonal shift: Day 5, Multi-Region recovery tooling) instead of replacing everything in it.</dd>
+    <dt>Lambda async: retries or SQS in front?</dt><dd>Built-in async retries (at most 2) suit short blips. For longer outages or rate-limited downstreams, put an SQS queue in front with an event source mapping, maximum concurrency and a DLQ, so the backlog waits safely and drains at a pace the dependency can take.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain why a dependency that had a 2-minute outage can stay down for an hour, and which three mechanisms prevent it.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>During the outage every client request fails and is retried. With several attempts per request, and worse with retries at several layers, the offered load becomes a multiple of normal traffic. When the dependency comes back its capacity is below that retry load, and overloaded servers waste work on requests whose callers have already timed out, so useful throughput drops further and the dependency stays down after the trigger has gone. That is a metastable failure. Three mechanisms prevent it. First, retries with capped exponential backoff and full jitter, at a single layer, so retries spread out instead of arriving together. Second, a retry budget, like the SDK standard mode retry quota, so that when most calls fail the clients stop retrying and fail fast. Third, a circuit breaker that opens on a high failure rate, returns a fallback, and lets only a few probe requests through until the dependency answers again. Load shedding on the dependency side adds a fourth layer by rejecting excess work cheaply.</div></div>
+  <div class="quiz" data-q="d5s18"></div>
+</section>

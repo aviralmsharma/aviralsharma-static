@@ -1,0 +1,201 @@
+<!-- ================= D7S4 DEFENDING HOP BY HOP ================= -->
+<section class="sec" id="d7s4" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Defending agents hop by hop</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> assume the model will be fooled and limit what a fooled model can do: filter input, keep untrusted content away from the tool-calling model, give tools scoped tokens, enforce policy on every tool call at the Gateway, sandbox code, control egress, check output, and use human approval only where it adds a real decision.</p>
+
+  <div class="anim" id="a-d7inject"></div>
+
+  <h3>Where each control sits, and what it cannot see</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Hop</th><th>Controls</th><th>Gap to know</th></tr>
+    <tr><td class="nw">User input</td><td><span class="g" data-g="guardrails">Bedrock Guardrails</span> prompt-attack filter (jailbreak, injection; prompt leakage on the Standard tier), denied topics, PII filters</td><td>On InvokeModel only tagged input is checked. The prompt-attack filter does <b>not</b> evaluate tool results or tool definitions, and the PII filter skips tool inputs, tool results and tool definitions too: mask in the tool, or run ApplyGuardrail on tool output</td></tr>
+    <tr><td class="nw">Untrusted content</td><td>A quarantined reader (<span class="g" data-g="dualllm">dual LLM</span>), plan-then-execute, strict schemas for what comes back, labelling external text</td><td>Plan-then-execute fixes the plan, but injected data can still change arguments</td></tr>
+    <tr><td class="nw">Tool call</td><td>Authorization in the tool or a <span class="g" data-g="hook">hook</span> (Strands <code>BeforeToolCallEvent</code>); scoped OBO tokens; AgentCore Policy (Cedar or Dogwood) at the Gateway</td><td>Policy covers <b>Gateway traffic only</b>. Tools defined inside the agent bypass it</td></tr>
+    <tr><td class="nw">Code and shell</td><td>Runtime microVM per session; Code Interpreter sandbox; Strands Box <span class="chip prev">Preview</span> checks every path, command, HTTP request and MCP call</td><td>A sandbox limits damage; it does not decide whether the action was wanted</td></tr>
+    <tr><td class="nw">Egress</td><td>Runtime in VPC mode with your egress rules; Strands Box <code>--containment private-vpc</code>; allowlisted destinations</td><td>Rendered markdown images and links are egress too</td></tr>
+    <tr><td class="nw">Output</td><td>Guardrails on the response; PII and cross-tenant leak checks; format checks in code</td><td>Check before anything renders or executes the output</td></tr>
+  </table></div>
+
+  <div id="w-d7hops"></div>
+  <ul>
+    <li><b>Stateful Bedrock Guardrails</b> <span class="chip prev">Gated preview</span> (re:Invent 2026) use the system prompt, session history and tool results, and check risky tool calls before they run: the first Bedrock control aimed at the tool-result gap above.</li>
+    <li><b>Tiers.</b> The Standard tier (more languages, prompt leakage, code elements) needs a guardrail profile that routes within the geography at no extra cost; the Classic tier does not, and Classic is the default.</li>
+  </ul>
+  <div class="callout tip"><b class="h">Mental map: guardrails elsewhere</b>
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>Bedrock Guardrails; third-party guardrails in AgentCore Policy</td><td>Foundry guardrails on Azure AI Content Safety (Prompt Shields, task adherence)</td><td>Model Armor (also for AI on other clouds)</td><td>Unity Gateway guardrails</td><td>Not checked</td><td>OpenAI Guardrails, an open-source Python and JavaScript library</td><td>NVIDIA NeMo Guardrails, Llama Guard 4, Llama Prompt Guard 2; guardrails in LiteLLM and Portkey</td></tr>
+    </table></div>
+    As of Dec 2026. More: <a href="day11.html#d11s7">Deep dive C: Bedrock Guardrails in depth</a>, <a href="day11.html#d11s8">Deep dive C: Guardrails beyond Bedrock</a>.</div>
+
+  <h3>Designs that resist injection</h3>
+  <p>From "Design Patterns for Securing LLM Agents against Prompt Injections" (2025-06-10). The rule they share: <b>untrusted input must not be able to trigger consequential actions</b>.</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Pattern</th><th>Idea</th><th>Trade-off</th></tr>
+    <tr><td class="nw">Action-selector</td><td>The model only picks from allowlisted actions; tool output never comes back to it</td><td>Safe and rigid</td></tr>
+    <tr><td class="nw">Plan-then-execute</td><td>The plan is fixed before untrusted data is read</td><td>Arguments can still be steered</td></tr>
+    <tr><td class="nw">LLM map-reduce</td><td>An isolated model per untrusted item; a constrained or non-LLM reduce step</td><td>More calls</td></tr>
+    <tr><td class="nw">Dual LLM</td><td>A privileged model with tools never sees untrusted data; a quarantined model without tools returns symbolic variables</td><td>More plumbing</td></tr>
+    <tr><td class="nw">Code-then-execute</td><td>The model writes a program (CaMeL style) that a restricted interpreter runs, tracking where data came from</td><td>Engineering effort</td></tr>
+    <tr><td class="nw">Context minimization</td><td>Drop the user prompt from context once it has been turned into a plan</td><td>Less context for later steps</td></tr>
+  </table></div>
+  <div class="anim" id="a-d7trifecta"></div>
+
+  <h3>Policy at the Gateway, with a scoped identity</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c">// From the AgentCore Policy docs: the refund agent</span>
+<span class="c">// may refund under $500; all else is denied</span>
+permit(
+  principal,
+  action == AgentCore::Action::"RefundTool___process_refund",
+  resource == AgentCore::Gateway::"arn:aws:bedrock-agentcore:us-east-1:&lt;account-id&gt;:gateway/&lt;id&gt;"
+) when {
+  principal.hasTag("username") &amp;&amp;
+  principal.getTag("username") == "refund-agent" &amp;&amp;
+  context.input.amount &lt; 500
+};</code></pre>
+  </div><div>
+  <ul>
+    <li><b>Default deny, forbid wins.</b> Every tool call through the Gateway is checked before the target runs; decisions go to CloudWatch. Test in <code>LOG_ONLY</code>, then <code>ENFORCE</code>.</li>
+    <li><b>Temporal rules</b> (Dogwood) can require an earlier call in the same session, for example "an approve_claim response before disburse_payment". The client must send the policy session-id header.</li>
+    <li><b>Guardrails in policy</b>: Bedrock or third-party guardrails at the Gateway, failing closed; streaming effects can redact or interrupt output.</li>
+    <li><b>Scoped identity</b>: use OBO token exchange so the downstream API sees the user and the agent with only the scopes needed. Token passthrough is not for production.</li>
+    <li><b>Protect the switch</b>: anyone with <code>bedrock-agentcore:UpdateGateway</code> can set the mode to LOG_ONLY or detach the engine. Restrict it.</li>
+  </ul>
+  </div></div>
+
+  <h3>Approval gates and memory</h3>
+  <ul>
+    <li><b>Approve the few actions that matter.</b> Irreversible, money-moving or external actions, and repeated failures. In Strands an <span class="g" data-g="interrupt">interrupt</span> on <code>BeforeToolCallEvent</code> pauses for a person (Day 2); a Policy temporal rule can require an approval call first.</li>
+    <li><b><span class="g" data-g="approvalfatigue">Approval fatigue</span></b> is real: per-command confirmation is easy to obfuscate, and approval UIs that hide arguments helped the MCP tool-poisoning demo. Show the full arguments; keep approvals rare enough to be read. ASI09 is about exactly this.</li>
+    <li><b>Memory poisoning</b> (ASI06): a planted "fact" changes later sessions. Write to long-term memory only from trusted steps, scope memory by user and tenant namespaces, set record TTLs, and never load session state from an untrusted source.</li>
+  </ul>
+
+  <div class="callout claude"><b class="h">Claude lens: exam traps</b><ul>
+    <li>"Stop an agent from doing X" is answered with a deterministic control (hook, tool precondition, policy, permission rule), not a sentence in the system prompt.</li>
+    <li>Content from tools and MCP servers is untrusted input; MCP tool annotations are hints, not guarantees.</li>
+    <li>In Claude Code, deny rules beat allow rules, and <code>--bare</code> stops an untrusted repository from loading its own hooks and MCP servers in CI (Day 2).</li>
+  </ul></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Turn on Guardrails and injection is handled."</b> The filter sees user input, not tool results. It is one layer.</li>
+    <li><b>"AgentCore Policy protects all our tools."</b> Only calls that go through the Gateway. Local tools in the agent need their own checks.</li>
+    <li><b>"A human approves every action, so we're safe."</b> People approve what they are shown, and they tire. Approval is a control, not a boundary.</li>
+    <li><b>"The agent's role can be broad because the prompt limits it."</b> A fooled model uses every permission it has. Scope tokens per user and per task.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: defence in depth for agents</summary><div class="in"><p>"We design as if the model will be fooled, because sometimes it will. So the controls that matter live outside the model: the agent acts with the user's scoped token, every tool call through the Gateway is checked by a deterministic policy, code runs in a sandbox with no open internet, and output is checked before anything renders it. Guardrails catch the obvious attacks on the way in. People approve the handful of actions that move money or leave the company. Each layer is logged, so we see attacks that were stopped."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we run Guardrails on tool results ourselves?</dt><dd>You can call a guardrail on any text you choose, and Policy can call guardrails at the Gateway. Treat it as one more filter: the controls on actions still do the real work.</dd>
+    <dt>Does the sandbox stop data leaks?</dt><dd>Only with egress control. A sandbox with open internet can still send data out; combine VPC mode or Strands Box containment with an allowlist.</dd>
+    <dt>How do we know attacks are happening?</dt><dd>Alarm on policy denials and guardrail interventions per session, and look at the traces of those sessions.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: walk an indirect injection through the hops and name the control that stops it at each one.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The user's message is clean, so the input guardrail passes it. The attack arrives in a tool result, which the Bedrock prompt-attack filter does not check; a quarantined reader or strict schema can stop it there. If the model is fooled and asks for a bulk export, the tool's own authorization with a scoped OBO token denies it. If it asks the Gateway to email an outside address, the Cedar policy denies it by default and logs the decision. If it tries to leak through a markdown image, the output and egress allowlist strip it. Approvals cover the few high-risk actions; alarms on denials tell you an attack happened.</div></div>
+  <div class="quiz" data-q="d7s4"></div>
+</section>
+<!-- ================= D7S5 AUTONOMY AND GOVERNANCE ================= -->
+<section class="sec" id="d7s5" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Autonomy and governance</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the AWS <span class="g" data-g="scopes">Agentic AI Security Scoping Matrix</span> sorts agents into four scopes by how much they may do and how freely they act, and lists the controls each scope needs across six dimensions; as scope rises the human moves from approving each action to auditing behaviour, and oversight changes shape rather than shrinking.</p>
+
+  <h3>Agency and autonomy</h3>
+  <p><span class="g" data-g="agency">Agency</span> is what the agent is permitted and able to do (read only, change records, spend money). <b>Autonomy</b> is how far it acts without a human approving each step. They vary independently: a read-only agent can run unattended; a powerful one can wait for approval on every action. New risk drivers compared with chat: autonomous execution, persistent memory (poisoning), tool orchestration (cascades), external connectivity (exfiltration, lateral movement) and self-directed behaviour.</p>
+
+  <div id="w-d7scope"></div>
+
+  <h3>How to use it</h3>
+  <ul>
+    <li><b>Place each agent, not the whole company.</b> A support bot that only answers is Scope 1; the same bot issuing refunds after a manager approves is Scope 2; refunding under a limit on its own is Scope 3.</li>
+    <li><b>Raise autonomy step by step.</b> AWS recommends starting at Scope 1 or 2 and moving up as confidence and controls grow, with continuous validation loops and strategic human checkpoints.</li>
+    <li><b>Degrade gracefully.</b> When behaviour looks wrong, drop back a scope: add approval, cut the permitted actions, or quarantine.</li>
+  </ul>
+
+  <h3>The older matrix, and the AWS pieces that implement governance</h3>
+  <p>The <b>Generative AI Security Scoping Matrix</b> (for any generative AI use) scores how you consume models: buying (1 consumer app, 2 enterprise app) or building (3 pre-trained, 4 fine-tuned, 5 self-trained), across governance and compliance, legal and privacy, risk management, controls and resilience. Its key control for agents too: models have no internal access control, so <b>authorize data before it enters the context</b>.</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Need</th><th>AWS piece</th><th class="nw">Status</th></tr>
+    <tr><td class="nw">Know which agents exist</td><td>AWS Agent Registry: records, approval workflow, auto-detection across the organization (including EKS)</td><td class="nw">GA; fleet cost <span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">Stop one agent now</td><td>Registry quarantine (<code>QuarantineRegisteredWorkload</code>): Runtime refuses new calls and stops live sessions</td><td class="nw">Dec 2026</td></tr>
+    <tr><td class="nw">Tell agents apart in IAM</td><td>IAM for agents: an IAM-issued agent identity in condition keys (<code>aws:OriginIdentity/Subject</code> and others); CloudTrail records <code>userIdentity.onBehalfOf</code></td><td class="nw"><span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">Rules on actions</td><td>AgentCore Policy at the Gateway (Cedar, Dogwood temporal rules); Greenlight drafts and proves policies (Day 6)</td><td class="nw">GA; Greenlight <span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">A guardrail on every model call</td><td>AWS Organizations Amazon Bedrock policies apply a guardrail to all model invocations in chosen OUs or accounts; with an application guardrail the most restrictive control wins; check with <code>DescribeEffectivePolicy</code></td><td class="nw">Documented</td></tr>
+    <tr><td class="nw">Audit</td><td>CloudTrail for control-plane calls (the Gateway records the JWT <code>sub</code>, no other PII); policy decisions and traces in CloudWatch</td><td class="nw">GA</td></tr>
+  </table></div>
+
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Scope is a business decision before it is a technical one: which decisions the company is willing to let software make alone, at what value, and who is accountable when it is wrong. Write down the scope of each agent, the approver for Scope 2 actions, and the trigger that drops an agent back a scope.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"More autonomy means less human work."</b> The work moves from approving actions to auditing behaviour, watching metrics and setting boundaries.</li>
+    <li><b>"Scope is about how smart the model is."</b> It is about what the agent may do and how freely; a weak model with broad permissions is a high scope.</li>
+    <li><b>"Approval at every step is the safe default."</b> It is Scope 2, and it only works if approvers stay attentive. Too many approvals turn into rubber stamps.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: deciding how much the agent may do alone</summary><div class="in"><p>"We place each agent on AWS's four-scope ladder. Scope 1 only looks things up. Scope 2 acts after a person approves. Scope 3 acts on its own inside limits a person set. Scope 4 starts itself. Each step up needs more controls: agent identity, just-in-time permissions, sandboxed tools, full action logs, and a kill switch. Most startups should launch at Scope 2 or 3 for actions that move money, and move up only when the evaluation and audit data say it is safe."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is the matrix a compliance standard?</dt><dd>No. It is an AWS framework for scoping security work; map it to your own risk classification and regulators' requirements.</dd>
+    <dt>What is the minimum for Scope 3?</dt><dd>From the matrix: agent authentication and identity delegation, just-in-time and context-aware permissions, container isolation and tool sandboxing, comprehensive action logging with reasoning capture, and runtime constraint checks.</dd>
+    <dt>How do we stop a rogue agent quickly?</dt><dd>Quarantine it in Agent Registry, add a policy forbid or a <code>rate=0</code> limit at the Gateway, then investigate with traces and CloudTrail.</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Video: the AgentCore governance loop" data-min="20">
+    <div class="yt" data-id="5dJ54AGXZR8" data-title="The AgentCore Governance Loop: Policy, Guardrails, Observability" data-ch="AWS Events" data-len="20:04" data-min="20" data-why="Policy, Guardrails and Observability working together on live agents."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: a calendar agent moves from Scope 2 to Scope 3. What changes for the human, and which controls must you add?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>At Scope 2 the agent proposes a meeting and a person approves each booking; at Scope 3 the person asks once and the agent books by itself within bounds. The human moves from approving each action to supervising and auditing. Add agent authentication and identity delegation, just-in-time and context-aware permissions, container isolation and tool sandboxing, comprehensive action logging with reasoning capture and extended session tracking, runtime constraint checks such as limits on how many invites it may send, and a way to stop it.</div></div>
+  <div class="quiz" data-q="d7s5"></div>
+</section>
+
+<!-- ================= D7S6 MULTI-TENANT AGENTS ================= -->
+<section class="sec" id="d7s6" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Multi-tenant agents for SaaS</h2><span class="meta">16 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> choose <span class="g" data-g="silopool">silo, pool or bridge</span> per layer, carry the tenant in signed JWT claims that the Runtime and Gateway check, give tools tenant-scoped credentials so IAM enforces isolation even when the model is fooled, scope memory and retrieval by tenant, rate-limit per tenant, and log cost per tenant.</p>
+
+  <div id="dg-d7tenant"></div>
+
+  <h3>Layer by layer</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Layer</th><th>Pool (shared)</th><th>Silo (per tenant)</th></tr>
+    <tr><td class="nw">Runtime</td><td>One runtime; JWT authorizer (<code>customJWTAuthorizer</code>: discovery URL, allowed audience); each session still gets its own microVM</td><td>A runtime per tenant (or per tier) whose authorizer accepts only that tenant</td></tr>
+    <tr><td class="nw">Model</td><td>Shared model; per-tier models (the AWS sample: Ministral 3 8B for basic, GPT OSS 120B plus web search for premium)</td><td>A tenant's own fine-tuned model or provisioned capacity</td></tr>
+    <tr><td class="nw">Tools</td><td>Gateway with tenant headers passed to targets (<code>metadataConfiguration</code>); Cedar rules by tier; tools filtered by tier and feature flags</td><td>A gateway per tenant</td></tr>
+    <tr><td class="nw">Data</td><td><span class="g" data-g="tvm">Token vending machine</span>: a role assumed with session tags, IAM ABAC on keys (<code>dynamodb:LeadingKeys</code>), S3 prefixes</td><td>Tables, buckets or accounts per tenant</td></tr>
+    <tr><td class="nw">Memory</td><td>One store; namespaces with tenant variables (<code>allowedValues</code>), IAM namespace conditions, Memory fine-grained access through a Gateway and Cedar (12 Memory operations as Cedar actions)</td><td>A memory per tenant, with its own CMK</td></tr>
+    <tr><td class="nw">Retrieval</td><td>Shared knowledge base with a metadata filter on the tenant id, injected by your code</td><td>A knowledge base per tenant</td></tr>
+    <tr><td class="nw">Guardrails</td><td>Per-tenant guardrails before (injection; PII rules for HIPAA or PCI-DSS) and after (cross-tenant leakage)</td><td>Same, per stack</td></tr>
+  </table></div>
+
+  <div class="anim" id="a-d7tenant"></div>
+
+  <h3>Rules that keep tenants apart</h3>
+  <ul>
+    <li><b>Tenant from the token, never from the prompt.</b> The JWT carries security context (iss, sub, exp, aud), tenant context (tenant id, tier, scopes) and your code passes it in headers or <span class="g" data-g="invstate">invocation_state</span>. The model never chooses the tenant.</li>
+    <li><b>No impersonation.</b> Use OBO token exchange (RFC 8693) to mint a scoped token per downstream audience that carries both the user and the agent; passing the user's token through breaks least privilege.</li>
+    <li><b>Isolation in IAM, not only in code.</b> If the model is tricked into asking for another tenant's row, the tenant-tagged role still cannot read it. Session credentials in the sample last 900 seconds.</li>
+    <li><b>Noisy neighbours.</b> Throttle at the edge and deeper. AgentCore Gateway rate limits can key on a JWT claim with a <code>*</code> default and per-tenant entries (<code>rate=0</code> blocks one). The AWS sample also uses API Gateway usage plans per tier:</li>
+  </ul>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Tier (AWS sample)</th><th class="nw">Rate (requests per second)</th><th class="nw">Burst</th><th class="nw">Quota per day</th></tr>
+    <tr><td class="nw">Basic</td><td class="nw">2</td><td class="nw">5</td><td class="nw">50</td></tr>
+    <tr><td class="nw">Premium</td><td class="nw">10</td><td class="nw">20</td><td class="nw">500</td></tr>
+  </table></div>
+
+  <h3>Cost per tenant and per tier</h3>
+  <ul>
+    <li><b>Per application or tier:</b> <span class="g" data-g="aip_prof">application inference profiles</span> (bedrock-runtime) or Projects and Workspaces (bedrock-mantle) carry cost allocation tags into Cost Explorer and CUR 2.0. Projects: 1,000 per account; activate tags in Billing (not retroactive; up to 24 hours).</li>
+    <li><b>Per user or team:</b> IAM principal attribution is captured automatically on every bedrock-runtime and bedrock-mantle call; add principal or session tags.</li>
+    <li><b>Per tenant and per request:</b> high-cardinality ids (tenant request, session, trace) go in per-request metadata with model invocation logs (16 entries per request), or in your own log of <code>AgentResult.metrics.accumulated_usage</code> with the tenant id. Not in cost allocation tags.</li>
+    <li><b>Stamp tags in one shared layer</b> (a client wrapper or gateway) and make it the only call path with SCPs or IAM. Use a hashed tenant or user id, never an email.</li>
+  </ul>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Each session has its own microVM, so tenants are isolated."</b> Compute is isolated per session. Data, memory, retrieval and tools are shared unless you scope them.</li>
+    <li><b>"Put the tenant id in the system prompt."</b> The model can be talked out of it. Carry it in claims and headers; enforce in IAM and policy.</li>
+    <li><b>"Silo is always safer, so always silo."</b> Silo costs more to run and upgrade and hits account quotas sooner. A common pattern is to pool most layers and silo only what contracts or regulation require.</li>
+    <li><b>"Cost Explorer shows cost per tenant."</b> Native reports show aggregated dollars by tag. Per-tenant, per-request cost comes from your logs or request metadata.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: one agent platform, many customers</summary><div class="in"><p>"We run one agent stack for most tenants and keep them apart with signed claims, not prompts. The JWT tells the Runtime and the Gateway who the tenant and tier are; tools get short-lived credentials tagged with the tenant, so even a fooled model cannot read someone else's rows. Memory and the knowledge base are scoped by tenant. Each tier has its own rate limits so one customer cannot slow the others, and we log tokens per tenant to see margins. Enterprise tenants who need it get their own stack."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can one tenant's memories show up in another's session?</dt><dd>Not if actor ids and namespaces carry the tenant and IAM or Memory fine-grained access enforces them. A missing custom namespace variable skips extraction rather than writing to the wrong place.</dd>
+    <dt>Do we need a runtime per tenant?</dt><dd>Usually not; per tier is common (different models and limits). Per-tenant runtimes for strict contracts are the silo option.</dd>
+    <dt>How do we charge tenants for usage?</dt><dd>Log input and output tokens per tenant per session and price them with your rate card; reconcile with CUR by model and usage type each month.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: trace one tenant's request through a pooled agent platform and name each isolation check.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Cognito issues a JWT with tier and tenant claims. The Runtime's JWT authorizer checks issuer and audience, and the session runs in its own microVM. The agent forwards the JWT plus tenant headers to the Gateway, where a Cedar policy applies tier rules, and the Gateway passes the headers to the tool. The tool assumes a token-vending-machine role tagged with the tenant, so IAM ABAC limits it to that tenant's rows and prefixes. Memory uses tenant-scoped actor ids and namespaces, knowledge-base queries filter on the tenant id, rate limits apply per tier or tenant, and tokens are logged with the tenant id for cost.</div></div>
+  <div class="quiz" data-q="d7s6"></div>
+</section>

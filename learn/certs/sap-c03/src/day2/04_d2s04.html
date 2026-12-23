@@ -1,0 +1,155 @@
+<!-- ================= D2S04 GLOBAL TRAFFIC ROUTING ================= -->
+<section class="sec" id="d2s04" data-title="Global traffic routing" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Global traffic routing: Route 53 routing policies, Global Accelerator and CloudFront</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <b>Route 53</b> steers by changing the <b>DNS answer</b> (failover waits for health checks plus cached TTLs), <b>Global Accelerator</b> steers TCP and UDP connections at the edge behind two <b>static anycast IPs</b> with no DNS change, and <b>CloudFront</b> is the HTTP option that also <b>caches</b>.</p>
+
+  <h3>Why it matters</h3>
+  <p>Every multi-Region design must answer "how does a user reach the right Region, and how fast do they move when it fails?". The exam states a requirement (lowest latency, content by country, IP allowlists, a 10 percent canary, failover in seconds) and expects the one mechanism that meets it. The deciding detail is usually <b>DNS caching</b>, <b>protocol</b> or <b>fixed IPs</b>.</p>
+
+  <h3>Route 53 recap: public hosted zones and alias records</h3>
+  <ul>
+    <li>A <b>public hosted zone</b> holds a domain's internet records (private hosted zones were the Hybrid DNS section). The user's <b>recursive resolver</b> caches each answer for its <b>TTL</b>, so a change reaches users only when that copy expires.</li>
+    <li>An <b>alias record</b> is a Route 53 extension that points to an AWS resource (ELB, CloudFront, Global Accelerator, API Gateway, an S3 website or another record). Unlike a CNAME it works at the <b>zone apex</b>, queries to AWS resources are <b>free</b>, it takes the <b>target's TTL</b>, and <b>Evaluate target health</b> lets it inherit the target's health.</li>
+  </ul>
+  <div data-opt="Alias vs CNAME in detail">
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Alias record</th><th>CNAME record</th></tr>
+    <tr><td>Zone apex (example.com)</td><td>Allowed</td><td>Not allowed</td></tr>
+    <tr><td>Query price</td><td>Free for queries to AWS resources</td><td>Charged</td></tr>
+    <tr><td>TTL</td><td>You cannot set it; Route 53 uses the target resource's TTL</td><td>You set it</td></tr>
+    <tr><td>Target</td><td>Selected AWS resources or a record in the same zone; IP changes are followed automatically</td><td>Any DNS name</td></tr>
+    <tr><td>Health</td><td><b>Evaluate target health</b> lets the alias inherit the health of the target</td><td>Needs its own health check</td></tr>
+  </table></div>
+  <p>A CNAME that points to another Route 53 record is charged as two queries. An alias answers with the record type you created (A or AAAA), so dig shows an A record, not a CNAME.</p>
+  </div>
+
+  <h3>Routing policies: what each one decides on</h3>
+  <p>A routing policy tells Route 53 which of several records with the <b>same name and type</b> to return. Most policies can attach a <b>health check</b> to each record, and Route 53 then skips unhealthy records.</p>
+  <div class="tw"><table class="t">
+    <tr><th>Policy</th><th>Route 53 chooses by</th><th>When it is the answer</th></tr>
+    <tr><td><b>Simple</b></td><td>One record, possibly several values returned in random order; no health checks</td><td>One resource, no failover</td></tr>
+    <tr><td><b>Weighted</b></td><td>Weight of each record divided by the sum (weight 0 = no traffic)</td><td>Canary or blue/green by percentage, gradual Region migration</td></tr>
+    <tr><td><b>Latency</b></td><td>The AWS Region with the lowest measured network latency from the user's resolver</td><td>"Best performance" for users worldwide, active-active</td></tr>
+    <tr><td><b>Failover</b></td><td>Primary while its health check passes, otherwise secondary</td><td>Active-passive DR, "static maintenance page in S3 when the app is down"</td></tr>
+    <tr><td><b>Geolocation</b></td><td>The user's continent, country or US state; most specific match wins; a <b>default</b> record catches the rest</td><td>Content, language or licensing by country; legal restrictions</td></tr>
+    <tr><td><b>Geoproximity</b></td><td>Distance between user and resource (Region, Local Zone group or latitude/longitude), adjusted by a <b>bias</b> of -99 to +99</td><td>"Nearest, but shift more traffic to the bigger Region"</td></tr>
+    <tr><td><b>IP-based</b></td><td>The query's source IP (resolver IP or client subnet) matched against <b>CIDR collections</b> you upload</td><td>You know your users' networks, for example an ISP or a corporate range</td></tr>
+    <tr><td><b>Multivalue answer</b></td><td>Up to <b>8 healthy</b> records, chosen at random</td><td>Simple client-side spreading with health checks; not a load balancer</td></tr>
+  </table></div>
+  <div data-opt="New in Nov 2026: AZ-affinity routing">
+    <p><span class="chip v">Nov 2026</span> The <b>AZ-affinity</b> policy answers VPC queries with the record in the caller's own Availability Zone, then falls back to zone group, Region and wider. It keeps traffic in one AZ to cut cross-AZ cost and latency. It is too new to be an exam-era answer.</p>
+  </div>
+  <p>Geoproximity bias: <code>biased distance = distance x (1 - bias/100)</code>. At +50, a server 150 km away counts as 75 km and beats an unbiased one at 100 km.</p>
+  <div class="anim" id="a-d2s04-policy"></div>
+
+  <h3>Health checks and the TTL problem</h3>
+  <div class="kv">
+    <b>Endpoint</b><span>HTTP, HTTPS or TCP checks from Route 53 checkers worldwide, every <b>30 s</b> or <b>10 s</b> (fast). Healthy when <b>more than 18%</b> of checkers say so; each checker applies a <b>failure threshold</b> (default 3).</span>
+    <b>Calculated</b><span>Healthy when at least N of its child checks are healthy: "the Region is up only if web and API are both up".</span>
+    <b>CloudWatch alarm</b><span>Healthy while the alarm's data is OK. For internal signals (error rate, queue depth) or targets public checkers cannot reach. Same account only.</span>
+    <b>Private endpoint</b><span><span class="chip v">Nov 2026</span> Checks private IPs or names, including on premises over Direct Connect or VPN, from a <b>health check source</b> in your VPC. Before, private targets needed an alarm-based check.</span>
+  </div>
+  <p><b>Failover time with DNS</b> = detection (interval x threshold) + the <b>TTL</b> still cached by resolvers + any longer caching in client software. With 30 s, 3 and a 60 s TTL, users can wait two to three minutes.</p>
+  <div data-opt="Deep dive: health check details">
+    <ul>
+      <li>HTTP and HTTPS checks must connect within 4 s and return 2xx or 3xx within 2 s; TCP checks must connect within 10 s. String matching looks in the first 5,120 bytes of the body.</li>
+      <li>HTTPS checks do not validate the certificate, so an expired certificate does not fail them.</li>
+      <li>A calculated check can watch up to 255 child checks. A new check counts as healthy until enough data arrives (unhealthy if you invert it).</li>
+      <li>Alarm-based checks follow the alarm's data stream, not its state, so <code>SetAlarmState</code> cannot force a failover; you choose healthy, unhealthy or last known status for insufficient data.</li>
+      <li>A lower TTL shortens the failover tail but raises query volume and cost. Alias records to AWS resources use the resource's TTL.</li>
+    </ul>
+  </div>
+  <div class="callout first"><b class="h">First look: ARC routing controls</b>For a failover that an operator triggers on purpose, Amazon Application Recovery Controller (ARC) offers <b>routing controls</b>: highly available on/off switches used as Route 53 health checks. Day 5 (DRS, Resilience Hub, ARC) covers them.</div>
+
+  <div data-opt="Deep dive: combining policies into a routing tree">
+    <p>Records can point at other records with alias, so you build trees. A common active-active plus DR design:</p>
+    <ol>
+      <li>Top: <b>latency</b> records for <code>app.example.com</code>, one per Region, each an alias to a Region-level name with <b>Evaluate target health = Yes</b>.</li>
+      <li>Middle: in each Region, <b>weighted</b> records across two ALBs (blue and green) so you can canary inside a Region.</li>
+      <li>Leaf: each ALB alias inherits ALB health. If all weighted records in a Region are unhealthy, the latency record for that Region is unhealthy too, and Route 53 answers with the next-best Region.</li>
+    </ol>
+    <p>Geolocation trees are similar: country records alias to a <b>failover</b> pair (primary Region, secondary Region). Without a default record, users from an unmatched location get a "no answer" response, which looks like an outage for them.</p>
+    <p>Route 53 Traffic Flow lets you draw these trees as versioned policies and apply them to many names; the routing behaviour is the same as hand-built alias trees.</p>
+  </div>
+
+  <h3>AWS Global Accelerator</h3>
+  <div class="arch"><svg viewBox="0 0 900 230" aria-hidden="true">
+    <defs><marker id="va4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+    <rect x="20" y="90" width="120" height="50" rx="6" style="fill:var(--card);stroke:var(--line2)"/><text x="80" y="112" text-anchor="middle">Client</text><text x="80" y="128" text-anchor="middle" class="m" style="font-size:11px">192.0.2.10</text>
+    <rect x="200" y="90" width="150" height="50" rx="6" style="fill:#8C4FFF"/><text x="275" y="112" class="w" text-anchor="middle">Nearest AWS</text><text x="275" y="128" class="w" text-anchor="middle">edge location</text>
+    <path d="M140,115 H196" style="stroke:var(--muted)" marker-end="url(#va4)"/><text x="168" y="106" class="m" text-anchor="middle" style="font-size:11px">1</text>
+    <text x="275" y="78" class="m" text-anchor="middle" style="font-size:11px">anycast: same 2 IPs everywhere</text>
+    <rect x="420" y="20" width="200" height="190" rx="8" style="fill:none;stroke:var(--muted);stroke-dasharray:5 3"/><text x="430" y="38" class="m" style="font-size:11px">AWS global network</text>
+    <path d="M350,115 C400,115 420,70 456,66" style="stroke:var(--accent);stroke-width:2.5;fill:none" marker-end="url(#va4)"/>
+    <path d="M350,115 C400,115 420,165 456,168" style="stroke:var(--muted);stroke-width:1.5;fill:none;stroke-dasharray:4 3" marker-end="url(#va4)"/>
+    <text x="395" y="100" class="m" text-anchor="middle" style="font-size:11px">2</text>
+    <rect x="460" y="46" width="150" height="44" rx="6" style="fill:var(--soft);stroke:var(--line2)"/><text x="535" y="64" text-anchor="middle" style="font-size:12px">Endpoint group</text><text x="535" y="80" text-anchor="middle" class="m" style="font-size:11px">eu-west-1, dial 100%</text>
+    <rect x="460" y="146" width="150" height="44" rx="6" style="fill:var(--soft);stroke:var(--line2)"/><text x="535" y="164" text-anchor="middle" style="font-size:12px">Endpoint group</text><text x="535" y="180" text-anchor="middle" class="m" style="font-size:11px">us-east-1, dial 100%</text>
+    <rect x="680" y="30" width="90" height="34" rx="5" style="fill:#8C4FFF"/><text x="725" y="52" class="w" text-anchor="middle" style="font-size:12px">ALB w128</text>
+    <rect x="680" y="74" width="90" height="34" rx="5" style="fill:#8C4FFF"/><text x="725" y="96" class="w" text-anchor="middle" style="font-size:12px">ALB w128</text>
+    <rect x="680" y="150" width="90" height="34" rx="5" style="fill:#8C4FFF"/><text x="725" y="172" class="w" text-anchor="middle" style="font-size:12px">NLB w255</text>
+    <path d="M610,62 L676,47" style="stroke:var(--muted)" marker-end="url(#va4)"/><path d="M610,72 L676,91" style="stroke:var(--muted)" marker-end="url(#va4)"/><path d="M610,168 L676,167" style="stroke:var(--muted)" marker-end="url(#va4)"/>
+    <text x="645" y="128" class="m" text-anchor="middle" style="font-size:11px">3 weights</text>
+    <text x="830" y="112" class="m" text-anchor="middle" style="font-size:11px">health</text><text x="830" y="126" class="m" text-anchor="middle" style="font-size:11px">checked</text>
+  </svg><div class="cap2">1 The client connects to one of two static anycast IPs and enters AWS at the nearest edge. 2 The edge picks an endpoint group by proximity, health and traffic dial and carries the flow on the AWS backbone. 3 Inside the group, endpoint weights split traffic.</div></div>
+  <ul>
+    <li><b>Two static anycast IPv4 addresses</b> (four with dual-stack), or your own range (BYOIP). They stay with the accelerator until you delete it, so partners <b>allowlist</b> them once.</li>
+    <li>Traffic enters at the nearest edge and rides the <b>AWS global network</b>. <b>Listeners</b> take <b>TCP or UDP</b> ports: games, VoIP, MQTT, any non-HTTP protocol.</li>
+    <li><b>Endpoint groups</b>, one per Region, each with a <b>traffic dial</b> (0-100 percent, default 100). <b>Endpoints</b> (ALB, NLB, EC2, Elastic IP) have <b>weights</b> 0-255, default 128.</li>
+    <li><b>Client affinity</b>: None (5-tuple hash, default) or <b>Source IP</b>, to keep a user on one endpoint for stateful apps.</li>
+    <li><b>Failover</b>: when an endpoint is unhealthy, <b>new connections</b> go to a healthy one at once, with no DNS change. If a group has no healthy endpoint with weight above 0, traffic goes to another group and the dial is ignored for that failover.</li>
+    <li><b>Custom routing accelerators</b> map ports to exact EC2 IP and port destinations, so matchmaking can send a player to one game server. <b>No health checks and no failover.</b></li>
+  </ul>
+  <div data-opt="Deep dive: Global Accelerator details">
+    <ul>
+      <li>For TCP the edge terminates the client connection and opens a new one to the endpoint almost at once, which cuts handshake time on long paths.</li>
+      <li>Established connections stay on their endpoint until the idle timeout (340 s TCP, 30 s UDP), even if it turns unhealthy; a new endpoint is chosen only for new connections.</li>
+      <li>The dial applies to traffic already directed to a group: at 50 percent, half of the requests that would go to us-east-1 go to other Regions instead.</li>
+      <li>Source IP affinity can still break if internet routing moves the user to an edge that prefers another Region.</li>
+      <li>Custom routing accelerators are IPv4 only and always preserve the client IP.</li>
+      <li>Cost: a fixed hourly fee per accelerator (the AWS pricing example shows $18 for a 30-day month) plus a <b>DT-Premium</b> per GB in the dominant direction, on top of normal data transfer.</li>
+    </ul>
+  </div>
+  <div class="anim" id="a-d2s04-failover"></div>
+
+  <h3>CloudFront: the HTTP option</h3>
+  <ul>
+    <li>A <b>CDN</b>: DNS sends each viewer to a nearby edge location (POP), which serves <b>cached</b> objects or fetches from the origin. HTTP and HTTPS only (including WebSocket). Dynamic requests gain too: TLS ends at the edge and origin connections are kept open.</li>
+    <li><b>Origin groups</b>: a primary and a secondary origin plus the status codes that trigger failover (for example 500, 502, 503, 504). By default CloudFront tries the primary for up to 30 s (3 attempts of 10 s); shorten both for faster failover.</li>
+    <li>Failover happens <b>only for GET, HEAD and OPTIONS</b>, so origin groups do not make a write API multi-Region.</li>
+  </ul>
+  <div class="callout first"><b class="h">First look: code at the edge and CloudFront cost</b>CloudFront can run small functions on each request (header rewrites, redirects, choosing an origin). That is the next section, Edge compute. Data transfer from AWS origins to CloudFront is free, and CloudFront pricing (including flat-rate plans) is in Day 4, Data transfer cost.</div>
+
+  <h3>Which one?</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Route 53 routing</th><th>Global Accelerator</th><th>CloudFront</th></tr>
+    <tr><td>How it steers</td><td>Changes the DNS answer</td><td>Anycast IPs; the edge picks the endpoint per connection</td><td>DNS to nearest POP; cache behaviours pick the origin</td></tr>
+    <tr><td>Protocols</td><td>Anything (it is only DNS)</td><td>TCP and UDP</td><td>HTTP, HTTPS, WebSocket</td></tr>
+    <tr><td>Fixed IPs for allowlists</td><td>No (answers change)</td><td><b>Yes, 2 static IPs</b></td><td>No</td></tr>
+    <tr><td>Failover speed</td><td>Health check time + TTL + client caching</td><td>Health check time only; no DNS change</td><td>Per request, origin group (GET, HEAD, OPTIONS)</td></tr>
+    <tr><td>Caching</td><td>No</td><td>No</td><td><b>Yes</b></td></tr>
+    <tr><td>Fine control</td><td>Weights, geography, latency, IP ranges</td><td>Traffic dial per Region, weights per endpoint</td><td>Path-based cache behaviours, edge functions</td></tr>
+    <tr><td>Endpoints</td><td>Anything with a name or IP, AWS or not</td><td>ALB, NLB, EC2, Elastic IP in AWS Regions</td><td>Any HTTP origin, S3, VPC origins</td></tr>
+  </table></div>
+
+  <div class="callout tip"><b class="h">Design tip</b>The services stack: Route 53 alias at the apex to CloudFront for the web app, and Global Accelerator in front of NLBs for a non-HTTP API or partners who need fixed IPs. Set TTLs to 60 s or less on any record you expect to fail over.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Latency routing sends users to the nearest Region." It uses measured network latency, which is not the same as distance or country. For legal or licensing rules, use geolocation.</li>
+    <li>"Route 53 failover is instant once the health check fails." Resolvers keep the old answer until the TTL expires, and some clients cache longer.</li>
+    <li>"Global Accelerator caches content." It only routes connections. Caching is CloudFront.</li>
+    <li>"CloudFront origin groups fail over my POST API." Only GET, HEAD and OPTIONS fail over.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "static IPs", "allowlist", "UDP", "VoIP", "not affected by DNS caching" point to <b>Global Accelerator</b>; "specific game server and port" to <b>custom routing</b>; "cache", "edge" to <b>CloudFront</b>; "by country", "licensing" to <b>geolocation</b>; "canary", "percentage" to <b>weighted</b>.</li>
+    <li><b>Usual distractors:</b> latency routing for a country rule; failover records with a long TTL for "within seconds"; Elastic IPs on NLBs in two Regions as "static IPs" (they differ per Region and need DNS); CloudFront for UDP; custom routing when failover is required.</li>
+    <li><b>Deciding detail:</b> must the requirement survive DNS caching, and is the protocol HTTP?</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can I use Route 53 and Global Accelerator together?</dt><dd>Yes, and you usually do: an alias record (even at the apex) points to the accelerator, and Route 53 returns its static IPs. All steering then happens in Global Accelerator, so the DNS answer never needs to change.</dd>
+    <dt>How do I move traffic from one Region to another gradually?</dt><dd>With Route 53, change record weights and wait out the TTL at each step. With Global Accelerator, turn the traffic dial of the old Region's endpoint group down in steps; it takes effect without DNS changes.</dd>
+    <dt>Why does a user reach a farther Region under latency routing?</dt><dd>Latency is measured from the user's resolver, which may be elsewhere; EDNS0 client subnet improves the estimate.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain why Global Accelerator fails over faster than Route 53 failover routing, and when you would still choose Route 53.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Route 53 steers by changing the DNS answer. After a Region fails, health checks need several failed intervals to mark it unhealthy, and then every resolver that cached the old answer keeps using it until the TTL runs out; some clients cache even longer. Global Accelerator gives clients two static anycast IPs that never change. The decision happens at the AWS edge for each new connection, so once its health checks see the endpoint as unhealthy, new connections go to a healthy Region with no DNS change and no TTL wait. I would still choose Route 53 when I need routing by country or by IP range, weighted canaries across any endpoint including non-AWS ones, or when the endpoints are not ALB, NLB, EC2 or Elastic IPs. For HTTP content that benefits from caching, CloudFront is the front door instead.</div></div>
+  <div class="quiz" data-q="d2s04"></div>
+</section>

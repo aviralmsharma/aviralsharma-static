@@ -1,0 +1,207 @@
+<!-- ================= D7S7 COST ENGINEERING ================= -->
+<section class="sec" id="d7s7" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Cost engineering</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> model tokens are usually most of an agent's bill, so measure tokens per task first, then pull the levers in order: <span class="g" data-g="cache">prompt caching</span>, smaller context, fewer turns and a set <span class="g" data-g="maxtokens">max_tokens</span>, cheaper models for routine steps, batch for offline work; dollar budgets are a separate control (account-level blocks through AWS Budgets AI cost budgets, per-user stops in preview), because rate limits are not dollar caps.</p>
+
+  <h3>Where the money goes</h3>
+  <p>The AgentCore pricing page's support-agent example costs <b>$0.006703 per 10-minute session</b> in Runtime compute (90% of the time waiting on I/O, so little CPU is billed). The same session with 8 model calls of 6,000 input and 400 output tokens, at an illustrative $2 / $10 per 1M tokens, spends about <b>$0.13 on tokens</b>: roughly 20 times the compute. Agents also multiply tokens: Anthropic measured agents at about 4x the tokens of chat and multi-agent systems at about 15x.</p>
+
+  <div id="w-d7cost"></div>
+
+  <h3>The levers, with their numbers</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Lever</th><th>What it does</th><th>Numbers and limits</th></tr>
+    <tr><td class="nw">Prompt caching</td><td>Reuse the system prompt, tool definitions and history prefix</td><td>Reads are model-dependent on Claude: 10% of the input price on most models, 5% on Opus and Sonnet 5.5 and 5.6, 2.5% on Fable 5.1 and 5.2 <span class="chip v">Dec 2026</span>; they do not count against quota; writes 1.25x (5 min) or 2x (1 h). Order is tools, system, messages: editing a tool invalidates the cache. No caching on batch</td></tr>
+    <tr><td class="nw">Less context</td><td>Trim tool results, summarize, offload big results to files (Strands Stash: preview plus a path)</td><td>Sub-agents returning 1,000-2,000-token summaries keep the parent small</td></tr>
+    <tr><td class="nw">Fewer turns, set max_tokens</td><td>Strands <code>limits</code>, harness <code>maxIterations</code> (default 75), a real <code>max_tokens</code></td><td>Bedrock reserves input + max_tokens from TPM at request start</td></tr>
+    <tr><td class="nw">Model mix</td><td>A capable lead, cheaper workers; Strands <code>aux_model</code> for side calls (summaries, classifiers, judges)</td><td>Re-run evaluations after every switch</td></tr>
+    <tr><td class="nw">Routing</td><td>Bedrock smart routing picks a model per request by complexity and your cost and quality goals</td><td>40-50% lower cost at comparable quality (Monday.com 57%) <span class="chip prev">Gated preview</span>; Anthropic and OpenAI models</td></tr>
+    <tr><td class="nw">Batch and Flex</td><td>Offline work (evaluations, backfills, summaries) at lower rates</td><td>Batch 50% off on select models; Flex is discounted (no published %), shares the on-demand quota, and Claude 5.x on Bedrock is Standard only</td></tr>
+    <tr><td class="nw">Global cross-Region profiles</td><td><span class="g" data-g="cris">CRIS</span> global profiles route to any commercial Region</td><td>About 10% cheaper than geographic profiles; check data-residency needs</td></tr>
+  </table></div>
+
+  <h3>Budgets and limits are different things</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Control</th><th>What it caps</th><th class="nw">Status</th></tr>
+    <tr><td class="nw">Strands <code>limits</code>, harness limits, <code>max_tokens</code></td><td>Turns and tokens of one run</td><td class="nw">GA</td></tr>
+    <tr><td class="nw">AgentCore Gateway rate limits</td><td>Requests (RPS, RPM), tokens per minute and connections, keyed on JWT claim, IAM principal, target, tool or model. <b>Not dollars</b></td><td class="nw">Since Aug 2026</td></tr>
+    <tr><td class="nw">Amazon Bedrock Gateway</td><td>Dollar budgets per user or group that stop model requests at the limit; model allow-lists; Okta, Entra ID or IAM sign-in. A different product from AgentCore Gateway</td><td class="nw"><span class="chip prev">Gated preview</span></td></tr>
+    <tr><td class="nw">AgentCore cost visibility</td><td>Estimated cost per session and span as CloudWatch metrics; alarms catch a runaway agent mid-run</td><td class="nw"><span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">AgentCore Payments sessions</td><td><code>maxSpendAmount</code> for what an agent pays to third parties (x402, MPP)</td><td class="nw">GA</td></tr>
+    <tr><td class="nw">AWS Budgets AI cost budgets</td><td>Bedrock, Kiro and AWS Quick spend, updated within minutes. A block action at 100% makes AWS Budgets update a <code>budgets:managed</code> SCP that denies <code>bedrock:InvokeModel*</code>, <code>bedrock:CreateModelInvocationJob</code> and <code>bedrock-mantle:CreateInference</code> for whole linked accounts (set from the Organizations management account, which is itself not blocked). Running Provisioned Throughput and started batch jobs continue. Budgets per user, group or IAM principal alert only</td><td class="nw">Account block: documented; per-user <span class="chip prev">Preview</span></td></tr>
+    <tr><td class="nw">Classic AWS Budgets, Cost Anomaly Detection</td><td>Alerts from billing data, after the fact: classic budgets update up to 3 times a day (8-12 h apart); anomaly detection runs about 3 times a day, can lag up to 24 h and needs 10 days of history for a new service</td><td class="nw">GA</td></tr>
+  </table></div>
+  <p class="small">Guardrails cost too: only the policies you configure are charged, per 1,000 text units (1 unit = up to 1,000 characters), for example $0.15 for content filters or denied topics and $0.10 for sensitive information filters; an input the guardrail blocks pays the evaluation but no model charge. Deeper: <a href="day12.html#d12s7">Deep dive D: Cost control and attribution</a>.</p>
+
+  <h3>Platform unit prices (AgentCore pricing page, December 2026)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Service</th><th>Price</th></tr>
+    <tr><td class="nw">Runtime microVMs</td><td>Per second on actual CPU and memory (1 s and 128 MB minimum); no CPU charge during I/O wait; example rates $0.1276 per vCPU-hour and $0.0169 per GB-hour; V2 reclaims idle memory after 120 s</td></tr>
+    <tr><td class="nw">Gateway</td><td>$0.005 per 1,000 tool calls or lists; $0.025 per 1,000 searches; $0.02 per 100 indexed tools a month</td></tr>
+    <tr><td class="nw">Policy, Identity</td><td>$0.025 per 1,000 authorizations; Identity free through Runtime or Gateway</td></tr>
+    <tr><td class="nw">Memory</td><td>Short-term $1.00/GB ingested, $0.20/GB retrieved, $0.10 per GB-month; long-term $0.75 per 1,000 records a month, $0.50 per 1,000 retrievals</td></tr>
+    <tr><td class="nw">Evaluations, Observability</td><td>$0.50 per 1,000 evaluation tasks plus judge tokens; CloudWatch rates for telemetry</td></tr>
+  </table></div>
+  <p class="small">The pricing page renders its rate table by script and the examples use different rates per service; recompute from the live page for your Region before quoting.</p>
+
+  <div class="callout aws"><b class="h">Attribute before you optimize</b>Tag application inference profiles or Projects per application or tier, keep per-request ids in request metadata, and log tokens per tenant (<a href="#d7s6">Multi-tenant agents for SaaS</a>). Without attribution you cannot tell which agent, tenant or feature is expensive.</div>
+  <div class="callout tip"><b class="h">Model lens: caching and price shape differ by family</b>
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Family</th><th>What changes the bill (Bedrock unless noted, Dec 2026)</th></tr>
+      <tr><td class="nw">Claude 5.x</td><td>Explicit or automatic caching, 512-token prefix minimum, 5 min or 1 h TTL; reads 10%, 5% or 2.5% of input by model; Standard tier only (no Flex)</td></tr>
+      <tr><td class="nw">OpenAI GPT, gpt-oss</td><td>GPT-5.6 and later: implicit caching plus <code>prompt_cache_breakpoint</code> (not in Converse), 1,024 minimum, 30 min TTL, writes 1.25x; GPT-5.6 Sol global reads $0.40 vs $4.00 input per 1M</td></tr>
+      <tr><td class="nw">Gemini, Gemma</td><td>Gemini is not on Bedrock; on Google's API implicit caching cuts cached input by 95% on Gemini 4. Gemma 4 on Bedrock is served on bedrock-mantle only</td></tr>
+      <tr><td class="nw">Nova, Ergo</td><td>Nova: 1K minimum, at most 20K cached, 5 min, implicit reuse not billed as reads. Ergo-1.0: 1,024 minimum, 30 min, Flex priced the same as Standard</td></tr>
+      <tr><td class="nw">Llama, DeepSeek, Qwen, Kimi, Mistral</td><td>Not in the Bedrock caching table: price them without caching. Many older versions went Legacy on 2026-09-30 (EOL 2027-03-30), and extended access can cost more</td></tr>
+    </table></div>
+    More: <a href="day9.html#d9s8">Deep dive A: Picking models for agent roles</a>, <a href="day12.html#d12s5">Deep dive D: Prompt caching in depth</a>.</div>
+  <div class="callout tip"><b class="h">Mental map: spend caps elsewhere</b>
+    <div class="tw"><table class="t">
+      <tr><th>AWS</th><th>Azure</th><th>Google</th><th>Databricks</th><th>Snowflake</th><th>OpenAI / Anthropic</th><th>Open source</th></tr>
+      <tr><td>AI cost budgets (account block); Bedrock Gateway per-user budgets (preview)</td><td>APIM AI gateway token quotas</td><td>Not checked</td><td>Unity AI Gateway per-user and per-group budgets</td><td>Cortex Agents orchestration budgets, resource budgets, per-user quotas</td><td>Claude Apps Gateway per-developer caps (429; fails open if its store is down)</td><td>LiteLLM <code>max_budget</code> (429); Portkey caps that expire the key</td></tr>
+    </table></div>
+    As of Dec 2026. More: <a href="day10.html#d10s2">Deep dive B: The layers to compare</a>.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Rate limits cap our spend."</b> They cap requests, tokens per minute and connections. Per-user dollar stops on model use are Bedrock Gateway (gated preview); account-level blocks are AI cost budgets with the block action; cost alarms per session are the cost visibility preview.</li>
+    <li><b>"There is no dollar cap on Bedrock outside the preview."</b> AI cost budgets update within minutes and, at 100%, can block new Bedrock requests for whole accounts through a managed SCP <span class="chip chg">Changed 2026</span>. They do not stop one user or one agent.</li>
+    <li><b>"AgentCore Runtime is the big cost."</b> For most agents it is a few tenths of a cent per session; tokens dominate.</li>
+    <li><b>"Caching is free money."</b> Writes cost more than plain input, and a changed tool list or system prompt misses the cache. It pays when a prefix repeats within the TTL.</li>
+    <li><b>"Flex is half price."</b> The discount is not published as a percentage, Flex shares your on-demand quota, and Claude 5.x on Bedrock offers only Standard.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: cost per task, not cost per token</summary><div class="in"><p>"The number that matters is cost per resolved task. For agents that is mostly model tokens: how many calls, how much context each carries. So we instrument tokens per session first, then cache the parts that repeat, keep tool results out of the context, cap turns, and send routine steps to a cheaper model, with evaluations proving quality held. The platform itself, Runtime, Gateway, Memory, is usually a small share. For hard spend caps, an AI cost budget can block Bedrock for a whole account at 100%, and the Bedrock Gateway preview stops a single user or group at a dollar budget; rate limits alone do not."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>What does one conversation cost?</dt><dd>Use the calculator with your own token counts from traces. As a rough shape: tokens in cents, Runtime in tenths of a cent, Gateway and evaluation in hundredths.</dd>
+    <dt>Can we cap a single tenant's spend?</dt><dd>Limit its requests and tokens per minute with a Gateway rate limit on its JWT claim, alarm on its logged tokens, and (in preview) use Bedrock Gateway budgets per user or group. If each tenant has its own AWS account, an AI cost budget with the block action stops that account's Bedrock calls at 100%.</dd>
+    <dt>Is a smaller model always cheaper per task?</dt><dd>Not if it needs more turns or fails more often. Compare cost per successful task from your evaluation runs.</dd>
+  </dl></div></details>
+  <div class="opt-blk" data-t="Video: prompt caching hands-on" data-min="18">
+    <div class="yt" data-id="UbLrtkvBBTk" data-title="AWS Tutorial - Amazon Bedrock Prompt Caching" data-ch="NamrataHShah" data-len="18:00" data-min="18" data-why="Hands-on caching on Bedrock. A community channel, not official AWS: check model support and prices today."></div>
+  </div>
+  <div class="teach"><p class="tq">Teach it back: a CTO says "our agent costs too much". What do you measure, and which levers do you try, in what order?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Measure tokens per task and the share of cost by component from traces and cost attribution: number of model calls, input and output tokens per call, which spans are biggest. Then: cache the repeated prefix (system prompt, tools), cut context (trim or offload tool results, sub-agent summaries), cap turns and set max_tokens, route routine steps to a cheaper model with evaluations to prove quality, and move offline work to batch. Add guard rails on spend separately: rate limits per tenant, cost alarms, an AI cost budget that blocks Bedrock for the account at 100%, and per-user dollar budgets where the Bedrock Gateway preview is available.</div></div>
+  <div class="quiz" data-q="d7s7"></div>
+</section>
+<!-- ================= D7S8 RELIABILITY AND OPERATIONS ================= -->
+<section class="sec" id="d7s8" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Reliability and operations</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> retry throttles and transient errors with backoff, make side-effecting tools idempotent, put a timeout on every layer, fall back to another model through the Gateway, ship every change as a new immutable version behind a named endpoint you can roll back, know your quotas, and keep a runbook.</p>
+
+  <div class="anim" id="a-d7throttle"></div>
+
+  <h3>Retries</h3>
+<pre class="cp"><code>from botocore.config import Config
+from strands.models import BedrockModel
+
+model = BedrockModel(model_id="us.anthropic.claude-sonnet-5-6", region_name="us-east-1",
+                     max_tokens=2048,                                     <span class="c"># a real size: it is reserved from TPM</span>
+                     boto_client_config=Config(retries={"total_max_attempts": 4, "mode": "standard"}))</code></pre>
+  <ul>
+    <li><b>AWS SDK retry modes</b> (boto3): <code>standard</code> is the default: 3 attempts in total, exponential backoff (starting at 1 s for throttling errors, capped at 20 s) and circuit breaking during outages. <code>adaptive</code> adds client-side rate limiting and is marked experimental; <code>legacy</code> is the old 5-attempt handler. <code>max_attempts</code> in a <code>Config</code> counts retries only; <code>total_max_attempts</code> counts every request.</li>
+    <li><b>Throttling errors</b> such as <code>ThrottlingException</code> and <code>TooManyRequestsException</code>, and HTTP 500, 502, 503, 504, are retried. <code>ResponseMetadata.RetryAttempts</code> shows how many were needed.</li>
+    <li><b>409 on Runtime</b>: calls during session provisioning or teardown return <code>RetryableConflictException</code>; retry with backoff. Editing a temporal policy ends open sessions, which then get 409.</li>
+    <li><b>Strands</b>: <code>strands.retry</code> has a <code>ModelRetryStrategy</code> with backoff, and a hook can set <code>retry</code> on <code>AfterModelCallEvent</code> or <code>AfterToolCallEvent</code>.</li>
+  </ul>
+
+  <h3>Idempotent tools and timeouts</h3>
+  <p>Retries and replays will call tools twice. Give every side-effecting tool an <span class="g" data-g="idemkey">idempotency key</span> (session id + step id, or the model's tool-use id) and have the downstream API ignore repeats. Return an error result the model can read instead of raising, so the loop can recover or explain.</p>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Layer</th><th>Limit or default</th></tr>
+    <tr><td class="nw">Strands <code>BedrockModel</code></td><td>Read timeout 120 s by default; per-call <code>limits</code> for turns and tokens</td></tr>
+    <tr><td class="nw">AgentCore Gateway</td><td>Invocation timeout 15 min (fixed); 6 MB payload</td></tr>
+    <tr><td class="nw">AgentCore Runtime</td><td>Synchronous request 15 min; stream up to 60 min; idle session 15 min by default, 8 h maximum (Instances up to 14 days)</td></tr>
+    <tr><td class="nw">AgentCore Harness</td><td><code>timeoutSeconds</code> 3,600 and <code>maxIterations</code> 75 by default</td></tr>
+    <tr><td class="nw">Code Interpreter, Browser</td><td>Session 15 min by default, up to 8 h</td></tr>
+    <tr><td class="nw">Your tools</td><td>Set one, shorter than the caller's; long waits for people belong in a durable workflow (<a href="day3.html#d3s9">Long-running and durable agents</a>, Day 3)</td></tr>
+  </table></div>
+
+  <h3>Fallback, versions and quotas</h3>
+  <ul>
+    <li><b>Model fallback.</b> An AgentCore Gateway <span class="g" data-g="inffallback">inference fallback rule</span> (<code>matchModels</code>, ordered <code>routeToTarget</code>, first-byte timeout, circuit breaker on by default) moves traffic to another model or provider. Strands <code>strands.models.routing</code> offers fallback in code (Day 2).</li>
+    <li><b>Versions and rollback.</b> Every update creates an immutable version; <code>DEFAULT</code> follows the latest, so production uses a named endpoint that moves only with <code>UpdateAgentRuntimeEndpoint</code>. Roll back by pointing it at the previous version: no rebuild, no downtime. Limits: 1,000 versions and 10 endpoints per agent.</li>
+    <li><b>Testing changes on live traffic.</b> A/B tests run on a Gateway (one per gateway); AgentCore optimization Experiments run batch evaluations or live A/B tests (the pricing example uses 10% of sessions for two weeks). A weighted canary on a single Runtime endpoint is not documented.</li>
+    <li><b>Quotas that bite.</b> Runtime data plane 1,000 TPS per account (shared, adjustable), 25 new sessions per second, 5,000 active sessions in us-east-1 and us-west-2 (2,500 elsewhere); Gateway 2,000 tool-call TPS per gateway and per account, 10,000 connections; Bedrock tokens per minute per model with input + <code>max_tokens</code> reserved up front.</li>
+  </ul>
+  <div class="callout claude"><b class="h">Claude lens: reliability on Claude</b><ul>
+    <li>A refusal is a normal response with <code>stop_reason: "refusal"</code>, not an error; branch on it. The fallback-credit beta lets you retry a refused request on a listed fallback model and pay cache-read rates for the cached prefix (Day 1).</li>
+    <li>Return tool failures as error results the model can see, with a clear message, so it can retry differently or tell the user; do not let exceptions end the loop silently.</li>
+    <li>Escalation to a human is a designed path with criteria (repeated failure, policy denial, low confidence), not something the model improvises.</li>
+  </ul></div>
+
+  <h3>Incident runbook</h3>
+  <div id="w-d7runbook"></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"More retries make it more reliable."</b> Under throttling, retries add load. Back off, then fail over or shed load.</li>
+    <li><b>"Rolling back means redeploying the old image."</b> Point the named endpoint at the old version; versions are immutable.</li>
+    <li><b>"The fallback model is a drop-in."</b> It answers differently. Include it in the evaluation set and watch its scores when it serves traffic.</li>
+    <li><b>"Our tools are reads, so retries are safe."</b> Check every tool: one that sends, books or charges must be idempotent.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: what keeps an agent up</summary><div class="in"><p>"Agents fail in ordinary ways: throttled model calls, slow tools, bad deploys. We handle them like any distributed system. SDK retries with backoff for transient errors, a fallback model behind the Gateway for sustained throttling, a timeout at every layer, and idempotency keys on anything that changes the world. Every prompt or code change is a new version; production points at a named endpoint, so rollback is one API call. And there is a runbook: for each symptom, what we look at first and what we do."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Should we use adaptive retry mode?</dt><dd>It adds client-side rate limiting, which can help a busy single client, but boto3 marks it experimental. Standard mode plus a fallback and quota headroom is the usual choice.</dd>
+    <dt>How do we fail over between Regions?</dt><dd>For model calls, cross-Region inference profiles already spread load across Regions in a geography. For the agent itself, deploy to a second Region and route at your API layer.</dd>
+    <dt>How do we test a prompt change safely in production?</dt><dd>Offline gate first, then an A/B test or experiment on a share of traffic with online evaluation, and promote the named endpoint when scores hold.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: your agent starts returning ThrottlingException at 09:00 every Monday. What happens now, and what do you change?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Today the SDK retries each call with backoff (standard mode, 3 attempts) and then the error reaches the agent, so users wait and some fail. Short term: route the model through a Gateway inference target with a fallback rule and circuit breaker, so sustained throttling moves to a second model. Lasting fixes: set max_tokens near the real output size because it is reserved from the TPM quota, cache the repeated prefix because cache reads do not count against quota, keep batch and evaluation jobs off that quota at 09:00, consider a global cross-Region profile, and request a quota increase. Evaluate the fallback model's quality too.</div></div>
+  <div class="quiz" data-q="d7s8"></div>
+</section>
+
+<!-- ================= D7CP CHECKPOINT ================= -->
+<section class="sec" id="d7cp" data-lv="cp">
+  <div class="sec-h"><span class="lv cp">CHK</span><h2>Day 7 checkpoint</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> 10 mixed questions across the day, some "choose two"; 80% marks Day 7 ready, and missed questions come back in a retry round.</p>
+  <div class="quiz" data-q="d7cp"></div>
+</section>
+
+<!-- ================= DAY TOOLKIT ================= -->
+<section class="sec" id="d7recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Day 7 recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>No AgentCore spans until CloudWatch Transaction Search is on (once per account and Region); ADOT 0.18.0+ and <code>opentelemetry-instrument</code> in the agent; session id in the header or <code>session.id</code> baggage.</li>
+    <li>Read a trace for the critical path and the biggest model input; OTel GenAI conventions are still "Development", so pin versions. Cost visibility is a preview.</li>
+    <li>Evaluate at session, trace and tool level; trajectory evaluators are programmatic; gate deploys on a dataset, sample production online, feed failures back.</li>
+    <li>Evaluations: $0.50 per 1,000 tasks (one per evaluator per session) plus judge tokens; built-ins 10x and custom 3x cheaper since re:Invent 2026.</li>
+    <li>OWASP LLM Top 10 2025 plus the Agentic Top 10 (ASI01 Agent Goal Hijack ... ASI10 Rogue Agents, 2025-12-09).</li>
+    <li>The Bedrock prompt-attack filter does not check tool results. Indirect injection is stopped by limiting what a fooled model can do: lethal trifecta, remove a leg.</li>
+    <li>AgentCore Policy checks Gateway traffic only; default deny, forbid wins; LOG_ONLY then ENFORCE; protect UpdateGateway. Approval is a control, not a boundary.</li>
+    <li>Scoping Matrix: 4 scopes by agency and autonomy, 6 dimensions; the human moves from approving to auditing.</li>
+    <li>Multi-tenant: tenant from signed claims, IAM-enforced data isolation (TVM + ABAC), memory namespaces, KB filters, per-tenant rate limits and token logs; silo, pool or bridge per layer.</li>
+    <li>Tokens dominate cost; rate limits are not dollar caps; reliability = backoff, idempotency, timeouts, Gateway fallback, named endpoints for rollback.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what today covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where today maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Task 3.1 (Guardrails on input and output, defence in depth 3.1.4, prompt injection and adversarial testing 3.1.5); 3.2 (PII handling); 3.4.1 (agent tracing); 4.1.1 and 4.1.4 (token efficiency, prompt caching); 4.3.2 and 4.3.4 (CloudWatch, tool-calling and multi-agent observability); 5.1.2, 5.1.5, 5.1.7 (A/B and canary tests, LLM-as-a-judge, agent evaluation)</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 3 (human oversight and safeguards, escalation criteria, risk classification, production risk controls, governance structures); Domain 2 (cost per task as the value metric); Domain 4 (raising autonomy step by step as readiness grows)</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Context management and reliability (retries, fallbacks, error results, escalation); agentic architecture (guardrails and human-in-the-loop placement); tool design and MCP (untrusted tool descriptions and results, least privilege); prompt engineering and structured output (validate output in code)</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>Translate today into four decisions: <b>how we know it works</b> (an evaluation set and online scores tied to the business KPI), <b>how much it may do alone</b> (its scope, and who approves what), <b>who pays for what</b> (cost per task and per tenant, and the margin per tier), and <b>what we do when it fails</b> (rollback, kill switch, runbook owner).</div>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Day 7 flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on primary sources on 2026-12-22. The hub has all days' cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Day 7 hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Day 7 sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>AgentCore: <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-configure.html">Add observability</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/evaluations.html">Evaluations</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/getting-started-on-demand.html">on-demand evaluation</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy.html">Policy</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/bedrock-agentcore-limits.html">quotas</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agent-runtime-versioning.html">versioning</a>, <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/doc-history.html">document history</a>, <a href="https://aws.amazon.com/bedrock/agentcore/pricing/">pricing</a></li>
+    <li>CloudWatch <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Enable-TransactionSearch.html">Enable Transaction Search</a>; OpenTelemetry <a href="https://github.com/open-telemetry/semantic-conventions-genai">GenAI semantic conventions</a>; boto3 <a href="https://docs.aws.amazon.com/boto3/latest/guide/retries.html">retries</a></li>
+    <li>AWS blogs: <a href="https://aws.amazon.com/blogs/machine-learning/reinvent-2026-recap-control-ai-costs-and-govern-agent-fleets-with-amazon-bedrock-agentcore-and-strands/">re:Invent 2026 recap (costs, governance)</a>, <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/agentcore-agent-fleet-cost-visibility/">cost visibility</a>, <a href="https://aws.amazon.com/blogs/security/the-agentic-ai-security-scoping-matrix-a-framework-for-securing-autonomous-ai-systems/">Agentic AI Security Scoping Matrix</a>, <a href="https://aws.amazon.com/ai/security/generative-ai-scoping-matrix/">Generative AI Security Scoping Matrix</a>, <a href="https://aws.amazon.com/blogs/machine-learning/building-multi-tenant-agents-with-amazon-bedrock-agentcore/">multi-tenant agents</a>, <a href="https://aws.amazon.com/blogs/machine-learning/shared-infrastructure-isolated-tenants-pool-model-multi-tenancy-with-amazon-bedrock-agentcore/">pool-model multi-tenancy</a> (<a href="https://github.com/aws-samples/sample-agentcore-and-multitenancy-blog">code</a>), <a href="https://aws.amazon.com/blogs/machine-learning/four-amazon-bedrock-inference-choices-that-affect-cost/">four inference choices that affect cost</a></li>
+    <li>Bedrock: <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-prompt-attack.html">prompt-attack filter</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/cost-mgmt-best-practices.html">cost attribution best practices</a>, <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/service-tiers-inference.html">service tiers</a></li>
+    <li>Security: <a href="https://genai.owasp.org/2025/12/09/owasp-top-10-for-agentic-applications-the-benchmark-for-agentic-security-in-the-age-of-autonomous-ai/">OWASP Agentic Top 10 launch</a>, <a href="https://genai.owasp.org/llmrisk/llm01-prompt-injection/">OWASP LLM01</a>, <a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/">the lethal trifecta</a>, <a href="https://arxiv.org/html/2506.08837v3">injection design patterns</a>, <a href="https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks">MCP tool poisoning</a>, <a href="https://modelcontextprotocol.io/specification/draft/basic/security_best_practices">MCP security best practices</a></li>
+    <li>Strands Evals <a href="https://strandsagents.com/docs/user-guide/evals-sdk/">docs</a>; Anthropic <a href="https://www.anthropic.com/engineering/multi-agent-research-system">multi-agent research system</a>; research notes in <code>research/01</code>, <code>02</code>, <code>05</code>, <code>06</code>, <code>08</code> and <code>research/11-day7-verify.md</code></li>
+  </ul></div>
+</section>
+

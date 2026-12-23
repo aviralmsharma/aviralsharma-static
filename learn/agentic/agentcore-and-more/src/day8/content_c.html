@@ -1,0 +1,301 @@
+<!-- ================= D8S9 DISCOVERY AND DESIGN REVIEW ================= -->
+<section class="sec" id="d8s9" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Discovery and design review</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> ask the questions that decide the architecture before you draw it (how much autonomy, whose data, how fast, how many, how much money), then run an <span class="g" data-g="designrev">agent design review</span> on the result.</p>
+
+  <h3>Discovery questions that change the design</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Ask</th><th>Why it matters</th><th>What it changes</th></tr>
+    <tr><td class="nw">Autonomy</td><td>Does the agent only answer, act with approval, or act alone? Which actions move money or data?</td><td>Scope on the Agentic AI Security Scoping Matrix (Day 7); Policy rules, interrupts, approval queues</td></tr>
+    <tr><td class="nw">Users and sign-in</td><td>Customers, staff or other systems? Which IdP already exists?</td><td>Cognito, Okta, Entra ID or IAM; JWT authorizer; Identity for acting on the user's behalf</td></tr>
+    <tr><td class="nw">Data and tenancy</td><td>PII, card data, health data? One customer or many tenants? Data residency?</td><td>Inference profile prefix, model retention mode, Guardrails, Memory namespaces, silo or pool</td></tr>
+    <tr><td class="nw">Latency</td><td>Chat, voice or overnight?</td><td>Streaming over SSE or WebSocket, model size, Flex or batch for offline work</td></tr>
+    <tr><td class="nw">Duration</td><td>Seconds, hours or days (waiting for a person or a partner)?</td><td>Runtime (8 h), Instances (14 days), durable functions for long waits</td></tr>
+    <tr><td class="nw">Scale and budget</td><td>Tasks per month, peak concurrency, target cost per task</td><td>Quotas, caching, routing, small worker models, rate limits and cost alarms</td></tr>
+    <tr><td class="nw">Existing stack</td><td>Framework, compute and observability already in use</td><td>Keep the framework; adopt AgentCore services one at a time</td></tr>
+    <tr><td class="nw">Success</td><td>What KPI improves, from what baseline, by when?</td><td>The evaluation set, the business case and the go/no-go for the pilot</td></tr>
+  </table></div>
+
+  <div id="w-d8which"></div>
+
+  <h3>Design review checklist</h3>
+  <p>Tick what the design already covers; the widget lists the gaps with the fix and the day that teaches it.</p>
+  <div id="w-d8review"></div>
+
+  <div class="callout tip"><b class="h">Write the answers down</b>Keep discovery answers in a one-page design note next to the diagram: each architecture choice should point at the requirement that forced it. That is also the document a security reviewer and an AIB-C01-style business sponsor will ask for.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Start with the framework choice."</b> Start with autonomy, data and duration; they decide compute, identity and controls. The framework is the most reversible choice.</li>
+    <li><b>"A design review is a security review."</b> It also covers reliability (timeouts, retries, idempotency), evaluation, cost per task and rollback.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the first discovery call</summary><div class="in"><p>"Before we talk services, five questions: what may the agent do without asking, whose data does it touch, how fast must it answer, how long can a task run, and what should one completed task cost. With those answers the architecture mostly draws itself, and we can show you which parts are managed for you and which you own."</p></div></details>
+  <div class="teach"><p class="tq">Teach it back: give three discovery answers that would each change a different layer of the design.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>"Staff sign in with Entra ID" changes sign-in: a JWT authorizer with Entra's discovery URL and Identity's Microsoft provider. "Disputes wait up to ten days for the merchant" changes compute: a durable workflow around Runtime sessions, because a session ends at 8 hours. "Refunds over $500 need a person" changes controls: a Policy rule on the Gateway and an approval interrupt, not a prompt.</div></div>
+  <div class="quiz" data-q="d8s9"></div>
+</section>
+
+<!-- ================= D8S10 STRUCTURED EXTRACTION PIPELINE ================= -->
+<section class="sec" id="d8s10" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Structured extraction pipeline</h2><span class="meta">10 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an extraction pipeline asks the model for schema-bound output, validates it against business rules in code, retries once with the errors, and uses <span class="g" data-g="confroute">confidence routing</span> to send what still fails to a person; offline volume runs as batch at 50% of the on-demand price.</p>
+
+  <div id="dg-d8extract"></div>
+
+  <h3>The stages</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Stage</th><th>What it does</th><th>Tooling</th></tr>
+    <tr><td class="nw">1 Schema</td><td>Every field the next system needs, all required; fields the document may lack allow <code>null</code>; <code>additionalProperties: false</code></td><td>JSON Schema, Pydantic or zod</td></tr>
+    <tr><td class="nw">2 Extract</td><td>One model call with the schema as the output format</td><td>Bedrock Converse <code>outputConfig.textFormat</code>, Claude <code>output_config.format</code>, or <span class="g" data-g="strictool">strict tools</span>; Strands <code>structured_output_model</code></td></tr>
+    <tr><td class="nw">3 Validate</td><td>Shape is not truth: line items add up to the total, dates are real, the vendor exists</td><td>Your code (deterministic)</td></tr>
+    <tr><td class="nw">4 Retry</td><td>Once, with the exact errors appended, so the model re-reads the document</td><td>Your code; cap the attempts</td></tr>
+    <tr><td class="nw">5 Route</td><td>Valid: straight through. Still failing, a null in a required field, or a high-risk record: human review</td><td>A queue (SQS) and a review screen</td></tr>
+    <tr><td class="nw">6 Learn</td><td>Each human correction becomes a test case in the evaluation set</td><td>Day 7 evaluations</td></tr>
+  </table></div>
+
+<pre class="cp"><code><span class="c"># Claude Messages API body: JSON output that follows a schema</span>
+<span class="c"># (on Bedrock InvokeModel the same output_config block goes in the body; the model is the model ID)</span>
+{"model": "claude-opus-5-6", "max_tokens": 4096,
+ "messages": [{"role": "user", "content": "Extract invoice data from: ..."}],
+ "output_config": {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": false,
+    "required": ["invoice_number", "date", "total_amount", "line_items", "currency"],
+    "properties": {
+      "invoice_number": {"type": "string"}, "date": {"type": "string"},
+      "total_amount": {"type": "number"},
+      "currency": {"type": ["string", "null"]},           <span class="c"># may be missing: required + null</span>
+      "line_items": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+        "required": ["description", "quantity", "unit_price"],
+        "properties": {"description": {"type": "string"}, "quantity": {"type": "number"},
+                       "unit_price": {"type": "number"}}}}}}}}}</code></pre>
+<pre class="cp"><code><span class="c"># The loop around it: validate in code, retry once with the errors, then a person decides</span>
+def process(doc):
+    errors = []
+    for attempt in range(2):
+        resp = extract(doc, feedback=errors)            <span class="c"># on Bedrock a schema failure is a 400: catch it as an error</span>
+        if resp.stop_reason != "end_turn":              <span class="c"># schema_enforcement_failed, max_tokens, refusal</span>
+            errors = ["no usable output: " + resp.stop_reason]; continue   <span class="c"># discard it, do not keep it in history</span>
+        inv = json.loads(resp.text)
+        errors = business_rules(inv)                     <span class="c"># sum(qty * unit_price) == total, date valid, vendor known</span>
+        if not errors:
+            return save(inv, route="auto")
+    return review_queue.send(doc, errors)               <span class="c"># log it or send it to a person, never drop it</span></code></pre>
+
+  <div class="anim" id="a-d8extract"></div>
+
+  <div class="callout claude"><b class="h">Claude lens: the structured data extraction scenario (CCAR-F)</b><ul>
+    <li><b>Schema-bound output, two ways</b>: JSON outputs (<code>output_config.format</code>) shape the reply; strict tool use (<code>"strict": true</code>) shapes a tool's input. They can be combined.</li>
+    <li><b>Claude 5.5 and earlier</b>: structured outputs guarantee schema-compliant JSON. <b>Later models (Opus and Sonnet 5.6)</b> <span class="chip chg">Changed 2026</span>: output might never match, the response can stop with <code><span class="g" data-g="schemafail">schema_enforcement_failed</span></code>, and you are billed for it. On Amazon Bedrock the same case is a 400 error.</li>
+    <li><b>Missing values</b>: on later models Claude might make up a value; keep the property required and allow <code>null</code>, then route nulls in critical fields to a person.</li>
+    <li><b>Forcing a tool</b>: Claude 5.6 accepts <code>tool_choice</code> auto or none only, so the old "force the extraction tool" trick is gone; use JSON outputs (Day 1).</li>
+    <li><b>Room to answer</b>: leave about twice the expected output in <code>max_tokens</code>; read values by key, not position.</li>
+    <li><b>Cost</b>: the Message Batches API and Bedrock batch inference charge 50% of on-demand for select models; cache the stable instructions and schema (a 1-hour TTL suits batches, since cache hits in a batch are best effort).</li>
+  </ul></div>
+  <div class="callout aws"><b class="h">Sensitive documents on Bedrock</b>Pick the model with its data retention in mind: Opus 5.6 needs the <span class="g" data-g="aws_review">aws_review</span> retention mode unless the account is approved for zero data retention (Day 1). Mask card numbers and other PII before the call with Guardrails or your own redaction, and keep raw documents in S3 with KMS encryption. PII filters, denied topics and where Guardrails apply: <a href="day11.html#d11s7">Deep dive C: Bedrock Guardrails in depth</a>.</div>
+  <div class="callout tip"><b class="h">Model lens: a small model for extraction</b>Anthropic positions Haiku 5.5 for "high-volume, latency-sensitive classification, extraction, routing", and it supports structured outputs. On Bedrock it has no batch inference and is Standard tier only, so the 50% batch discount needs another model; its bare model ID is In-Region only in eu-west-2 (London), elsewhere use a geographic or global profile. Measure it against Sonnet 5.6 on your own labelled documents. <a href="day9.html#d9s8">Deep dive A: Picking models for agent roles</a></div>
+  <div class="callout tip"><b class="h">Mental map: the same thing elsewhere</b>A customer already on Databricks has Document Intelligence (GA): the SQL functions <code>ai_parse_document</code>, <code>ai_extract</code> and <code>ai_classify</code> do parse, extract and classify inside the lakehouse. <a href="day10.html#d10s5">Deep dive B: Databricks</a></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Structured output means correct data."</b> It means the right shape. Totals, dates and identities still need rules in code.</li>
+    <li><b>"Retry until it passes."</b> One retry with the errors helps; more rarely does when the input lacks the value. Send it to a person.</li>
+    <li><b>"Use the biggest model for extraction."</b> Measure first: a smaller model on a good schema, with validation and review, often meets the accuracy target at a fraction of the cost.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: document extraction at volume</summary><div class="in"><p>"The model fills a schema, your code checks the numbers, one retry fixes most misses, and anything still wrong goes to a reviewer with the errors already listed. Every correction becomes a test case, so accuracy is measured, not assumed. The overnight backlog runs as batch at half the on-demand price, with the instructions cached."</p></div></details>
+  <div class="teach"><p class="tq">Teach it back: why does a schema-valid invoice still go to a person, and what changed for Claude 5.6?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The schema guarantees types and required fields, not that the numbers are right: if the line items do not add up to the total after one retry with the error, or a critical field is null, a person decides. On models after Claude 5.5, structured outputs no longer guarantee a match: a response can stop with schema_enforcement_failed (a 400 on Bedrock), Claude may invent a missing value, and the failed response is billed, so the code must check the stop reason, discard failures, retry once and route to review.</div></div>
+  <div class="quiz" data-q="d8s10"></div>
+</section>
+
+<!-- ================= D8S11 BUSINESS VALUE ================= -->
+<section class="sec" id="d8s11" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Business value (AIB-C01 lens)</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> an agent is worth building when the <span class="g" data-g="costtask">cost per completed task</span>, including human review, beats today's baseline on a KPI the business already tracks, the risks are governed, and the organisation is ready to change how the work is done.</p>
+
+  <h3>The four AIB-C01 domains, applied to agents</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Domain (weight)</th><th>What the strategist decides for an agent project</th></tr>
+    <tr><td class="nw">1 AI fundamentals and literacy (24%)</td><td>What an agent is versus a chatbot or a workflow; what autonomy means; why tokens drive cost; where agents fail</td></tr>
+    <tr><td class="nw">2 AI strategy and business value (28%)</td><td>Which use case first, the KPI and its baseline, cost per task, ROI and payback, pricing models, build-buy-partner</td></tr>
+    <tr><td class="nw">3 Governance and responsible AI (24%)</td><td>Risk classification, human oversight and escalation criteria, the responsible AI dimensions and their tradeoffs, who owns the policy</td></tr>
+    <tr><td class="nw">4 Business readiness and transformation (24%)</td><td>Skills, process change, change management, a pilot that can scale, how success is reported</td></tr>
+  </table></div>
+
+  <h3>Pick the first use case</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><line x1="20" y1="84" x2="140" y2="84" style="stroke:var(--muted)"/><line x1="20" y1="84" x2="20" y2="8" style="stroke:var(--muted)"/><rect x="82" y="10" width="54" height="34" rx="4" style="fill:#159a5a"/><text x="109" y="31" text-anchor="middle" class="w" font-size="8">start here</text><rect class="bx" x="24" y="10" width="54" height="34" rx="4"/><text x="51" y="31" text-anchor="middle" font-size="8">plan it</text><rect class="bx" x="82" y="48" width="54" height="32" rx="4"/><text x="109" y="68" text-anchor="middle" font-size="8">quick win</text><rect class="bx" x="24" y="48" width="54" height="32" rx="4"/><text x="51" y="68" text-anchor="middle" font-size="8">skip</text><text x="80" y="95" text-anchor="middle" class="m" font-size="7">feasibility</text></svg></div><div><h4>Value x feasibility</h4><p>Value: volume x minutes saved x cost of a mistake avoided. Feasibility: data access, clear success criteria, tolerable risk. Start top right: high volume, clear right answers, a human already checks the output.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><g font-size="8"><rect class="bx" x="10" y="12" width="130" height="20" rx="4"/><text x="75" y="26" text-anchor="middle">baseline: 9 min, $6.10 per case</text><rect x="10" y="40" width="130" height="20" rx="4" style="fill:#159a5a"/><text x="75" y="54" text-anchor="middle" class="w">target: 70% resolved, $1.90</text><rect class="bx" x="10" y="68" width="130" height="20" rx="4"/><text x="75" y="82" text-anchor="middle">guard: CSAT not lower</text></g></svg></div><div><h4>KPI, baseline, guardrail metric</h4><p>Measure today's process first (handle time, cost per case, error rate). Pick one KPI to improve and one guardrail metric that must not get worse, such as CSAT or error rate. The numbers in the picture are an example.</p></div></div>
+  </div>
+
+  <div id="w-d8roi"></div>
+
+  <h3>Pricing models and where they show up</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Model</th><th>Examples on AWS</th><th>Good for</th></tr>
+    <tr><td class="nw">Consumption</td><td>Bedrock tokens; AgentCore Runtime per second (no CPU charge during I/O wait); Gateway calls; Memory; Evaluations</td><td>Pilots and spiky demand: cost follows use</td></tr>
+    <tr><td class="nw">Instance / capacity</td><td>Runtime Instances (EC2 price plus a 12% fee); Bedrock Reserved tier (1 or 3 months); Savings Plans on the EC2 part</td><td>Steady, predictable load</td></tr>
+    <tr><td class="nw">Seat</td><td>Per-user subscriptions for agents you buy (workspace and developer tools, many Marketplace SaaS agents)</td><td>Employee productivity, predictable budgets</td></tr>
+  </table></div>
+  <p class="small">Tools the AIB-C01 guide expects you to know by name: AWS Pricing Calculator for the estimate, Cost Explorer for what was spent, Savings Plans for commitments.</p>
+
+  <h3><span class="g" data-g="bbp">Build, buy or partner</span></h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Option</th><th>Choose it when</th><th>On AWS</th></tr>
+    <tr><td class="nw">Build</td><td>The agent is the product or a differentiator, the data is sensitive, you have engineers</td><td>Bedrock, AgentCore, Strands or your framework</td></tr>
+    <tr><td class="nw">Buy</td><td>The job is common (IT help desk, coding, operations, office work) and speed matters more than control</td><td>AWS Marketplace AI Agents and Tools; AWS Quick, Kiro, AWS Ops Agent</td></tr>
+    <tr><td class="nw">Partner</td><td>You need skills or a domain solution you do not have, or a faster first production</td><td>Marketplace professional services, AWS Partners, the AWS Generative AI Innovation Center</td></tr>
+  </table></div>
+
+  <h3>Adoption and governance frameworks</h3>
+  <div class="two"><div>
+    <h4><span class="g" data-g="awscaf">AWS CAF</span></h4>
+    <p>Six perspectives own the capabilities: <b>Business, People, Governance, Platform, Security, Operations</b>. Four phases run the journey: <b>Envision</b> (prioritise opportunities against business outcomes), <b>Align</b> (find capability gaps and dependencies), <b>Launch</b> (pilots in production that show value), <b>Scale</b> (expand and sustain the benefit). AWS also publishes a CAF for AI whitepaper.</p>
+  </div><div>
+    <h4><span class="g" data-g="railens">Responsible AI Lens</span></h4>
+    <p>The Well-Architected lens (2025-11-19) lists ten dimensions: controllability, privacy, security, safety, veracity, robustness, fairness, explainability, transparency, governance. The AIB-C01 guide names six of them (fairness, explainability, privacy, safety, transparency, robustness): know both lists.</p>
+  </div></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Tradeoff</th><th>Example in an agent</th></tr>
+    <tr><td class="nw">Safety vs speed</td><td>Human approval on refunds adds minutes per case; set the threshold where the risk justifies it</td></tr>
+    <tr><td class="nw">Privacy vs personalization</td><td>Long-term memory of preferences improves answers and creates data to protect, retain and delete</td></tr>
+    <tr><td class="nw">Veracity vs cost</td><td>Retrieval, validation and evaluation cost tokens; skipping them costs wrong answers</td></tr>
+    <tr><td class="nw">Controllability vs autonomy</td><td>More autonomy needs more monitoring, policy and audit (the Scoping Matrix, Day 7)</td></tr>
+  </table></div>
+
+  <div class="callout biz"><b class="h">Pilot to scale</b>A pilot proves value on one KPI with a baseline, a time box, an exit criterion and a named business owner. Scaling needs what the pilot could skip: the operating model (who owns prompts, policies and evaluations), training for the people whose work changes, cost attribution per team, and a review cadence for the risk register.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Cost per conversation is the unit cost."</b> Failed and escalated conversations cost money too. Divide total cost, including human review, by completed tasks.</li>
+    <li><b>"ROI is minutes saved times salary."</b> Only if the time is redeployed or the volume grows. Count avoided hires, faster cycle times or revenue, and the cost of the change itself.</li>
+    <li><b>"Responsible AI is the legal team's job."</b> AIB-C01 treats it as a leadership and design decision: owners, controls and escalation criteria in the plan from the start.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the business case in one minute</summary><div class="in"><p>"Today a support case costs you about six dollars and nine minutes of an agent's time. If the AI resolves seven in ten end to end and hands the rest over with the context filled in, the cost per completed case drops, and your team handles growth without hiring at the same rate. We run a six-week pilot on one queue with that KPI and a CSAT guardrail, and decide to scale on the numbers."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>What if the pilot misses the target?</dt><dd>That is a result. The baseline and exit criterion make it a clear decision: adjust scope, change the model or process, or stop, with the cost known.</dd>
+    <dt>Who should own the agent after launch?</dt><dd>A business owner for the KPI and a technical owner for prompts, tools, policies and evaluations, with a governance forum that reviews incidents and risk.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain cost per completed task, and why it beats cost per call for a business case.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Add everything a period costs: model tokens, runtime, tools and memory, evaluation and monitoring, and the human time spent reviewing or finishing escalated cases. Divide by the tasks that were actually completed. Cost per call hides retries, failures and escalations, and ignores human time, so it makes an agent look cheaper than it is. Cost per completed task compares directly with today's cost per case.</div></div>
+  <div class="quiz" data-q="d8s11"></div>
+</section>
+
+<!-- ================= D8S12 CAPSTONE ================= -->
+<section class="sec" id="d8s12" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Capstone: design it yourself</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> design the support and card-dispute agents for a fintech startup on the canvas below, check your design against the requirements, then compare it with the model answer and its diagram.</p>
+
+  <h3>The scenario (fictional company)</h3>
+  <p><b>Ledgerly</b> sells business accounts and cards to 40,000 small companies in the US. Each company has up to 20 users. Ledgerly wants two agents in its app:</p>
+  <div class="two"><div>
+    <h4>Support agent</h4>
+    <p>Answers questions about balances, transactions, card status and fees; freezes a card on request; hands over to the support team when it cannot help.</p>
+  </div><div>
+    <h4>Dispute agent</h4>
+    <p>Collects the facts and evidence for a card dispute, files it with the card processor's API, follows up when the merchant responds (up to 10 days later) and keeps the customer informed.</p>
+  </div></div>
+  <h3>Requirements</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">#</th><th>Requirement</th></tr>
+    <tr><td class="nw">R1</td><td>Customers sign in to the app with Ledgerly's existing Cognito user pool; staff use Okta</td></tr>
+    <tr><td class="nw">R2</td><td>A user sees only their own company's accounts and cards</td></tr>
+    <tr><td class="nw">R3</td><td>Disputes over $500 and any card freeze for another user need approval (a dispute analyst or the company admin)</td></tr>
+    <tr><td class="nw">R4</td><td>Full card numbers never reach a prompt, a log or memory (PCI scope)</td></tr>
+    <tr><td class="nw">R5</td><td>Every action the agents take is auditable: who, what, when, on whose behalf</td></tr>
+    <tr><td class="nw">R6</td><td>Chat feels live: streaming answers, first text within a few seconds</td></tr>
+    <tr><td class="nw">R7</td><td>A dispute can wait 10 days for the merchant without losing state</td></tr>
+    <tr><td class="nw">R8</td><td>Target model and runtime cost per resolved support conversation: under $0.10 (an illustrative target)</td></tr>
+    <tr><td class="nw">R9</td><td>No release without passing a regression evaluation; rollback in minutes</td></tr>
+    <tr><td class="nw">R10</td><td>The team knows Python and runs its API on ECS today</td></tr>
+  </table></div>
+
+  <h3>Your design</h3>
+  <p class="small">Write a short answer per layer. The text stays in this browser (local storage) and is never sent anywhere. Use the <a href="#d8s1">Architecture explorer</a> to try combinations.</p>
+  <div id="w-d8canvas"></div>
+
+  <h3>Check your design</h3>
+  <div id="w-d8check"></div>
+
+  <h3>Model answer</h3>
+  <p class="small">Try the canvas first. One good answer, not the only one; each choice names the requirement that forced it.</p>
+  <div id="dg-d8model"></div>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Layer</th><th>Choice</th><th class="nw">Because</th></tr>
+    <tr><td class="nw">Sign-in</td><td>Cognito user pool with a company-id claim for customers; Okta for staff in the approval console; both as JWT authorizers</td><td class="nw">R1, R2</td></tr>
+    <tr><td class="nw">Compute</td><td>AgentCore Runtime with the JWT authorizer, SSE to the app; the existing API stays on ECS</td><td class="nw">R6, R10</td></tr>
+    <tr><td class="nw">Framework and models</td><td>Strands: a support agent and a dispute agent (two runtimes, separate roles and tools). Claude Sonnet 5.6 for the dispute agent; a smaller model for support routing and FAQs, chosen by evaluation</td><td class="nw">R8, R10</td></tr>
+    <tr><td class="nw">Tools</td><td>AgentCore Gateway in front of Lambda targets for the core banking API and the card processor; tokens, not card numbers, in every tool result</td><td class="nw">R4</td></tr>
+    <tr><td class="nw">Acting for the user</td><td>AgentCore Identity: workload identity per agent, on-behalf-of tokens scoped to the user's company</td><td class="nw">R2, R5</td></tr>
+    <tr><td class="nw">Rules</td><td>Policy on the Gateway: forbid <code>file_dispute</code> above $500 and <code>freeze_card</code> for another user unless an approval exists; LOG_ONLY, then ENFORCE. A Strands interrupt pauses the run for the approver</td><td class="nw">R3</td></tr>
+    <tr><td class="nw">Long waits</td><td>A Lambda durable function per dispute: it starts a Runtime session per step and waits for the merchant callback at no compute cost</td><td class="nw">R7</td></tr>
+    <tr><td class="nw">Memory and data</td><td>AgentCore Memory with namespaces per company and user; Guardrails PII filters plus redaction before memory writes</td><td class="nw">R2, R4</td></tr>
+    <tr><td class="nw">Audit and quality</td><td>CloudTrail for API calls, AgentCore Observability traces with session and company ids, Policy decision logs; on-demand evaluation as a CI gate, a named prod endpoint for rollback</td><td class="nw">R5, R9</td></tr>
+    <tr><td class="nw">Cost</td><td>Prompt caching on the system prompt and tool list, small model for simple turns, max_tokens and turn limits, cost alarms</td><td class="nw">R8</td></tr>
+  </table></div>
+  <div class="callout mis"><b class="h">Common mistakes in this capstone</b><ul>
+    <li>Putting the $500 rule in the system prompt (R3 needs a deterministic gate).</li>
+    <li>Keeping the dispute in one Runtime session for 10 days (sessions end at 8 hours; R7).</li>
+    <li>Passing the company id as a tool argument the model fills in, instead of from the validated token (R2).</li>
+    <li>Choosing AgentCore Harness and then needing a durable workflow, two agents and custom interrupts: possible pieces, but Runtime with Strands fits R3 and R7 more directly.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: presenting the capstone design to Ledgerly's CTO</summary><div class="in"><p>"Your customers keep signing in with Cognito; the token carries their company, and every hop checks it. Two Strands agents run on AgentCore Runtime, each with only its own tools behind Gateway. Money-moving actions go through a policy that needs an approval, and disputes live in a durable workflow, so a ten-day wait costs nothing. Card numbers never reach the model. Every release passes an evaluation gate, and rollback is one endpoint update."</p></div></details>
+  <div class="teach"><p class="tq">Teach it back: defend two choices in the model answer against a CTO who says "this is too many services".</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Policy on the Gateway is the only way to make the $500 rule hold when the model is wrong or injected: a prompt is a hint, a policy is evaluated on every call and logged for audit (R3, R5). The durable function exists because a dispute waits up to ten days and a Runtime session ends at 8 hours; without it you would build your own state machine and timers (R7). Everything else is adoptable later: start with Runtime, Gateway and Policy, add Memory and evaluations as the pilot grows.</div></div>
+  <div class="quiz" data-q="d8s12"></div>
+</section>
+
+<!-- ================= DAY TOOLKIT ================= -->
+<section class="sec" id="d8recap">
+  <div class="sec-h"><span class="lv lt">5m</span><h2>Day 8 recap and exam lens</h2></div>
+  <h3>10 things to remember</h3>
+  <ol>
+    <li>Six layers per design: client, sign-in, front door, compute, framework, models and AgentCore services. Harness fixes the loop to Strands; Runtime hosts any framework.</li>
+    <li>Support reference: Cognito JWT over SSE straight to Runtime, a Strands supervisor with four sub-agents, Memory, Gateway, Knowledge Bases. Refund limits belong in Policy.</li>
+    <li>Deep research: parallel researchers each in an AgentCore Browser microVM, an analyst in Code Interpreter, summaries back to the coordinator, insights in Memory.</li>
+    <li>Coding agents: one microVM per task, tokens from Identity, Strands Box or Claude Code permissions, draft pull requests only. AWS DevOps Agent is now AWS Ops Agent.</li>
+    <li>Data analyst: S3 Vectors finds datasets from metadata, Athena answers with SQL, Lake Formation scopes tenants. Voice: Runtime WebSocket, BidiAgent, Nova 2.5 Sonic, reconnect every 8 minutes.</li>
+    <li>Pool SaaS: tenant and tier in Cognito claims, API Gateway usage plans per tier, a Runtime and a model per tier, tenant prefixes and KB filters, cost tags per tier.</li>
+    <li>2026 renames: Gemini Enterprise Agent Platform (Vertex AI; docs now say "the Gemini platform"), Microsoft Foundry, LangSmith Deployment, Databricks AI Search, Snowflake CoWork; OpenAI Agent Builder closed 2026-11-30; Claude Managed Agents is beta.</li>
+    <li>Discovery first: autonomy, data, latency, duration, scale and budget decide the design; the framework is the most reversible choice.</li>
+    <li>Extraction: schema, validate in code, one retry with errors, route to a person. Claude 5.6 can stop with schema_enforcement_failed (400 on Bedrock); batch is 50% off.</li>
+    <li>Business case: cost per completed task against a baseline KPI; build-buy-partner with AWS Marketplace; CAF Envision, Align, Launch, Scale; the Responsible AI Lens has ten dimensions.</li>
+  </ol>
+  <div class="lens"><h4>Exam lens: what today covered</h4>
+    <div class="tw"><table class="t">
+      <tr><th>Exam</th><th>Where today maps</th></tr>
+      <tr><td class="nw"><span class="chip aip">AIP-C01</span></td><td>Domain 1 (FM integration and data: extraction with structured output, data analyst with S3 Vectors); Domain 2 (implementation: agentic reference architectures on AgentCore, Task 2.1); Domain 3 (security: tenant isolation, Policy, PII handling); Domain 4 (cost: batch, caching, models per tier); Domain 5 (evaluation gates and validation)</td></tr>
+      <tr><td class="nw"><span class="chip aib">AIB-C01</span></td><td>Domain 1 (what agent platforms are); Domain 2 (use-case selection, KPIs, cost per task, ROI, pricing models, build-buy-partner, Marketplace); Domain 3 (responsible AI dimensions and tradeoffs, human oversight); Domain 4 (CAF phases, pilot to scale, operating model)</td></tr>
+      <tr><td class="nw"><span class="chip cca">CCAR-F</span></td><td>Structured data extraction scenario (output_config.format, strict tools, validation and retry, schema_enforcement_failed, batch); customer support agent and multi-agent research scenarios; code generation and CI/CD controls for coding agents</td></tr>
+    </table></div>
+  </div>
+  <div class="callout biz"><b class="h">Business lens (AIB-C01)</b>For any agent idea, write four lines: the KPI and its baseline, the cost per completed task you expect, the action that needs a human and why, and what the pilot must show to scale.</div>
+  <h3>Where to go next</h3>
+  <p class="small">The eight core days are done. The deep dives answer the questions customers ask next; read them in any order.</p>
+  <ul class="small">
+    <li><a href="day9.html">Deep dive A: Model atlas</a> - which model per role, context, price and lifecycle.</li>
+    <li><a href="day10.html">Deep dive B: Platform map</a> - Microsoft Foundry, Google, Databricks, Snowflake, OpenAI and Anthropic mapped to AWS.</li>
+    <li><a href="day11.html">Deep dive C: Data, residency, privacy, guardrails</a> - vector stores, cross-Region inference, retention modes, Guardrails.</li>
+    <li><a href="day12.html">Deep dive D: Gateways, routers, caching and cost</a> - LLM gateways, prompt caching in depth, dollar controls.</li>
+    <li><a href="day13.html">Deep dive E: AI-assisted development</a> - Kiro, Claude Code, Cursor, Codex and Copilot, run on Bedrock and governed in a team.</li>
+  </ul>
+  <p class="small">Official hands-on after the guide: the <a href="https://catalog.workshops.aws/agentcore-getting-started/en-US">Getting started with AgentCore</a> workshop (about 4 hours, pinned to AgentCore CLI 1.3.0; the workshop says "do not run agentcore update") and <a href="https://catalog.workshops.aws/agentcore-deep-dive/en-US">Diving Deep into Bedrock AgentCore</a>.</p>
+</section>
+
+<section class="sec" id="flash">
+  <div class="sec-h"><span class="lv lt">CARDS</span><h2>Day 8 flashcards</h2></div>
+  <p class="small">Click the card or press Space to flip. Values were checked on primary sources on 2026-12-22. The hub has all days' cards together.</p>
+  <div id="fcwrap"></div>
+</section>
+
+<section class="sec" id="qabank">
+  <div class="sec-h"><span class="lv lt">Q&amp;A</span><h2>Day 8 hard questions</h2></div>
+  <div class="opt-blk" data-t="Hard Q&amp;A bank" data-min="10"><div id="qbank"></div></div>
+</section>
+
+<section class="sec" id="sources">
+  <div class="sec-h"><span class="lv lt">SRC</span><h2>Day 8 sources</h2></div>
+  <div class="opt-blk" data-t="Sources" data-min="3">
+  <ul class="small">
+    <li>Reference architectures: <a href="https://docs.aws.amazon.com/solutions/multi-agent-orchestration-on-aws/">Guidance for Multi-Agent Orchestration on AWS</a>, <a href="https://docs.aws.amazon.com/solutions/building-a-data-analyst-agent-using-amazon-bedrock-agentcore/">Guidance for a Data Analyst Agent on AgentCore</a>, <a href="https://aws.amazon.com/blogs/machine-learning/build-context-rich-research-agents-with-deep-agents-and-bedrock-agentcore/">Deep Agents research agent on AgentCore</a>, <a href="https://aws.amazon.com/blogs/machine-learning/running-deep-research-ai-agents-on-amazon-bedrock-agentcore/">Deep research agents on AgentCore</a>, <a href="https://aws.amazon.com/blogs/machine-learning/shared-infrastructure-isolated-tenants-pool-model-multi-tenancy-with-amazon-bedrock-agentcore/">pool-model multi-tenancy with AgentCore</a>, <a href="https://aws.amazon.com/blogs/machine-learning/extend-claude-code-to-remote-sessions-on-amazon-bedrock-agentcore-with-security-controls/">Claude Code remote sessions on AgentCore</a></li>
+    <li>Samples: <a href="https://github.com/aws-samples/sample-amazon-bedrock-agentcore-coding-agents">coding agents</a>, <a href="https://github.com/aws-samples/sample-autonomous-cloud-coding-agents">autonomous cloud coding agents</a>, <a href="https://github.com/awslabs/agentcore-samples/blob/main/02-use-cases/01-conversational-agents/SRE-agent/README.md">SRE agent</a>, <a href="https://github.com/aws-samples/sample-nova-sonic-websocket-agentcore">Nova Sonic WebSocket on AgentCore</a>, <a href="https://github.com/aws-samples/sample-vonage-serverless-sonic">Vonage serverless Sonic</a>, <a href="https://docs.aws.amazon.com/solutions/voice-ai-in-app-ordering-using-amazon-bedrock-agentcore/">voice AI in-app ordering</a>, <a href="https://docs.aws.amazon.com/guidance/latest/agentic-vehicle-experience-on-aws/connect-channels.html">agentic vehicle experience</a>, <a href="https://docs.aws.amazon.com/pdfs/prescriptive-guidance/latest/agentic-ai-multitenant/agentic-ai-multitenant.pdf">Prescriptive Guidance: multi-tenant agentic AI</a></li>
+    <li>AWS products: <a href="https://aws.amazon.com/devops-agent/">AWS Ops Agent</a>, <a href="https://kiro.dev/">Kiro</a>, <a href="https://aws.amazon.com/quick/">AWS Quick</a>, <a href="https://aws.amazon.com/about-aws/whats-new/2025/07/ai-agents-tools-aws-marketplace/">AI Agents and Tools in AWS Marketplace</a>, <a href="https://aws.amazon.com/startups/credits/">AWS Activate</a>, <a href="https://aws.amazon.com/bedrock/agentcore/pricing/">AgentCore pricing</a></li>
+    <li>Competitors (read 2026-12-21/22): <a href="https://cloud.google.com/blog/products/ai-machine-learning/the-new-gemini-enterprise-one-platform-for-agent-development">Gemini Enterprise Agent Platform</a>, <a href="https://learn.microsoft.com/en-us/azure/foundry/agents/overview">Microsoft Foundry Agent Service</a>, <a href="https://openai.com/index/introducing-agentkit">OpenAI AgentKit (wind-down note)</a>, <a href="https://openai.com/agent-platform/">OpenAI agent platform</a>, <a href="https://docs.langchain.com/langsmith/deployment">LangSmith Deployment</a>, <a href="https://docs-platform.crewai.com/platform/en/introduction">CrewAI AMP</a>, <a href="https://www.databricks.com/blog/agent-bricks-dais-2026">Databricks Agent Bricks</a>, <a href="https://admin.salesforce.com/blog/2026/build-with-confidence-inside-the-new-agentforce-builder">Agentforce Builder</a>, <a href="https://aws.amazon.com/blogs/machine-learning/reinvent-2026-recap-control-ai-costs-and-govern-agent-fleets-with-amazon-bedrock-agentcore-and-strands/">re:Invent 2026 recap</a>, <a href="https://www.databricks.com/blog/agent-bricks-dais-2026">Agent Bricks at DAIS 2026</a>, <a href="https://docs.databricks.com/aws/en/generative-ai/external-models/">Databricks external models</a>, <a href="https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents">Snowflake Cortex Agents</a>, <a href="https://docs.snowflake.com/en/user-guide/snowflake-cortex/snowflake-intelligence">Snowflake CoWork</a>, <a href="https://platform.claude.com/docs/en/managed-agents/amazon-bedrock">Claude Managed Agents on Bedrock</a></li>
+    <li>Customer stories: <a href="https://aws.amazon.com/solutions/case-studies/cox-auto-case-study/">Cox Automotive</a>, <a href="https://aws.amazon.com/solutions/case-studies/richdataco-case-study/">RDC.AI</a>, <a href="https://aws.amazon.com/solutions/case-studies/bnbchain/">BNB Chain</a>, <a href="https://aws.amazon.com/solutions/case-studies/omnichat/">Omnichat</a>, <a href="https://aws.amazon.com/blogs/machine-learning/multi-agent-social-intelligence-with-strands-agents-and-amazon-bedrock/">Thrad.ai</a>, <a href="https://aws.amazon.com/blogs/machine-learning/evaluating-ai-agents-a-production-blueprint-with-strands-and-agentcore/">Motorway</a>, <a href="https://aws.amazon.com/blogs/aws/amazon-bedrock-agentcore-adds-quality-evaluations-and-policy-controls-for-deploying-trusted-ai-agents/">PGA TOUR (AgentCore launch post)</a></li>
+    <li>Claude: <a href="https://platform.claude.com/docs/en/build-with-claude/structured-outputs">structured outputs</a>, <a href="https://platform.claude.com/docs/en/build-with-claude/structured-outputs/later-models">later models</a>, <a href="https://platform.claude.com/docs/en/build-with-claude/structured-outputs/output-that-never-matches">output that never matches</a>, <a href="https://platform.claude.com/docs/en/build-with-claude/structured-outputs/extract-data">extracting data</a>, <a href="https://platform.claude.com/docs/en/build-with-claude/batch-processing">Message Batches</a></li>
+    <li>Business: <a href="https://docs.aws.amazon.com/wellarchitected/latest/responsible-ai-lens/responsible-ai-lens.html">Well-Architected Responsible AI Lens</a>, <a href="https://aws.amazon.com/cloud-adoption-framework/">AWS Cloud Adoption Framework</a>, <a href="https://docs.aws.amazon.com/aws-certification/latest/ai-business-strategist-01/ai-business-strategist-01.html">AIB-C01 exam guide</a>; research notes in <code>research/08</code>, <code>research/09</code> and <code>research/11-day8-verify.md</code> with every URL</li>
+  </ul></div>
+</section>

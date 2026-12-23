@@ -1,0 +1,21 @@
+[
+ ["d10-01-top.png", "day10.html", "", "1440,900"],
+ ["d10-02-families.png", "day10.html", "el=dg-d10families&n=4", "1440,900"],
+ ["d10-03-layers.png", "day10.html", "el=a-d10layers&n=14", "1440,900"],
+ ["d10-04-rosetta.png", "day10.html", "el=w-d10rosetta", "1440,900"],
+ ["d10-05-rosetta-dark.png", "day10.html", "el=w-d10rosetta&dark=1", "1440,900"],
+ ["d10-06-foundry-hosted.png", "day10.html", "el=dg-d10foundry&slot=ftype:hosted&n=7", "1440,900"],
+ ["d10-07-renames.png", "day10.html", "el=a-d10renames&n=8", "1440,900"],
+ ["d10-08-coexist-dbx.png", "day10.html", "el=dg-d10coexist&slot=dp:dbx&n=5", "1440,900"],
+ ["d10-09-coexist-snow-dark.png", "day10.html", "el=dg-d10coexist&slot=dp:snow&n=4&dark=1&adark=1", "1440,900"],
+ ["d10-10-coexist-none.png", "day10.html", "el=dg-d10coexist&slot=dp:none&n=5", "1440,900"],
+ ["d10-11-mcpbridge.png", "day10.html", "el=a-d10mcpbridge&n=8", "1440,900"],
+ ["d10-12-claude-cma.png", "day10.html", "el=dg-d10claude&slot=cpath:cma&n=5", "1440,900"],
+ ["d10-13-claude-cpaws-dark.png", "day10.html", "el=dg-d10claude&slot=cpath:cpaws&n=3&dark=1&adark=1", "1440,900"],
+ ["d10-14-choose.png", "day10.html", "el=w-d10choose&click=[data-q=q2][data-o=b]", "1440,900"],
+ ["d10-15-claims.png", "day10.html", "el=w-d10claims&click=[data-k=old]", "1440,900"],
+ ["d10-16-870-families.png", "day10.html", "el=dg-d10families&n=2", "870,900"],
+ ["d10-17-870-rosetta.png", "day10.html", "el=w-d10rosetta", "870,900"],
+ ["d10-18-phone-rosetta.png", "day10.html", "el=w-d10rosetta", "390,844"],
+ ["d10-19-phone-layers.png", "day10.html", "el=a-d10layers&n=14&dark=1", "390,844"]
+]

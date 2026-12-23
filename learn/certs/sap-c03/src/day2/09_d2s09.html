@@ -1,0 +1,107 @@
+<!-- ================= D2S09 POST-QUANTUM CRYPTOGRAPHY ================= -->
+<section class="sec" id="d2s09" data-title="Post-quantum cryptography" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Post-quantum cryptography: hybrid TLS, ML-KEM, ML-DSA and a migration plan</h2><span class="meta">15 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a future quantum computer threatens <b>public-key</b> cryptography, not AES-256, so you protect recorded traffic now with <b>hybrid ECDH + ML-KEM key exchange in TLS 1.3</b>, and long-lived roots of trust with <b>ML-DSA signatures</b> in KMS or Private CA.</p>
+  <h3>Why it matters</h3>
+  <p>Post-quantum cryptography is a new skill in SAP-C03 <span class="chip new">C03 new</span>. No quantum computer today can break the public-key algorithms in use, and AWS says so. The risk is that an attacker <b>records encrypted traffic now</b> and decrypts it later. If your data must stay secret for 10 or more years (health records, financial data, state secrets), the clock is already running. Exam questions ask what to switch on first and where AWS offers it.</p>
+
+  <h3>What breaks and what does not</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="10" y="20" width="56" height="56" rx="8" style="fill:#DD344C"/><text x="38" y="53" class="w" text-anchor="middle" style="font-size:12px">ECDH</text><rect x="84" y="20" width="56" height="56" rx="8" style="fill:#DD344C"/><text x="112" y="53" class="w" text-anchor="middle" style="font-size:12px">RSA</text></svg></div><div><h4>At risk: public-key crypto</h4><p>Key exchange (RSA, ECDH) and signatures (RSA, ECDSA) rest on math that a large enough quantum computer could solve.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="35" y="20" width="80" height="56" rx="8" style="fill:#7AA116"/><text x="75" y="53" class="w" text-anchor="middle" style="font-size:12px">AES-256</text></svg></div><div><h4>Not at risk: 256-bit symmetric</h4><p>AWS states that 256-bit symmetric encryption needs no change. Data at rest in AWS is not re-encrypted. The weak spot is how the symmetric key was <b>agreed</b>.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96"><rect x="14" y="34" width="44" height="28" rx="5" class="bx"/><text x="36" y="52" text-anchor="middle" class="m" style="font-size:10px">2026</text><line class="ln" x1="58" y1="48" x2="92" y2="48" marker-end="url(#va)"/><rect x="94" y="34" width="44" height="28" rx="5" class="bx"/><text x="116" y="52" text-anchor="middle" class="m" style="font-size:10px">20XX</text></svg></div><div><h4>Harvest now, decrypt later</h4><p>Record the TLS handshake and ciphertext today; break the key exchange when a quantum computer exists; read everything. <b>Retroactive</b>.</p></div></div>
+  </div>
+  <div class="cmp">
+    <div><h4>Key exchange risk</h4><ul>
+      <li>Hits <b>confidentiality</b>, and it is retroactive: traffic captured today is exposed later.</li>
+      <li>Fix: post-quantum key exchange <b>now</b>, before the data is recorded.</li>
+    </ul></div>
+    <div><h4>Signature risk</h4><ul>
+      <li>Hits <b>authenticity</b>: an attacker with a quantum computer could forge signatures from then on.</li>
+      <li>Not retroactive for a TLS session already finished. Urgent for <b>long-lived roots of trust</b>: firmware, code and document signing keys burned into devices for 10+ years.</li>
+    </ul></div>
+  </div>
+
+  <h3>The NIST standards (13 Aug 2024)</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Standard</th><th>Algorithm</th><th>Job</th><th>Parameter sets</th></tr>
+    <tr><td>FIPS 203</td><td><b>ML-KEM</b> (was CRYSTALS-Kyber)</td><td>Key encapsulation: two parties establish a shared secret</td><td>ML-KEM-512, 768, 1024 (stronger and slower in that order)</td></tr>
+    <tr><td>FIPS 204</td><td><b>ML-DSA</b> (was CRYSTALS-Dilithium)</td><td>Digital signatures</td><td>ML-DSA-44, 65, 87</td></tr>
+    <tr><td>FIPS 205</td><td>SLH-DSA (was SPHINCS+)</td><td>Hash-based signatures, a backup family</td><td>Not used by AWS services in this guide</td></tr>
+  </table></div>
+  <p>A <b>KEM</b> works differently from Diffie-Hellman: one side uses the other's public key to <b>encapsulate</b> a random secret into a ciphertext; only the private key holder can <b>decapsulate</b> it.</p>
+
+  <h3>Hybrid key exchange in TLS 1.3</h3>
+  <p>AWS does not swap proven ECDH for the newer ML-KEM; it uses both. In <b>hybrid</b> key exchange the client sends both an ECDH share and an ML-KEM share in one TLS 1.3 key-share group, for example <b>X25519MLKEM768</b>. Both secrets feed the session key, so an attacker must break <b>both</b>.</p>
+  <ul>
+    <li><b>TLS 1.3 only.</b> In TLS 1.2 the key exchange is fixed by the cipher suite and there is no hybrid group. Moving to TLS 1.3 is step zero.</li>
+    <li><b>Certificates do not change.</b> Your existing RSA or ECDSA certificate still authenticates the server; ML-KEM only protects the key agreement.</li>
+    <li><b>Both ends must support it.</b> If the client does not offer a hybrid group, the PQ policies fall back to classical TLS 1.3 or 1.2, so turning them on does not break old clients.</li>
+  </ul>
+  <div class="anim" id="a-d2s09-hndl"></div>
+
+  <h3>Where AWS offers it</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Where</th><th>What</th><th>Since</th></tr>
+    <tr><td>KMS, ACM and Secrets Manager endpoints</td><td>Hybrid ML-KEM key agreement on non-FIPS endpoints when the client offers it. Secrets Manager Agent 2.0 and later turn it on by default.</td><td>Apr 2025</td></tr>
+    <tr><td>CloudFront</td><td>Hybrid groups (X25519MLKEM768, SecP256r1MLKEM768) on <b>all viewer TLS policies</b>, TLS 1.3 connections only. Nothing to configure.</td><td>Sep 2025</td></tr>
+    <tr><td>ALB and NLB</td><td>PQ policies; <b>ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09</b> (or its FIPS twin) is recommended and is the console default. CLI, CloudFormation and CDK still default to ELBSecurityPolicy-2016-08 (Day 2, Certificates, TLS and HSMs).</td><td>Nov 2025</td></tr>
+    <tr><td>API Gateway</td><td>Policies with PQ in the name, such as SecurityPolicy_TLS13_1_2_PQ_2025_09.</td><td>Nov 2025</td></tr>
+    <tr><td>ALB, CNSA 2.0</td><td>Interop policies with ML-KEM-1024 for US national security systems.</td><td>Nov 2026</td></tr>
+    <tr><td>s2n-tls and AWS-LC</td><td>AWS's open-source TLS implementation and crypto library; they carry ML-KEM into AWS endpoints and into your own clients and servers.</td><td>Open source</td></tr>
+  </table></div>
+
+  <h3>Post-quantum keys you can use</h3>
+  <div class="cmp">
+    <div><h4>KMS ML-DSA signing keys (Jun 2025)</h4><ul>
+      <li>Key specs <b>ML_DSA_44, ML_DSA_65, ML_DSA_87</b>; signing algorithm ML_DSA_SHAKE_256; same CreateKey, Sign and Verify APIs, key policies and CloudTrail as other asymmetric keys.</li>
+      <li>Raw messages up to 4 KB; larger ones are pre-hashed into a 64-byte <b>external mu</b>.</li>
+      <li>Use for <b>firmware and code signing</b> and documents whose signatures must stay valid for years.</li>
+    </ul></div>
+    <div><h4>KMS ML-KEM keys <span class="chip chg">Oct 2026</span></h4><ul>
+      <li>Key specs ML_KEM_512, 768, 1024; key usage ENCAPSULATE_DECAPSULATE.</li>
+      <li>A partner encapsulates with your public key (GetPublicKey); you call <b>Decapsulate</b> in KMS to recover the 32-byte shared secret. The private key never leaves KMS HSMs.</li>
+      <li>For application-level key establishment outside TLS. Recent: know it exists.</li>
+    </ul></div>
+  </div>
+  <ul>
+    <li><b>AWS Private CA</b> issues <b>ML-DSA certificates</b> (key algorithms ML_DSA_44/65/87, Nov 2025) for private PKI where you control both client and server. Public certificates stay classical until the CA/Browser Forum defines PQ certificates.</li>
+    <li><b>CloudHSM</b> supports ML-DSA through its CLI, PKCS #11 and JCE.</li>
+  </ul>
+
+  <h3>A migration strategy</h3>
+  <ol>
+    <li><b>Inventory</b> every place you use public-key crypto: TLS endpoints, VPNs, SSH, signing keys, certificates, libraries.</li>
+    <li><b>Build crypto agility</b>: be able to ship new SDK, library and TLS versions quickly, and keep algorithm choices in configuration, not code.</li>
+    <li><b>TLS 1.3 everywhere</b>, then <b>PQ key exchange first</b> on paths that cross untrusted networks: switch ALB, NLB and API Gateway to PQ policies; CloudFront already has it.</li>
+    <li><b>Long-lived data first</b>: order by how long data must stay secret, not by traffic volume.</li>
+    <li><b>Then signatures</b>: new long-lived roots of trust (firmware, code) on ML-DSA in KMS; private PKI on Private CA ML-DSA; session certificates last, as standards settle.</li>
+  </ol>
+  <div data-opt="Deep dive: AWS's four workstreams and why the order makes sense">
+    <p>AWS published its own migration plan as four parallel workstreams: (1) inventory, standards and testing; (2) PQ key agreement on public AWS endpoints, for long-term confidentiality of data sent to AWS; (3) PQ signatures in crypto services for long-lived roots of trust (ML-DSA in KMS); (4) PQ signatures for session authentication, such as server and client certificates, which waits for industry standards and interoperability testing.</p>
+    <p>The order follows the risk. Workstream 2 protects against harvest now, decrypt later, which is already happening in principle. Workstream 3 matters for devices that ship today and run unpatched for a decade. Workstream 4 is last because a TLS client must validate PQ signatures in every certificate of a chain, and browsers and CAs must agree on formats first. Private CA could move earlier because private PKI is not bound by CA/Browser Forum rules.</p>
+    <p>In Dec 2026 AWS added a note to that plan about a new research paper on quantum algorithms for lattice problems: AWS says it gives no practical way to break the NIST algorithms and does not change its strategy. This is why the hybrid design matters: ECDH still protects you if a lattice weakness ever appears.</p>
+  </div>
+  <div class="callout tip"><b class="h">Design tip</b>Turning on a PQ policy on ALB or NLB is low risk because the recommended policy still accepts TLS 1.2 and classical TLS 1.3 clients. The real work is on the clients: they need a TLS library that offers the hybrid groups.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Quantum computers break AES, so re-encrypt S3." AWS does not re-encrypt data at rest; 256-bit symmetric keys are considered safe.</li>
+    <li>"PQ TLS needs new certificates." Hybrid key exchange works with your current RSA or ECDSA certificates.</li>
+    <li>"Signatures need to be fixed first." Key exchange comes first, because only it is exposed retroactively.</li>
+    <li>"A PQ policy works with TLS 1.2." Hybrid groups exist only in TLS 1.3.</li>
+    <li>"Use ML-KEM alone." AWS uses hybrid ECDH plus ML-KEM, so both must be broken.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "harvest now, decrypt later", "data must stay confidential for 20 years" = PQ TLS policy (hybrid ML-KEM) on ALB, NLB, API Gateway; CloudFront already has it. "Firmware signed for devices that live 15 years" = KMS ML-DSA key. "Private PKI quantum-safe" = Private CA ML-DSA.</li>
+    <li><b>Usual distractors:</b> re-encrypting data at rest, a bigger RSA key, ML-DSA for confidentiality, ML-KEM for signing, a PQ policy while clients still speak TLS 1.2 only.</li>
+    <li><b>Deciding detail:</b> confidentiality of traffic = KEM (ML-KEM, in TLS); authenticity = signatures (ML-DSA).</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Does a PQ policy slow down my load balancer?</dt><dd>The hybrid key share makes the handshake messages larger; only the handshake changes, and the data still flows over AES. Test your clients, but AWS has made the PQ policy the console default.</dd>
+    <dt>My traffic goes over Direct Connect or inside a VPC. Do I need this?</dt><dd>AWS starts with paths over untrusted networks such as the internet. Private paths are lower priority, but your inventory should still record them.</dd>
+    <dt>Can I sign with ML-DSA today and verify on old devices?</dt><dd>Only if the device firmware has ML-DSA verification code. That is why new devices need it before they ship.</dd>
+    <dt>Is the FIPS endpoint of KMS post-quantum?</dt><dd>The Apr 2025 hybrid ML-KEM support was for non-FIPS endpoints of KMS, ACM and Secrets Manager. For load balancers there are separate FIPS-PQ policies.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: explain "harvest now, decrypt later" and why hybrid ML-KEM in TLS 1.3 stops it, in 60 seconds.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>TLS protects data with a symmetric key such as AES-256, which quantum computers are not expected to break. But that key is agreed with public-key crypto such as ECDH, and a future quantum computer could solve ECDH. So an attacker can record the handshake and the ciphertext today and decrypt it years later. Hybrid key exchange sends an ECDH share and an ML-KEM share together in TLS 1.3 and derives the session key from both secrets. ML-KEM is designed to resist quantum attacks, and ECDH still protects you if ML-KEM has a flaw; the attacker must break both. The certificate does not need to change. On AWS, CloudFront does it already; for ALB, NLB and API Gateway you choose a PQ security policy.</div></div>
+  <div class="quiz" data-q="d2s09"></div>
+</section>

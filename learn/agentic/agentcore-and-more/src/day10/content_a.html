@@ -1,0 +1,162 @@
+<!-- ================= D10S1 WHY A MENTAL MAP ================= -->
+<section class="sec" id="d10s1" data-lv="l100">
+  <div class="sec-h"><span class="lv l100">L100</span><h2>Why a mental map</h2><span class="meta">8 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every agent platform solves the same dozen problems with different names, so if you learn the layers once and keep a dated <span class="g" data-g="layermap">layer map</span> of who calls what by which name, you can place any product a customer mentions in under a minute.</p>
+
+  <div class="callout tip"><b class="h">Builds on</b>This deep dive extends <a href="day8.html#d8s7">Competitive landscape</a> (Day 8), which compared platforms on six columns and listed the 2026 renames, and <a href="day8.html#d8s11">Business value (AIB-C01 lens)</a> (Day 8) for build, buy or partner. It also uses <a href="day1.html#d1s7">Beyond Bedrock: other providers</a> (Day 1), <a href="day5.html#d5s1">AgentCore in one picture</a> (Day 5) and <a href="day6.html#d6s9">Putting the platform together</a> (Day 6). Day 8 answered "which is better"; this deep dive answers "what is the same thing called over there, and how does it work with AWS".</div>
+
+  <h3 id="planh">Plan for this deep dive</h3>
+  <div class="tw"><table class="t" id="plan"></table></div>
+
+  <h3>Four families of agent platform</h3>
+  <div class="vgrid">
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="10" y="14" width="40" height="66" rx="5"/><rect class="bx" x="55" y="14" width="40" height="66" rx="5"/><rect class="bx" x="100" y="14" width="40" height="66" rx="5"/><text x="30" y="50" text-anchor="middle" font-size="8">AWS</text><text x="75" y="50" text-anchor="middle" font-size="8">Azure</text><text x="120" y="50" text-anchor="middle" font-size="8">Google</text><text x="75" y="92" text-anchor="middle" class="m" font-size="8">models + runtime + identity</text></svg></div><div><h4>Hyperscaler platforms</h4><p>AWS (Bedrock and AgentCore), Microsoft Foundry, Google's Gemini Enterprise Agent Platform. Broadest layer coverage; identity comes from the cloud's own directory and IAM.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><ellipse cx="75" cy="26" rx="40" ry="10" class="bx"/><rect class="bx" x="35" y="26" width="80" height="44" rx="0"/><ellipse cx="75" cy="70" rx="40" ry="10" class="bx"/><text x="75" y="52" text-anchor="middle" font-size="8.5">governed data</text><text x="75" y="92" text-anchor="middle" class="m" font-size="8">agents next to the tables</text></svg></div><div><h4>Data platforms</h4><p>Databricks (Agent Bricks) and Snowflake (Cortex Agents). Agents live where the governed data already is; both run on AWS and both expose data to outside agents through MCP.</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><circle cx="75" cy="44" r="24" style="fill:#ff9900"/><text x="75" y="48" text-anchor="middle" font-size="8.5" font-weight="700">model</text><rect class="bx" x="12" y="20" width="30" height="16" rx="3"/><text x="27" y="31" text-anchor="middle" font-size="7">API</text><rect class="bx" x="108" y="20" width="30" height="16" rx="3"/><text x="123" y="31" text-anchor="middle" font-size="7">SDK</text><rect class="bx" x="60" y="76" width="30" height="16" rx="3"/><text x="75" y="87" text-anchor="middle" font-size="7">harness</text></svg></div><div><h4>Model labs as platforms</h4><p>OpenAI and Anthropic now sell more than tokens: managed harnesses, agent SDKs and tool runtimes. Both are also reachable through AWS (Day 1).</p></div></div>
+    <div class="vcard"><div class="vpic"><svg viewBox="0 0 150 96" aria-hidden="true"><rect class="bx" x="14" y="14" width="122" height="62" rx="6"/><rect x="22" y="22" width="40" height="10" rx="2" style="fill:#2d6be0"/><rect x="22" y="38" width="106" height="6" rx="2" class="bx"/><rect x="22" y="50" width="80" height="6" rx="2" class="bx"/><rect x="22" y="62" width="94" height="6" rx="2" class="bx"/><text x="75" y="92" text-anchor="middle" class="m" font-size="8">agents inside an app</text></svg></div><div><h4>SaaS agent platforms</h4><p>Salesforce Agentforce, ServiceNow, Microsoft Copilot Studio. Agents that work inside one business application and its data. A different buying decision from "agents in our product".</p></div></div>
+  </div>
+
+  <div id="dg-d10families"></div>
+
+  <h3>How to use the map</h3>
+  <ol>
+    <li><b>Name the layer.</b> When a customer says "we use Model Armor", ask which layer it sits in (guardrails) before you compare anything.</li>
+    <li><b>Find the AWS counterpart.</b> Bedrock Guardrails, plus AgentCore Policy for tool calls (Day 6).</li>
+    <li><b>Ask what they keep.</b> Most startups keep their data platform and add agents; very few replace one platform with another in one step.</li>
+    <li><b>Check the date.</b> Every competitor fact on this page was read on the vendor's own docs or blog and is stated as of Dec 2026. Re-check anything older than a quarter before you quote it.</li>
+  </ol>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Every platform covers every layer."</b> Coverage differs. A data platform may have no edge identity story for end users; a SaaS platform may have no runtime for your own code.</li>
+    <li><b>"Same name, same thing."</b> "Agent Runtime" is a Google product, a Microsoft component and a Databricks product. "AgentKit" was an OpenAI bundle and is also a Databricks durability library. Map by function, not by name.</li>
+    <li><b>"Comparing platforms means picking one."</b> At startups the common answer is coexistence: the data platform stays, the agents run on AWS and call it as a tool.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: opening a platform conversation</summary><div class="in"><p>"Every vendor now sells an agent platform, and they all solve the same problems: which model, where the loop runs, how it reaches tools, who the agent acts as, what it remembers, how you keep it safe and how you see what it did. Let's put what you already run on that map first. Then we can see which gaps AWS fills and which pieces you keep."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Is this a feature-by-feature scorecard?</dt><dd>No. It is a translation table. Scorecards go stale in weeks and invite arguments; a layer map with sources helps the customer decide.</dd>
+    <dt>Why include SaaS platforms at all?</dt><dd>Because the customer's sales or support team may already be piloting Agentforce or Copilot Studio, and your agent may need to call theirs, or be called by it, over A2A or MCP.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name the four families of agent platform and one example of each, in 30 seconds.</p><textarea placeholder="Type or say it..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Hyperscaler platforms (AWS Bedrock and AgentCore, Microsoft Foundry, Google Gemini Enterprise Agent Platform); data platforms (Databricks Agent Bricks, Snowflake Cortex Agents); model labs selling platforms (OpenAI Agents API and SDK, Anthropic Claude Managed Agents); SaaS agent platforms (Salesforce Agentforce, ServiceNow, Microsoft Copilot Studio).</div></div>
+  <div class="quiz" data-q="d10s1"></div>
+</section>
+
+<!-- ================= D10S2 THE LAYERS TO COMPARE ================= -->
+<section class="sec" id="d10s2" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>The layers to compare</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> compare platforms on 13 layers, from model access at the bottom to pricing at the top, and for each layer ask two things: what is the product called there, and can the customer bring their own.</p>
+
+  <div class="anim" id="a-d10layers"></div>
+
+  <h3>The 13 layers and the AWS answer</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Layer</th><th>The question it answers</th><th>On AWS (Days 1-7)</th></tr>
+    <tr><td class="nw">1 Model access</td><td>Which models, through which API, with which quotas?</td><td>Amazon Bedrock (Converse, Messages, OpenAI-compatible endpoints), cross-Region inference</td></tr>
+    <tr><td class="nw">2 Agent framework / SDK</td><td>Where is the loop written?</td><td><span class="g" data-g="strands">Strands</span>; or any framework (LangGraph, CrewAI, ADK, OpenAI Agents SDK)</td></tr>
+    <tr><td class="nw">3 Managed runtime / harness</td><td>Who runs the loop, scales it and isolates sessions?</td><td>AgentCore Runtime (microVM per session) and AgentCore <span class="g" data-g="harness">Harness</span></td></tr>
+    <tr><td class="nw">4 Tool gateway / MCP</td><td>How does the agent reach APIs and MCP servers?</td><td>AgentCore Gateway (MCP, HTTP and inference targets)</td></tr>
+    <tr><td class="nw">5 Identity for agents</td><td>Who is the user, who is the agent, how does it get tokens?</td><td>AgentCore Identity (Cognito, Okta, Entra ID; token vault; on-behalf-of)</td></tr>
+    <tr><td class="nw">6 Memory</td><td>What does it remember across sessions?</td><td>AgentCore Memory (short-term events, long-term records)</td></tr>
+    <tr><td class="nw">7 Knowledge / RAG / vectors</td><td>Where do documents and embeddings live?</td><td>Bedrock Knowledge Bases, S3 Vectors, OpenSearch, Aurora</td></tr>
+    <tr><td class="nw">8 Guardrails / safety</td><td>What blocks bad input, output and tool calls?</td><td>Bedrock Guardrails; AgentCore Policy on tool calls</td></tr>
+    <tr><td class="nw">9 Evaluation</td><td>Is it good, and did the last change make it worse?</td><td>AgentCore Evaluations (built-in and custom evaluators)</td></tr>
+    <tr><td class="nw">10 Observability</td><td>What did it do, step by step?</td><td>AgentCore Observability (OTEL into CloudWatch)</td></tr>
+    <tr><td class="nw">11 Governance / registry</td><td>Which agents and tools exist, and who may use them?</td><td><span class="g" data-g="agentregistry">AWS Agent Registry</span>, IAM, Organizations</td></tr>
+    <tr><td class="nw">12 Data platform integration</td><td>How does it reach the governed data the company already has?</td><td>Gateway targets, Athena and Glue, Redshift, partner MCP servers</td></tr>
+    <tr><td class="nw">13 Pricing model</td><td>What is metered, and who sends the bill?</td><td>Consumption: tokens, Runtime vCPU-hours and GB-hours (no CPU charge in I/O wait), Gateway calls</td></tr>
+  </table></div>
+
+  <div id="w-d10rosetta"></div>
+  <p class="small">The matrix above filters by layer and vendor. Every cell carries its source and the date it was read (2026-12-22). Cells marked "not checked" were not verified and must not be quoted.</p>
+
+  <h3>Two questions per layer</h3>
+  <div class="two">
+    <div><h4>What is it called there?</h4><p>Names collide. Google, Microsoft and Databricks each have something called "Agent Runtime". Microsoft and Google both have an "Agent Registry" or a registry inside their directory. Say the function first ("the managed host for the loop"), then the name.</p></div>
+    <div><h4>Can they bring their own?</h4><p>The useful difference between platforms is often how open each layer is. AgentCore lets you bring any framework and any model to Runtime and use each service on its own. Foundry, Agent Bricks and Google's platform all now say "any framework" too, as of Dec 2026, so check per layer rather than per vendor.</p></div>
+  </div>
+
+  <div class="opt-blk" data-t="Vocabulary decoder: one concept, many names" data-min="5">
+    <div class="tw"><table class="t">
+      <tr><th class="nw">Concept</th><th>AWS</th><th>Microsoft</th><th>Google</th><th>Databricks</th><th>Snowflake</th></tr>
+      <tr><td class="nw">Managed host for the loop</td><td>AgentCore Runtime</td><td>Agent Runtime (hosted agents)</td><td>Agent Runtime</td><td>Agent Runtime on Databricks Apps</td><td>Cortex Agents (Snowflake runs the loop)</td></tr>
+      <tr><td class="nw">Config-only agent</td><td>AgentCore Harness</td><td>Prompt agent</td><td>Managed Agents API; Studio</td><td>Genie Agents (no code)</td><td>Agent object (SQL or Snowsight)</td></tr>
+      <tr><td class="nw">One front door for tools</td><td>AgentCore Gateway</td><td>Toolboxes (managed MCP endpoint); APIM AI gateway</td><td>Agent Gateway</td><td>Unity AI Gateway</td><td>Snowflake-managed MCP server</td></tr>
+      <tr><td class="nw">Agent identity</td><td>AgentCore Identity, IAM</td><td>Microsoft Entra identity</td><td>Agent Identity</td><td>Unity Catalog permissions</td><td>Snowflake roles and privileges</td></tr>
+      <tr><td class="nw">Catalog of agents and tools</td><td>AWS Agent Registry</td><td>Entra Agent Registry</td><td>Agent Registry</td><td>Unity Catalog registry</td><td>Schema-level agent objects</td></tr>
+      <tr><td class="nw">Long-term memory</td><td>AgentCore Memory</td><td>Memory (preview)</td><td>Memory Bank</td><td>Agent memory (Lakebase)</td><td>User memory in Snowflake CoWork</td></tr>
+      <tr><td class="nw">Retrieval</td><td>Knowledge Bases, S3 Vectors</td><td>Foundry IQ (Azure AI Search)</td><td>RAG Engine, Vector Search</td><td>AI Search</td><td>Cortex Search</td></tr>
+      <tr><td class="nw">Safety filter</td><td>Bedrock Guardrails</td><td>Foundry guardrails (Azure AI Content Safety)</td><td>Model Armor</td><td>Unity Gateway guardrails</td><td>not checked</td></tr>
+    </table></div>
+    <p class="small">All names as of Dec 2026 from each vendor's docs (sources at the end of the page).</p>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Observability and evaluation are one layer."</b> Tracing tells you what happened; evaluation scores whether it was good. Most platforms ship both, but separately (AgentCore Observability and Evaluations; MLflow tracing and evaluation; Foundry observability and evaluations).</li>
+    <li><b>"Guardrails cover tool calls."</b> Content filters check text. Deciding whether a tool call is allowed is a policy layer: AgentCore Policy on AWS, Foundry's tool-call intervention point (preview), Google's Agent Gateway, Databricks contextual policies.</li>
+    <li><b>"Pricing is a footnote."</b> It decides architecture. Token-metered orchestration, credits, seats and vCPU-hours push different designs.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: the layer walk</summary><div class="in"><p>"Let's go up the stack. Models at the bottom, then the framework where your loop is written, then who runs it, how it reaches tools, who it acts as, what it remembers, where your documents are, what keeps it safe, how you test it, how you see it, who governs it, how it reaches your data platform, and what you pay for. For each one, tell me what you use now. Gaps are where we start."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Which layers matter most for a startup?</dt><dd>Usually model access, runtime, identity and pricing. Governance and registry matter once there are more than a handful of agents or an enterprise buyer asks.</dd>
+    <dt>Is MCP a layer?</dt><dd>MCP is a protocol used at the tool gateway layer, and A2A between agents (Day 4). Every platform on this page supports MCP in some form as of Dec 2026.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: list the 13 layers from bottom to top and give the AWS answer for any four.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Model access, framework or SDK, managed runtime or harness, tool gateway and MCP, identity for agents, memory, knowledge and vectors, guardrails, evaluation, observability, governance and registry, data platform integration, pricing model. AWS: Bedrock for models, Strands or any framework, AgentCore Runtime and Harness, AgentCore Gateway, AgentCore Identity, AgentCore Memory, Knowledge Bases and S3 Vectors, Bedrock Guardrails plus AgentCore Policy, AgentCore Evaluations, AgentCore Observability, AWS Agent Registry, consumption pricing.</div></div>
+  <div class="quiz" data-q="d10s2"></div>
+</section>
+
+<!-- ================= D10S3 MICROSOFT FOUNDRY ================= -->
+<section class="sec" id="d10s3" data-lv="l200">
+  <div class="sec-h"><span class="lv l200">L200</span><h2>Microsoft Azure AI Foundry</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> <span class="g" data-g="msfoundry">Microsoft Foundry</span> (the new name of Azure AI Foundry) offers prompt agents, voice agents and hosted container agents in Foundry Agent Service, the open-source Microsoft Agent Framework, guardrails built on Azure AI Content Safety and an AI gateway in API Management, all tied to Microsoft Entra identity.</p>
+
+  <div class="callout mis"><b class="h">Name check <span class="chip chg">Changed 2026</span></b>The customer may still say "Azure AI Foundry" or "Azure OpenAI". Microsoft's docs now say <b>Microsoft Foundry</b>; Azure OpenAI models are part of the Foundry model catalog. Foundry RBAC roles were renamed too (Azure AI User became Foundry User).</div>
+
+  <h3>Foundry Agent Service, as of Dec 2026</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Piece</th><th>What Microsoft's docs say</th><th>Closest AWS piece</th></tr>
+    <tr><td class="nw">Prompt agent</td><td>Instructions, a model and tools; Foundry runs it with no code or infrastructure</td><td>AgentCore Harness</td></tr>
+    <tr><td class="nw">Voice-based prompt agent</td><td>Prompt agent with a real-time voice experience through Voice Live</td><td>Nova Sonic on Runtime (Day 8)</td></tr>
+    <tr><td class="nw">Hosted agent</td><td>Your own code and framework as a container; managed endpoint, scaling and identity</td><td>AgentCore Runtime</td></tr>
+    <tr><td class="nw">Responses API from elsewhere</td><td>Use Foundry models and tools from an agent you already run, with no agent resource</td><td>Bedrock model APIs from your own compute</td></tr>
+    <tr><td class="nw">Toolboxes</td><td>Curate web search, file search, code interpreter, MCP servers and OpenAPI tools once; share them through one managed MCP endpoint with central auth, governance and versioning</td><td>AgentCore Gateway</td></tr>
+    <tr><td class="nw">Identity and security</td><td>Microsoft Entra identity, RBAC, content filters, virtual network isolation</td><td>AgentCore Identity, IAM, VPC</td></tr>
+    <tr><td class="nw">Observability</td><td>Tracing, metrics, evaluations, Application Insights</td><td>AgentCore Observability and Evaluations</td></tr>
+    <tr><td class="nw">Optimization <span class="chip prev">Preview</span></td><td>Agent optimizer suggests better instructions, skills, tool descriptions and models</td><td>AgentCore Optimization</td></tr>
+    <tr><td class="nw">Publishing</td><td>Versions and stable endpoints; share to Microsoft Teams, Microsoft Copilot and the Entra Agent Registry</td><td>Runtime endpoints and versions; AWS Agent Registry</td></tr>
+    <tr><td class="nw">Memory <span class="chip prev">Preview</span></td><td>Managed long-term memory: user profile, chat summary and procedural memory; item-level create, read, update, delete; default TTL</td><td>AgentCore Memory (long-term strategies)</td></tr>
+    <tr><td class="nw">Knowledge</td><td>Foundry IQ (Azure AI Search) knowledge bases for curated content; file search tool for user documents</td><td>Bedrock Knowledge Bases</td></tr>
+  </table></div>
+  <p class="small">Source: Microsoft Learn, Foundry Agent Service overview (updated 2026-12-18) and Memory (updated 2026-12-16). Release history (Agent Service GA March 2026, hosted agents GA July-August 2026) is in Day 8.</p>
+
+  <div id="dg-d10foundry"></div>
+
+  <h3>Microsoft Agent Framework</h3>
+  <p>The open-source SDK, in .NET, Python (<code>pip install agent-framework</code>) and Go (<span class="chip prev">Preview</span>, Go 1.26+). Four areas: <b>Agents</b> (tools and MCP; providers include Microsoft Foundry, Anthropic, Azure OpenAI, OpenAI and Ollama), a <b>Harness Agent</b> (planning and todos, context compaction, file access and memory, tool approval, observability), <b>Workflows</b> (functional and graph-based) and <b>Integrations</b>. The Strands counterpart is the SDK plus the Strands harness (Day 2).</p>
+
+  <h3>Guardrails and the AI gateway</h3>
+  <div class="two">
+    <div><h4>Foundry guardrails</h4><p>A guardrail is a named set of controls. Each control names a risk, the intervention points to scan and the action. Four intervention points: user input, tool call <span class="chip prev">Preview</span>, tool response <span class="chip prev">Preview</span> and output. Classifiers come from Azure AI Content Safety. Hosted agents also get network egress controls. Microsoft notes guardrails apply only to agents built in Foundry Agent Service, not to other agents registered in the Foundry Control Plane.</p></div>
+    <div><h4>APIM AI gateway</h4><p>A set of capabilities inside Azure API Management, not a separate product. It fronts OpenAI-style, Anthropic Messages and Vertex AI APIs, MCP servers and A2A agent APIs, with token quotas, load balancing and logging. Microsoft's docs name <b>Amazon Bedrock</b> as a supported non-Microsoft model provider. The AWS counterparts are AgentCore Gateway inference targets and Amazon Bedrock Gateway <span class="chip prev">Gated preview</span>.</p></div>
+  </div>
+
+  <div class="callout aws"><b class="h">How Foundry customers use AWS</b><ul>
+    <li><b>Entra ID stays.</b> AgentCore Runtime and Gateway accept Entra ID JWTs, and Identity's Microsoft provider does on-behalf-of exchange for Microsoft Graph (Day 6). Users keep one sign-in.</li>
+    <li><b>APIM can front Bedrock.</b> A company standardised on APIM can register Bedrock models behind it, per Microsoft's own docs.</li>
+    <li><b>Copilot as a channel.</b> An agent on AgentCore can be the backend; the Microsoft 365 surface is a separate decision (see <a href="#d10s8">SaaS agent platforms</a>).</li>
+  </ul></div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Foundry only runs OpenAI models."</b> Microsoft's docs list GPT-4o, Llama and DeepSeek among catalog models, and the Agent Framework supports Anthropic and Ollama.</li>
+    <li><b>"Microsoft Agent Framework only targets Azure."</b> It is an SDK with several providers; it runs wherever .NET, Python or Go runs.</li>
+    <li><b>"Foundry guardrails are GA for agents."</b> Agent guardrails for content safety in Agent Service are in preview as of Dec 2026; tool call and tool response points are preview.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: a startup selling into Microsoft-heavy enterprises</summary><div class="in"><p>"Your buyers live in Entra ID and Teams; that does not mean your agent has to run in Azure. AgentCore validates Entra tokens at the edge and can exchange them for Graph tokens, so your agent acts as the signed-in user. You keep your AWS bill, your data and your IAM model, and you meet the buyer's identity requirement."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>What is the Foundry equivalent of AgentCore Gateway?</dt><dd>Two candidates: Toolboxes (one managed MCP endpoint for curated tools) and the APIM AI gateway (governs model, MCP and A2A traffic). Ask which one the customer means.</dd>
+    <dt>Does Foundry have per-session isolation like microVMs?</dt><dd>Microsoft's overview names virtual network isolation and managed hosting for hosted agents; it does not describe a microVM per session. Do not claim either way without their docs.</dd>
+    <dt>What does Foundry cost?</dt><dd>Not checked for this page. Point the customer to Microsoft's pricing pages rather than quoting from memory.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: map three Foundry pieces to their AWS counterparts.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Hosted agent maps to AgentCore Runtime (your container, managed scaling and identity). Prompt agent maps to AgentCore Harness (configuration only). Toolboxes map to AgentCore Gateway (one MCP endpoint with central auth). Foundry guardrails map to Bedrock Guardrails plus AgentCore Policy for tool calls. Entra Agent Registry maps to AWS Agent Registry.</div></div>
+  <div class="quiz" data-q="d10s3"></div>
+</section>

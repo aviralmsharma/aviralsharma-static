@@ -1,0 +1,176 @@
+<!-- ================= D2S10 CENTRAL LOGGING AND DETECTION ================= -->
+<section class="sec" id="d2s10" data-title="Central logging and detection" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Central logging and detection: CloudTrail, Config, Security Lake, Security Hub and GuardDuty</h2><span class="meta">25 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> every account sends its <b>evidence</b> (CloudTrail API records, Config resource history) to an immutable bucket in the <b>Log Archive</b> account, while <b>GuardDuty</b> detects threats, <b>Security Hub</b> collects and prioritizes the findings, and the security team runs it all from one <b>Security Tooling</b> account as delegated administrator.</p>
+
+  <h3>Why it matters</h3>
+  <p>With 300 accounts nobody can open each console to ask "who deleted this?" or "are we under attack?". The answer must already sit in one place, protected from the people it is about. Exam stems that say <b>"centralize logs from all accounts"</b>, <b>"member accounts must not be able to disable logging"</b>, <b>"tamper-proof audit trail"</b> or <b>"detect threats across the organization"</b> point here.</p>
+
+  <h3>The pattern: two security accounts</h3>
+  <p>Day 1 (Control Tower) created a <b>Log Archive</b> and an <b>Audit</b> account in the Security OU. The AWS Security Reference Architecture (SRA) gives them clear jobs:</p>
+  <div class="cmp">
+    <div><h4>Log Archive account: the evidence</h4><ul>
+      <li>Receives logs; nobody works here. Storage <b>must be immutable</b>.</li>
+      <li>Holds the org trail, Config and (if used) Security Lake buckets.</li>
+    </ul></div>
+    <div><h4>Security Tooling account (Control Tower: "Audit")</h4><ul>
+      <li>Where security operators detect, investigate and respond.</li>
+      <li><b>Delegated administrator</b> for GuardDuty, Security Hub, CSPM, Config, CloudTrail and more.</li>
+    </ul></div>
+  </div>
+  <p>Splitting them is <b>separation of duties</b>: the team that reads and acts on findings cannot rewrite the evidence, and the management account stays almost empty.</p>
+  <div class="arch"><svg viewBox="0 0 900 380" role="img" aria-label="Reference pattern: workload accounts send logs to the Log Archive account and findings to the Security Tooling account">
+    <rect x="8" y="8" width="884" height="364" rx="10" style="fill:none;stroke:#CD2264;stroke-width:2"/>
+    <text x="22" y="28">AWS Organizations</text>
+    <rect x="30" y="44" width="200" height="56" rx="8" style="fill:#E7157B"/><text class="w" x="130" y="67" text-anchor="middle">Management account</text><text class="w" x="130" y="87" text-anchor="middle">only delegates admins</text>
+    <rect class="bx" x="30" y="118" width="200" height="238" rx="8"/><text x="42" y="138">Workload accounts (x300)</text>
+    <rect x="46" y="150" width="168" height="46" rx="6" style="fill:#E7157B"/><text class="w" x="130" y="170" text-anchor="middle">CloudTrail events</text><text class="w" x="130" y="187" text-anchor="middle">Config recorder</text>
+    <rect x="46" y="206" width="168" height="44" rx="6" style="fill:#DD344C"/><text class="w" x="130" y="233" text-anchor="middle">GuardDuty member</text>
+    <rect x="46" y="260" width="168" height="44" rx="6" style="fill:#DD344C"/><text class="w" x="130" y="287" text-anchor="middle">Security Hub member</text>
+    <text class="m" x="130" y="332" text-anchor="middle">every account, every Region</text>
+    <rect class="bx" x="300" y="44" width="262" height="290" rx="8"/><text x="312" y="64">Log Archive account (evidence)</text>
+    <rect x="318" y="78" width="226" height="56" rx="6" style="fill:#7AA116"/><text class="w" x="431" y="101" text-anchor="middle">Org trail bucket</text><text class="w" x="431" y="120" text-anchor="middle">SSE-KMS, Object Lock, digests</text>
+    <rect x="318" y="146" width="226" height="56" rx="6" style="fill:#7AA116"/><text class="w" x="431" y="169" text-anchor="middle">Config bucket</text><text class="w" x="431" y="188" text-anchor="middle">history and snapshots</text>
+    <rect x="318" y="214" width="226" height="56" rx="6" style="fill:#7AA116"/><text class="w" x="431" y="237" text-anchor="middle">Security Lake buckets</text><text class="w" x="431" y="256" text-anchor="middle">OCSF, Parquet, per Region</text>
+    <text class="m" x="431" y="300" text-anchor="middle">write-once, no humans</text>
+    <rect class="bx" x="630" y="44" width="250" height="306" rx="8"/><text x="642" y="64">Security Tooling (Audit) account</text>
+    <rect x="648" y="78" width="214" height="44" rx="6" style="fill:#DD344C"/><text class="w" x="755" y="105" text-anchor="middle">GuardDuty admin</text>
+    <rect x="648" y="130" width="214" height="44" rx="6" style="fill:#DD344C"/><text class="w" x="755" y="157" text-anchor="middle">Security Hub + CSPM admin</text>
+    <rect x="648" y="182" width="214" height="44" rx="6" style="fill:#E7157B"/><text class="w" x="755" y="209" text-anchor="middle">Config aggregator</text>
+    <rect x="648" y="234" width="214" height="44" rx="6" style="fill:#E7157B"/><text class="w" x="755" y="261" text-anchor="middle">EventBridge rule</text>
+    <rect x="648" y="286" width="214" height="44" rx="6" style="fill:#E7157B"/><text class="w" x="755" y="313" text-anchor="middle">SNS: on-call team</text>
+    <line class="ln" x1="214" y1="168" x2="314" y2="110" marker-end="url(#va)"/><text class="m" x="262" y="128" text-anchor="middle">1</text>
+    <line class="ln" x1="214" y1="182" x2="314" y2="176" marker-end="url(#va)"/>
+    <polyline points="214,282 270,282 270,362 600,362 600,152 644,152" style="fill:none;stroke:var(--muted);stroke-width:1.5" marker-end="url(#va)"/><text class="m" x="430" y="356" text-anchor="middle">2 findings</text>
+    <line x1="544" y1="242" x2="644" y2="204" style="stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#va)"/><text class="m" x="596" y="214" text-anchor="middle">3</text>
+  </svg><div class="cap2">1 the organization trail and every Config recorder deliver to buckets in the Log Archive account. 2 GuardDuty and Security Hub findings from every member account appear in the Security Tooling account, which is their delegated administrator. 3 analysts reach Security Lake data only as subscribers, never by browsing the buckets. An EventBridge rule in the Security Tooling account pages the on-call team through SNS.</div></div>
+
+  <h3>Which service answers which question</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Question</th><th>Service</th><th>Output</th></tr>
+    <tr><td>Who called which API, when, from where?</td><td><b>CloudTrail</b></td><td>Events in JSON log files</td></tr>
+    <tr><td>What did this resource look like last Tuesday? Is it compliant?</td><td><b>AWS Config</b></td><td>Configuration items, compliance results</td></tr>
+    <tr><td>Is someone attacking or misusing us right now?</td><td><b>GuardDuty</b></td><td>Threat findings</td></tr>
+    <tr><td>What should I fix first, across all tools and accounts?</td><td><b>Security Hub</b> / <b>Security Hub CSPM</b></td><td>Aggregated, prioritized findings; posture checks</td></tr>
+    <tr><td>Query months of security logs from every account with my own tools</td><td><b>Security Lake</b></td><td>OCSF tables in your S3</td></tr>
+  </table></div>
+
+  <h3>CloudTrail: the API record</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Event type</th><th>What it records</th><th>Logged by default?</th></tr>
+    <tr><td><b>Management events</b></td><td>Control plane operations: <code>AttachRolePolicy</code>, <code>CreateSubnet</code>, <code>CreateTrail</code>, plus non-API events such as <code>ConsoleLogin</code>.</td><td>Yes. Event history keeps <b>90 days</b> free; the first trail copy to S3 is free.</td></tr>
+    <tr><td><b>Data events</b></td><td>Data plane operations, often high volume: S3 <code>GetObject</code>/<code>PutObject</code>, Lambda <code>Invoke</code>, SNS <code>Publish</code>, DynamoDB item calls.</td><td>No. Opt in per resource type with event selectors; charged.</td></tr>
+    <tr><td><b>Network activity events</b></td><td>API calls that pass <b>through your VPC endpoints</b>, for example <code>VpceAccessDenied</code> when an endpoint policy blocks a request, such as outside credentials (Day 1, data perimeters).</td><td>No. Opt in per service; charged.</td></tr>
+    <tr><td><b>Insights events</b></td><td>Unusual API call rates or error rates compared with a baseline.</td><td>No; charged per event analyzed.</td></tr>
+  </table></div>
+  <h4>Organization trail</h4>
+  <ul>
+    <li>Created in the <b>management account</b> or a <b>CloudTrail delegated administrator</b>; the SRA recommends the delegated administrator so the management account stays locked away.</li>
+    <li>A copy of the trail appears in <b>every member account</b>. Members can see it but <b>cannot change or delete it</b>. New accounts are covered automatically.</li>
+    <li>Console-created organization trails are <b>multi-Region</b> (all enabled Regions). Create one per partition.</li>
+  </ul>
+  <h4>Protecting the evidence in the Log Archive bucket</h4>
+  <ul>
+    <li><b>SSE-KMS with a customer managed key</b>: a reader needs S3 read and <code>kms:Decrypt</code>, a second gate (KMS from earlier today).</li>
+    <li><b>S3 Object Lock</b> in <b>compliance mode</b>: no one, root included, can delete or shorten retention. Governance mode can be bypassed with <code>s3:BypassGovernanceRetention</code>.</li>
+    <li><b>Log file integrity validation</b>: CloudTrail hashes each log file (SHA-256) and every hour delivers a <b>digest file</b> listing the hashes, signed with a per-Region private key and chained to the previous digest. <code>aws cloudtrail validate-logs</code> proves a file was not changed or deleted, or that nothing was delivered in a period.</li>
+    <li>Bucket, KMS key and SNS policies include <code>aws:SourceArn</code> so the bucket accepts only <b>your</b> trail (confused deputy protection).</li>
+  </ul>
+  <div class="callout aws"><b class="h">CloudTrail Lake <span class="chip leg">Legacy</span></b>CloudTrail Lake (managed SQL event data stores) is <b>closed to new customers from 31 May 2026</b>; existing customers continue. AWS points new users to <b>Amazon CloudWatch</b> (unified data store with OCSF and OpenTelemetry formats, Iceberg access). Trails, Insights and event history are not affected. Never pick Lake for a new design.</div>
+
+  <h3>AWS Config: what resources look like over time</h3>
+  <div class="kv">
+    <b>Configuration recorder</b><span>Records changes to the resource types in scope as <b>configuration items</b>. <b>Customer managed</b> (you set the scope) or <b>service-linked</b> (another service sets it).</span>
+    <b>Configuration item</b><span>A point-in-time record of one resource: attributes, relationships, related events.</span>
+    <b>Delivery channel</b><span>Where Config sends history files and snapshots (S3, here the Log Archive bucket) and change notifications (SNS).</span>
+    <b>Recording frequency</b><span><b>Continuous</b> (every change) or <b>daily</b> (one item per resource per 24 hours, only if it changed). Cost tip in the next section.</span>
+    <b>Aggregator</b><span>A <b>read-only</b> copy of configuration and compliance data from many accounts and Regions in one account. An organization aggregator is created in the management account or a Config delegated administrator; no authorization per account is needed. No extra charge.</span>
+  </div>
+  <p><b>Service-linked recorders</b> <span class="chip v">2026-05</span>: when both the new Security Hub and Security Hub CSPM are on, CSPM creates its own recorder in each account and Region, so no manual Config setup is needed (details in the optional block below).</p>
+
+  <h3>Amazon Security Lake: a security data lake you own</h3>
+  <ul>
+    <li><b>Collects</b> natively: CloudTrail management events and S3 and Lambda data events, VPC Flow Logs, Route 53 Resolver query logs, EKS audit logs, WAF logs and Security Hub findings. Third-party and custom sources can add OCSF data.</li>
+    <li><b>Normalizes</b> everything to the <b>Open Cybersecurity Schema Framework (OCSF)</b> and stores it as Parquet in S3 buckets <b>in your account</b>, one per Region, optionally consolidated into <b>rollup Regions</b>.</li>
+    <li><b>Lake Formation</b> and the Glue catalog sit underneath: tables and permissions are Lake Formation objects (Day 3, lakehouse).</li>
+    <li><b>Subscribers</b>: <b>data access</b> (the subscriber reads the S3 objects and gets a notification through SQS or an HTTPS endpoint; typical for a SIEM) or <b>query access</b> (Lake Formation tables queried with Athena, for example from the Security Tooling account).</li>
+    <li>The SRA puts the Security Lake delegated administrator in the <b>Log Archive</b> account and gives analysts access only through subscribers.</li>
+  </ul>
+  <p>Security Lake needs a <b>multi-Region organization trail</b> with read and write management events to collect CloudTrail management events.</p>
+
+  <h3>AWS Security Hub and Security Hub CSPM: two services now</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>AWS Security Hub <span class="chip new">C03 new</span></th><th>AWS Security Hub CSPM</th></tr>
+    <tr><td>What it is</td><td>The new unified service, GA <b>2 Dec 2025</b>. Ingests findings from CSPM, GuardDuty, Inspector, Macie and IAM Access Analyzer and aggregates them across accounts and Regions.</td><td>The <b>original</b> Security Hub, renamed. Runs <b>posture checks</b> (controls) against standards such as FSBP, CIS and PCI DSS (next section).</td></tr>
+    <tr><td>Finding format</td><td>OCSF</td><td>AWS Security Finding Format (ASFF)</td></tr>
+    <tr><td>Response</td><td>Automation rules, Jira Cloud and ServiceNow tickets</td><td>Automation rules, EventBridge events, custom actions</td></tr>
+  </table></div>
+  <p>Pricing <span class="chip chg">Changed Dec 2026</span>: since <b>11 Dec 2026</b> core Security Hub costs nothing extra when you use CSPM, GuardDuty or Inspector; an optional paid <b>Essentials</b> plan adds exposure findings and the attack path graph. Exam questions written before then will not hinge on this.</p>
+  <p>Both use a <b>delegated administrator</b> (the Security Tooling account) and aggregate findings from linked Regions into a <b>home Region</b>. Older material saying "Security Hub runs CIS checks" means what is now <b>CSPM</b>.</p>
+
+  <h3>Amazon GuardDuty: threat detection</h3>
+  <p>GuardDuty uses threat intelligence and machine learning to spot malicious or anomalous activity. Turn it on and it immediately analyzes three <b>foundational data sources</b> at no extra charge for access:</p>
+  <ul>
+    <li><b>CloudTrail management events</b>, <b>VPC Flow Logs</b> and <b>Route 53 Resolver DNS query logs</b>.</li>
+    <li>It reads them through an <b>independent, duplicated stream</b>. You do not need a trail, flow logs or query logging, and your settings neither affect nor are affected by it. GuardDuty does not read your Log Archive bucket.</li>
+  </ul>
+  <div class="tw"><table class="t">
+    <tr><th>Protection plan (optional)</th><th>Adds visibility into</th></tr>
+    <tr><td>S3 Protection</td><td>Object-level S3 API activity (data events) for suspicious access and exfiltration</td></tr>
+    <tr><td>EKS Protection</td><td>Kubernetes audit logs of EKS clusters</td></tr>
+    <tr><td>Runtime Monitoring</td><td>OS-level events from an agent on EKS, ECS (including Fargate) and EC2</td></tr>
+    <tr><td>Malware Protection</td><td>Scans EBS volumes of suspicious EC2 instances, and new objects uploaded to S3 buckets</td></tr>
+    <tr><td>RDS Protection</td><td>Login activity on Aurora and RDS databases</td></tr>
+    <tr><td>Lambda Protection</td><td>Network activity of Lambda functions</td></tr>
+    <tr><td>AI Protection <span class="chip v">2026-07</span></td><td>Bedrock and SageMaker AI activity (know the name)</td></tr>
+  </table></div>
+  <p><b>Extended Threat Detection</b> is on by default at no extra cost. It correlates weak <b>signals</b> (API calls and findings) across time and resources into one <b>attack sequence finding</b>, always <b>Critical</b>: for example "credentials misused, privileges escalated, then S3 data exfiltrated". It now covers IAM, S3, EKS, EC2 and ECS; more protection plans widen what it can correlate.</p>
+  <h4>GuardDuty across the organization</h4>
+  <ul>
+    <li>The management account designates a <b>delegated administrator</b>; AWS recommends not using the management account itself. It must be the <b>same account in every Region</b>.</li>
+    <li>GuardDuty is <b>Regional</b>: enable and configure it in <b>every Region</b>, including those you do not use, because attackers like quiet Regions and global services.</li>
+    <li><b>Auto-enable</b>: <code>NEW</code> (accounts that join from now) or <code>ALL</code> (new and existing members), set per protection plan. With <code>NEW</code>, accounts that joined earlier stay as they are.</li>
+    <li>Findings are kept <b>90 days</b>. Export them to S3 for longer, or send them on through <b>EventBridge</b>: rules in the administrator account match findings from all member accounts.</li>
+  </ul>
+
+  <div class="anim" id="a-d2s10-flow"></div>
+
+  <div class="callout first"><b class="h">First look: CloudWatch Logs centralization and AI invocation logs</b><b>CloudWatch Logs centralization rules</b> (Sep 2025) copy new log data from many accounts and Regions into one destination account through Organizations, with an optional backup Region; application and operational logs land in one place without subscription filters. Day 5 (multi-account observability) covers them with cross-account observability. Bedrock <b>model invocation logging</b> (prompts and responses) is off by default; Day 4 (AI audit trails) covers it.</div>
+
+  <div data-opt="Deep dive: the Log Archive bucket, Config at scale, Security Hub extras">
+    <ul>
+      <li><b>Bucket policy</b> for an organization trail allows <code>cloudtrail.amazonaws.com</code> to <code>s3:PutObject</code> on <code>AWSLogs/&lt;org-id&gt;/*</code>, conditioned on <code>aws:SourceArn</code> of the trail, and denies everything not over TLS. Pair it with the RCP exception for AWS service principals (Day 1, data perimeters) or the perimeter blocks delivery.</li>
+      <li><b>Digest files</b> go to a separate prefix, so you can give them stricter policies; the signature of each digest is in its S3 object metadata and each digest also carries the signature of the previous one, so a deleted digest breaks the chain.</li>
+      <li><b>Object Lock</b> needs versioning (enabled automatically with Object Lock). Add lifecycle rules to move old logs to cheaper storage classes; retention still holds.</li>
+      <li><b>Config cost</b>: Config charges per configuration item recorded and per rule evaluation. Daily recording costs more per item but writes at most one per resource per day, so it pays off for resources that change many times a day; Security Hub CSPM change-triggered controls may then lag up to 24 hours.</li>
+      <li><b>Global resources</b> (IAM users, roles, policies): record them in <b>one Region</b> only, ideally the CSPM aggregation home Region, to avoid duplicate items and evaluations.</li>
+      <li><b>Local trails</b>: a member that needs a different setup (its own CloudWatch Logs group, extra data events) adds its own trail next to the organization trail, at extra cost. Log data events only for critical resources (sensitive buckets, key functions, tables), by ARN or advanced selectors.</li>
+      <li><b>Service-linked recorder</b>: CSPM names it <code>AWSConfigurationRecorderForSecurityHubCSPM</code> and manages its scope. If a service-linked recorder's scope is internal, you get no configuration items in your delivery channel. Accounts with CSPM but not the new Security Hub still need a customer managed recorder. Control Tower landing zone 4.0 similarly uses a service-linked aggregator (Day 1).</li>
+      <li><b>Security Hub Essentials plan</b> (optional, paid): exposure findings that correlate CSPM, Inspector, Macie and GuardDuty signals, the attack path graph, remediation plans, resource and AI inventory, SBOM, Network Scanning, unused access findings with a 90-day lookback, and Azure and Google Cloud integrations. Core Security Hub CSPM controls run as <b>service-linked Config rules</b> (next section).</li>
+      <li>The SRA now names the <b>CloudWatch unified data store</b> in the Security Tooling account as the primary log analytics option and Security Lake as the alternative for existing deployments or subscriber-style access. Exam-era answers still use Security Lake for "normalized OCSF security data lake with subscribers".</li>
+    </ul>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Decide the two accounts first. Every log bucket lives in <b>Log Archive</b> with SSE-KMS and Object Lock; every security service is delegated to <b>Security Tooling</b>, enabled in all Regions with auto-enable for all accounts. One EventBridge rule per Region in Security Tooling, filtered on high severity, routes to SNS or a response workflow.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"GuardDuty needs a trail and VPC Flow Logs turned on." No. It consumes its own independent copy of the foundational sources.</li>
+    <li>"CloudTrail logs S3 object reads by default." Only management events are on by default; S3 object calls are <b>data events</b> you opt into.</li>
+    <li>"Log file validation prevents tampering." It <b>detects</b> changes and deletions. Preventing them needs Object Lock, least-privilege bucket and key policies and a separate account.</li>
+    <li>"A Config aggregator can deploy rules or fix resources." It is <b>read-only</b>. Deploying rules is organization Config rules or conformance packs (next section).</li>
+    <li>"Security Hub and Security Hub CSPM are the same thing." CSPM is the renamed original that runs posture checks; the new Security Hub aggregates findings from CSPM, GuardDuty, Inspector, Macie and Access Analyzer.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "all accounts, cannot be disabled by member accounts" = organization trail. "Prove logs were not modified" = log file integrity validation. "Cannot be deleted for N years, even by administrators" = Object Lock compliance mode. "Single view of resource configuration and compliance across accounts and Regions" = Config aggregator. "Normalized (OCSF) security data, SIEM, Athena" = Security Lake. "Detect compromised credentials, crypto mining, exfiltration" = GuardDuty. "Prioritized findings from many tools" = Security Hub.</li>
+    <li><b>Usual distractors:</b> CloudTrail Lake for a new customer (Legacy); per-account trails pushed with StackSets (members can delete them); the management account as delegated administrator; GuardDuty enabled in one Region; a Config aggregator used to remediate; Object Lock governance mode where the stem says "no one".</li>
+    <li><b>Deciding detail:</b> who can change it. Evidence must be writable only by the AWS service and changeable by nobody, so it sits in a separate account with Object Lock; tools are run from a delegated administrator, not the management account.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>Can the security team query CloudTrail without opening the Log Archive account?</dt><dd>Yes: a Security Lake query subscriber, or CloudWatch Logs (trail integration or centralization rules). The bucket stays closed to humans.</dd>
+    <dt>Do I still need GuardDuty if I have Security Hub?</dt><dd>Yes. Security Hub aggregates and prioritizes findings; it does not analyze CloudTrail, flow logs or DNS for threats. GuardDuty produces those threat findings.</dd>
+    <dt>Why delegate CloudTrail, Config and GuardDuty to one account?</dt><dd>One place to see and act, and the management account (which SCPs cannot restrict) is used only to delegate. Note that GuardDuty requires the same delegated administrator in every Region.</dd>
+  </dl></div></details>
+  <div class="yt" data-id="xLqGwoSaoPw" data-title="Amazon GuardDuty Extended Threat Detection Demo" data-why="Short console demo of an attack sequence finding: how weak signals across time and resources become one Critical finding (Dec 2024, before the EKS, EC2 and ECS coverage)." data-min="7" data-src="Amazon Web Services"></div>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, follow one malicious API call from a workload account to an alert on the on-call phone, naming each service and account it touches.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>The call is recorded by CloudTrail in the workload account. The organization trail, owned by the CloudTrail delegated administrator, delivers it to a bucket in the Log Archive account that uses SSE-KMS and Object Lock, with hourly signed digest files for integrity validation; member accounts cannot change that trail. Separately, GuardDuty, auto-enabled in every account and Region, reads its own copy of the management events, VPC Flow Logs and DNS logs and raises a finding, for example instance credentials used from outside AWS. The finding appears in the GuardDuty delegated administrator, the Security Tooling account, and flows into Security Hub, which aggregates it with CSPM and Inspector findings in the home Region. An EventBridge rule in the Security Tooling account matches high-severity findings and sends them to an SNS topic that pages on-call. Later, analysts can query the same activity across accounts in Security Lake as a query subscriber.</div></div>
+  <div class="quiz" data-q="d2s10"></div>
+</section>

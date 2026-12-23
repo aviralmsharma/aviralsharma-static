@@ -1,0 +1,124 @@
+<!-- ================= D3S03 INGRESS PATTERNS ================= -->
+<section class="sec" id="d3s03" data-title="Ingress patterns" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Ingress patterns: ALB, NLB, the AWS Load Balancer Controller and API Gateway</h2><span class="meta">20 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> use an <b>ALB</b> when you need HTTP routing, sign-in or token checks at layer 7, an <b>NLB</b> when you need static IPs, TCP/UDP/QUIC, TLS passthrough or PrivateLink at layer 4, and <b>API Gateway</b> when you need API management (REST API for keys, quotas, caching, WAF and private APIs; HTTP API for a cheap JWT-protected proxy; WebSocket API for server push).</p>
+
+  <h3>Why it matters</h3>
+  <p>Every workload from Day 3, Compute selection needs a front door, and skill 1.1.10 <span class="chip new">C03 new</span> asks you to pick one "sized to usage". Exam stems hide the deciding detail in one phrase: "static IP for a partner firewall", "per-customer quota", "UDP", "sign in with the corporate IdP", "backend runs 60 seconds". Each phrase rules out two of the three options.</p>
+
+  <h3>Three front doors, three layers</h3>
+  <div class="tw"><table class="t">
+    <tr><th></th><th>Application Load Balancer</th><th>Network Load Balancer</th><th>API Gateway</th></tr>
+    <tr><td>Works on</td><td>HTTP requests (layer 7): HTTP/1.1, HTTP/2, gRPC, WebSockets</td><td>Connections and packets (layer 4): TCP, TLS, UDP, TCP_UDP, QUIC, TCP_QUIC</td><td>API calls: REST, HTTP or WebSocket APIs</td></tr>
+    <tr><td>Decides by</td><td>Listener <b>rules</b>: host, path, header, method, query string, source IP</td><td>Port and protocol (plus IP version rules since Jul 2026)</td><td>Resource and method (route), stage</td></tr>
+    <tr><td>Addresses</td><td>DNS name, IPs change</td><td><b>One static IP per AZ</b>; bring your own Elastic IPs</td><td>DNS name (custom domains)</td></tr>
+    <tr><td>Billing</td><td>Hours plus capacity units</td><td>Hours plus capacity units</td><td><b>Per request</b>, nothing when idle</td></tr>
+    <tr><td>Typical targets</td><td>Instances, IPs (also on-premises over DX), Lambda</td><td>Instances, IPs, an ALB</td><td>Lambda, HTTP endpoints, AWS services, private ALB/NLB through a VPC link</td></tr>
+  </table></div>
+  <p class="small">The fourth load balancer, <b>GWLB</b>, is not an ingress for apps: it steers all IP traffic through appliances over GENEVE port 6081 (Day 1, Inspection architectures).</p>
+
+  <h3>ALB: rules, then actions</h3>
+  <p>An ALB listener holds rules evaluated in <b>priority order</b>, lowest number first; the default rule runs last. A rule has <b>conditions</b> (host, path, method, source IP, headers, query strings; up to 5 match evaluations per rule) and ordered <b>actions</b> ending in exactly one of <code>forward</code>, <code>redirect</code> or <code>fixed-response</code>.</p>
+  <div class="arch"><svg viewBox="0 0 900 200" role="img" aria-label="ALB HTTPS listener rule pipeline">
+    <rect x="10" y="70" width="120" height="60" rx="8" class="bx"/><text x="70" y="96" text-anchor="middle">Client</text><text x="70" y="114" text-anchor="middle" class="m">HTTPS request</text>
+    <rect x="160" y="60" width="150" height="80" rx="8" fill="#8C4FFF"/><text x="235" y="88" text-anchor="middle" class="w">1 Match rule</text><text x="235" y="106" text-anchor="middle" class="w">host, path, header,</text><text x="235" y="122" text-anchor="middle" class="w">method, query, IP</text>
+    <rect x="340" y="60" width="160" height="80" rx="8" fill="#DD344C"/><text x="420" y="88" text-anchor="middle" class="w">2 Pre-routing</text><text x="420" y="106" text-anchor="middle" class="w">authenticate-oidc,</text><text x="420" y="122" text-anchor="middle" class="w">-cognito or jwt-validation</text>
+    <rect x="530" y="60" width="140" height="80" rx="8" fill="#8C4FFF"/><text x="600" y="88" text-anchor="middle" class="w">3 Transform</text><text x="600" y="106" text-anchor="middle" class="w">rewrite host</text><text x="600" y="122" text-anchor="middle" class="w">or URL (regex)</text>
+    <rect x="700" y="20" width="190" height="60" rx="8" fill="#ED7100"/><text x="795" y="46" text-anchor="middle" class="w">4 forward: TG v1</text><text x="795" y="64" text-anchor="middle" class="w">weight 90</text>
+    <rect x="700" y="120" width="190" height="60" rx="8" fill="#ED7100"/><text x="795" y="146" text-anchor="middle" class="w">4 forward: TG v2</text><text x="795" y="164" text-anchor="middle" class="w">weight 10</text>
+    <path class="ln" d="M130,100 L158,100" marker-end="url(#va)"/><path class="ln" d="M310,100 L338,100" marker-end="url(#va)"/><path class="ln" d="M500,100 L528,100" marker-end="url(#va)"/>
+    <path class="ln" d="M670,95 L698,55" marker-end="url(#va)"/><path class="ln" d="M670,105 L698,145" marker-end="url(#va)"/>
+  </svg><div class="cap2">One HTTPS rule: match, authenticate or validate a token, optionally rewrite, then forward to weighted target groups (weights 0-999).</div></div>
+  <ul>
+    <li><b>Weighted target groups</b> split traffic for blue/green or canary. If one weighted group has no healthy targets, the ALB does <b>not</b> fail over to the other. Target group stickiness keeps a session on one version.</li>
+    <li><b>User sign-in</b> (<code>authenticate-oidc</code>, <code>authenticate-cognito</code>, HTTPS only): the ALB runs the OIDC code flow with your IdP or a Cognito user pool and passes the claims in <code>x-amzn-oidc-data</code>, a JWT the ALB signs (ES256). The app verifies that signature and the <code>signer</code> field (your ALB ARN).</li>
+    <li><b>JWT validation</b> <span class="chip v">Nov 2025</span> (<code>jwt-validation</code>), for machine-to-machine calls: the ALB checks the token signature against the IdP's JWKS endpoint (RS256 only), <code>iss</code>, <code>exp</code> and up to 10 extra claims, then forwards or rejects.</li>
+    <li><b>mTLS</b> in verify or passthrough mode (Day 2, Certificates, TLS and HSMs), <b>AWS WAF</b>, <b>gRPC</b> target groups and <b>transforms</b> (URL and host rewrite) complete the toolbox.</li>
+  </ul>
+  <div data-opt="More ALB features: gRPC and transforms">
+    <ul>
+      <li><b>gRPC</b>: set the target group protocol version to gRPC. It needs an HTTPS listener, supports only forward actions and instance or IP targets (no Lambda), routes by package, service and method, and health-checks a <code>/package.service/method</code> path with gRPC status codes. All four streaming modes work.</li>
+      <li><b>Transforms</b> <span class="chip v">Oct 2025</span>: rewrite the host header or URL with a regex before routing, so legacy paths can map to new services without code changes.</li>
+      <li>Target group attributes worth knowing: slow start (30-900 s), deregistration delay (default 300 s), algorithms round robin, least outstanding requests or weighted random with anomaly mitigation.</li>
+    </ul>
+  </div>
+
+  <h3>NLB: connections, static IPs and passthrough</h3>
+  <ul>
+    <li><b>Static addresses</b>: one IP per enabled AZ. Internet-facing NLBs accept <b>your own Elastic IP</b> per subnet, so partners can allowlist it and it survives re-creation.</li>
+    <li><b>TLS termination or passthrough</b>: a <b>TLS listener</b> decrypts with an ACM certificate; a <b>TCP listener on 443</b> passes the encrypted stream to targets untouched.</li>
+    <li><b>UDP and QUIC</b>: UDP and TCP_UDP listeners (DNS, gaming, VoIP); QUIC and TCP_QUIC <span class="chip v">Nov 2025</span> pass QUIC v1 through to targets.</li>
+    <li><b>Security groups</b> only if you attach at least one <b>at creation</b>; an NLB created without one can never get one.</li>
+    <li><b>Weighted target groups</b> <span class="chip v">Nov 2025</span> (new connections only); <b>mTLS</b> on TLS listeners, verify mode only <span class="chip chg">New Nov 2026</span>.</li>
+    <li>An NLB fronts every <b>PrivateLink endpoint service</b> and can target an <b>ALB</b> to give layer-7 routing static IPs. No AWS WAF on an NLB.</li>
+  </ul>
+  <div data-opt="Deep dive: NLB timeouts and connection behavior">
+    <ul>
+      <li>TCP idle timeout: default <b>350 s</b>, adjustable 60-6,000 s per listener. Above 350 s, also raise the target ENI connection tracking timeout, or packets are dropped while the NLB still thinks the flow is open. TLS listeners are fixed at 350 s; UDP flows at 120 s.</li>
+      <li>Packets that match no listener are dropped; stray TCP data on a listener port gets a RST. So an NLB is not an open door even without security groups.</li>
+      <li>Health checks are subject to the NLB security group's <b>outbound</b> rules, not its inbound rules. Reference the NLB security group in the targets' security group so clients cannot bypass it.</li>
+      <li>Cross-zone load balancing is off by default on NLBs (on for ALBs); zonal DNS affinity can keep clients in their own AZ.</li>
+    </ul>
+  </div>
+
+  <h3>On EKS: the AWS Load Balancer Controller</h3>
+  <p>The controller watches Kubernetes objects and creates the AWS load balancers for you:</p>
+  <div class="cmp"><div><h4>Ingress &rarr; ALB</h4><ul>
+    <li><code>ingressClassName: alb</code>; host and path rules become listener rules.</li>
+    <li><b>IngressGroup</b> (<code>group.name</code> annotation) merges many Ingresses into <b>one ALB</b>; <code>group.order</code> 1-1000 sets precedence. Only within one <b>trust boundary</b>: anyone in the group can add rules that override yours.</li>
+  </ul></div><div><h4>Service type LoadBalancer &rarr; NLB</h4><ul>
+    <li>Annotation <code>aws-load-balancer-type: "external"</code> hands it to the controller (the legacy in-tree controller makes Classic Load Balancers).</li>
+    <li>One NLB per Service, never shared. Elastic IPs by annotation.</li>
+  </ul></div></div>
+  <p><b>Target type</b> decides where traffic lands. <b>instance</b> (default) registers nodes and enters through the Service NodePort, adding a hop. <b>ip</b> registers pod IPs directly: one less hop, real health per pod, and <b>required for Fargate and EKS Hybrid Nodes</b>. EKS Auto Mode runs this load balancing for you (Day 3, Container platforms and scaling).</p>
+
+  <h3>API Gateway: REST, HTTP or WebSocket API</h3>
+  <div class="tw"><table class="t">
+    <tr><th>Need</th><th>REST API</th><th>HTTP API</th></tr>
+    <tr><td>API keys, usage plans, per-client throttling and quotas</td><td>Yes</td><td>No</td></tr>
+    <tr><td>Caching, request validation, body transformation, mock integrations</td><td>Yes</td><td>No</td></tr>
+    <tr><td>AWS WAF, resource policies, X-Ray, canary releases, response streaming</td><td>Yes</td><td>No</td></tr>
+    <tr><td>Endpoint types</td><td>Edge-optimized, Regional, <b>Private</b> (only through an execute-api interface endpoint)</td><td>Regional only</td></tr>
+    <tr><td>JWT authorizer (any OIDC IdP)</td><td>Native since 17 Nov 2026 <span class="chip chg">New Nov 2026</span>; before that a Lambda authorizer (or a Cognito authorizer for Cognito tokens)</td><td>Yes, from the start</td></tr>
+    <tr><td>Private integrations</td><td>VPC link to NLB or ALB</td><td>VPC link to NLB, ALB or <b>Cloud Map</b></td></tr>
+    <tr><td>Price, us-east-1 first tier</td><td>3.50 USD per million calls</td><td><b>1.00 USD</b> per million calls</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Timeouts</b>: REST integrations 50 ms to <b>29 s</b> by default; <b>Regional and private</b> REST APIs can go above 29 s (Jun 2024), possibly for a lower account throttle; edge-optimized cannot. HTTP APIs: fixed <b>30 s</b>. Longer work goes async (Day 3, Messaging semantics).</li>
+    <li><b>Payload</b> 10 MB (REST). <b>Throttling</b>: 10,000 requests per second, burst 5,000, per account and Region, shared by all API types (2,500 and 1,250 in some newer Regions); usage plans and stage or method limits carve it up.</li>
+    <li><b>WebSocket API</b>: clients keep a connection open (at most <b>2 h</b>, <b>10 min</b> idle) and the backend pushes messages through the <code>@connections</code> callback URL; billed per message plus connection minutes. Day 3, Stateless apps and real time goes further.</li>
+  </ul>
+  <div data-opt="Deep dive: ALB sign-in flow and API Gateway authorizers side by side">
+    <p><b>ALB authenticate actions</b> are for browsers: an unauthenticated request is redirected to the IdP, the ALB swaps the authorization code for tokens, calls the user info endpoint and sets the encrypted <code>AWSELB</code> cookie (split into shards above 4 KB; claims plus token above 11 KB cause an HTTP 500). Later requests skip the IdP until the session timeout. The legacy headers <code>x-amzn-oidc-accesstoken</code> and <code>x-amzn-oidc-identity</code> are unsigned; trust only the signed <code>x-amzn-oidc-data</code>.</p>
+    <p><b>API Gateway authorizers</b> are for API clients that already hold a token: a JWT or Cognito authorizer checks it, a Lambda authorizer runs your code (and can return a cached IAM policy), IAM authorization checks SigV4. None of them runs a browser sign-in flow. So "sign employees in to an internal web app with no code" points at the ALB, and "validate tokens on an API with per-client quotas" points at a REST API.</p>
+    <p><b>ALB JWT validation limits</b>: the JWKS endpoint must be publicly reachable, return at most 150 KB and at most 10 keys, or the ALB stops forwarding.</p>
+  </div>
+
+  <h3>Choosing an ingress</h3>
+  <div class="anim" id="a-d3s03-chooser"></div>
+  <div data-opt="Chaining front doors">
+    <p>When no single door fits, chain them, each for a stated reason: <b>NLB &rarr; ALB</b> (static IPs or PrivateLink plus layer-7 rules); <b>API Gateway &rarr; VPC link &rarr; private ALB or NLB</b> (API management in front of containers); <b>CloudFront &rarr; ALB through a VPC origin</b> (edge caching and WAF with a private ALB, Day 2, Global traffic routing); <b>Global Accelerator &rarr; ALB or NLB</b> (two static anycast IPs across Regions).</p>
+  </div>
+
+  <div class="callout tip"><b class="h">Design tip</b>Size the door to the traffic. Spiky or low-volume APIs: API Gateway, paid per request with no idle cost (load balancers bill every hour). Steady high-volume HTTP on containers: a shared ALB with IP targets. Non-HTTP, static IP or PrivateLink: an NLB. Set TLS 1.3 policies explicitly on every listener.</div>
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li>"Weighted target groups fail over to the healthy version." They do not; shift the weights back.</li>
+    <li>"API Gateway authorizers can sign users in like an ALB." They only validate what the client already has.</li>
+    <li>"HTTP API is just a cheaper REST API." It lacks API keys, usage plans, caching, WAF, private endpoints and request validation.</li>
+    <li>"Put WAF on the NLB." WAF attaches to ALB, REST APIs and CloudFront, not to NLBs or HTTP APIs.</li>
+  </ul></div>
+  <div class="callout lens"><b class="h">Exam lens</b><ul>
+    <li><b>Stem words:</b> "path-based / host-based routing", "authenticate users with the corporate IdP" &rarr; ALB. "Static IP", "allowlist", "UDP", "end-to-end encryption, the application must terminate TLS", "PrivateLink" &rarr; NLB. "Per-customer API keys, quotas, tiers", "cache responses", "private API" &rarr; REST API. "Lowest cost, JWT" &rarr; HTTP API. "Push updates to connected clients" &rarr; WebSocket API. "Pods on Fargate" &rarr; IP target type.</li>
+    <li><b>Usual distractors:</b> an NLB with WAF; an HTTP API with usage plans; an ALB with Elastic IPs; raising an edge-optimized REST timeout; instance targets for Fargate pods.</li>
+    <li><b>Deciding detail:</b> the layer of the requirement. Request content (paths, headers, tokens, quotas) means ALB or API Gateway; addresses, protocols and passthrough mean NLB.</li>
+  </ul></div>
+  <details class="qa" open><summary>Questions an architect would ask</summary><div class="in"><dl>
+    <dt>ALB with Lambda targets or API Gateway in front of Lambda?</dt><dd>API Gateway when you need API features (keys, quotas, validation, caching, WebSockets) or pay-per-request with no idle cost. An ALB is simpler when you already run one for containers and only need routing, or when a steady high request rate makes capacity-unit billing cheaper than per-request pricing.</dd>
+    <dt>One shared ALB or one per team?</dt><dd>Shared (IngressGroup, ECS Express Mode) saves cost and IPs, but every team can affect everyone's rules and quotas such as rules per listener. Share within a trust boundary; split across business units or blast-radius lines.</dd>
+    <dt>How do I give a layer-7 app a static IP?</dt><dd>Put an NLB with Elastic IPs in front of the ALB (ALB as NLB target), or use Global Accelerator for anycast IPs across Regions.</dd>
+    <dt>My backend takes 90 seconds. Can API Gateway wait?</dt><dd>A Regional or private REST API can be raised above 29 s at the cost of a possibly lower throttle quota. Usually better: accept the request, return 202 with a job ID, process asynchronously and let the client poll or receive a WebSocket push.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: in 60 seconds, explain how you choose between an ALB, an NLB, a REST API and an HTTP API, with one deciding requirement for each.</p><textarea placeholder="Type or say your 60-second answer..."></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>I first ask at which layer the requirement lives. If it is about request content, such as routing by host or path, signing users in with an OIDC IdP, validating JWTs or gRPC methods, I use an ALB. If it is about addresses or protocols, such as static or Elastic IPs for allowlisting, UDP or QUIC, TLS that the target must terminate, or exposing a service through PrivateLink, I use an NLB, possibly with an ALB behind it. If it is API management, I use API Gateway: a REST API when I need API keys and usage plans, caching, WAF, request validation or a private endpoint, and an HTTP API when I only need a low-cost proxy with JWT authorization. REST waits 29 seconds by default, raisable for Regional and private APIs; HTTP APIs wait 30 seconds. Server push over long-lived connections is a WebSocket API.</div></div>
+  <div class="quiz" data-q="d3s03"></div>
+</section>

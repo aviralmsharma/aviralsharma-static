@@ -1,0 +1,292 @@
+<!-- ================= D5S4 PROTOCOLS AND CONTRACTS ================= -->
+<section class="sec" id="d5s4" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Runtime: protocols and contracts</h2><span class="meta">12 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> a Runtime container serves one protocol contract (HTTP on 8080, MCP on 8000, A2A on 9000, AG-UI on 8080, with WebSocket on the HTTP contract's <code>/ws</code>) and answers <code>GET /ping</code>; <span class="g" data-g="bacapp">BedrockAgentCoreApp</span> implements the HTTP contract for you.</p>
+
+  <h3>The contracts</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Protocol</th><th class="nw">Port</th><th>Paths</th><th class="nw">Format</th><th>Session header</th></tr>
+    <tr><td class="nw">HTTP</td><td class="nw">8080</td><td><code>POST /invocations</code>, <code>/ws</code>, <code>GET /ping</code></td><td class="nw">JSON or SSE; WebSocket</td><td><code>X-Amzn-Bedrock-AgentCore-Runtime-Session-Id</code></td></tr>
+    <tr><td class="nw">MCP</td><td class="nw">8000</td><td><code>/mcp</code> (implement <code>/ping</code> too)</td><td class="nw">JSON-RPC</td><td><code>Mcp-Session-Id</code> (MCP 2026-07-28 also uses the X-Amzn header)</td></tr>
+    <tr><td class="nw">A2A</td><td class="nw">9000</td><td><code>POST /</code>; card at <code>GET /.well-known/agent-card.json</code>; <code>/ping</code></td><td class="nw">JSON-RPC 2.0</td><td>X-Amzn session header, added by the platform</td></tr>
+    <tr><td class="nw">AG-UI</td><td class="nw">8080</td><td><code>/invocations</code> (SSE), <code>/ws</code></td><td class="nw">AG-UI events</td><td>X-Amzn session header</td></tr>
+  </table></div>
+  <p class="small">The container listens on <code>0.0.0.0</code>, and the image architecture must match the runtime's CPU (ARM64 by default). Since 2026-10, <code>protocolConfiguration.port</code> and <code>.path</code> change the port and the POST path (<code>/ws</code> stays fixed). Session endpoints (<code>allowedPorts</code>) expose extra HTTP, gRPC or WebSocket servers running inside the session. Reserved ports: 1144, 1514, 1571, 2049, 4317-4318, 8443, 48620, 48640, 53530-53532.</p>
+
+  <div id="dg-proto"></div>
+
+  <h3>The HTTP contract in Strands, with input validation</h3>
+<pre class="cp"><code>from bedrock_agentcore.runtime import BedrockAgentCoreApp
+from strands import Agent
+from strands.models import BedrockModel
+
+app = BedrockAgentCoreApp()                       <span class="c"># serves /invocations and /ping on 8080</span>
+
+@app.entrypoint
+async def invoke(payload, context):              <span class="c"># context.session_id = the Runtime session</span>
+    prompt = payload.get("prompt", "")
+    if not isinstance(prompt, str) or not prompt.strip():
+        yield {"error": "prompt must be a non-empty string"}   <span class="c"># never pass dicts or toolUse blocks on</span>
+        return
+    agent = Agent(model=BedrockModel(model_id=MODEL_ID, max_tokens=4096))
+    async for event in agent.stream_async(prompt):  <span class="c"># yield = SSE stream to the caller</span>
+        if "data" in event:
+            yield event["data"]
+
+if __name__ == "__main__":
+    app.run()          <span class="c"># local test: POST http://localhost:8080/invocations {"prompt": "..."}</span></code></pre>
+  <ul>
+    <li><b>Why validate</b>: the payload is arbitrary JSON. If <code>prompt</code> arrives as a list holding a <code>toolUse</code> block and the framework accepts it, the tool runs with no model reasoning, guardrail or system prompt in between. The harness rejects that server-side; plain Runtime does not, so your entrypoint must (use a Pydantic model with <code>prompt: str</code>).</li>
+    <li><b>Return or yield</b>: return a value for one JSON response; make the entrypoint async and <code>yield</code> to stream SSE. The same wrapper works for LangGraph, Google ADK and the OpenAI Agents SDK (the frameworks with worked examples in the docs).</li>
+    <li><b>Headers</b>: <code>Authorization</code> reaches the agent only on OAuth runtimes. Since 2026-05 any header on the runtime's allowlist passes through (up to 20 headers, 10 KB per value).</li>
+  </ul>
+
+  <h3>Calling it directly</h3>
+<pre class="cp"><code><span class="c"># JWT (OAuth) runtime; SigV4 runtimes use the AWS SDK instead of a bearer token</span>
+ARN_ESC=$(echo -n "$AGENT_ARN" | jq -sRr '@uri')
+curl -X POST "https://bedrock-agentcore.us-east-1.amazonaws.com/runtimes/${ARN_ESC}/invocations?qualifier=DEFAULT" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "Content-Type: application/json" \
+  -H "X-Amzn-Bedrock-AgentCore-Runtime-Session-Id: ${SESSION_ID}" \
+  -d '{"prompt": "hello"}'</code></pre>
+
+  <h3>Error codes that surprise people</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">Code</th><th>Meaning</th><th>Action</th></tr>
+    <tr><td class="nw">424 <code>RuntimeClientError</code></td><td>Your container returned a 4xx or 5xx</td><td>Read your agent's logs; the platform is fine</td></tr>
+    <tr><td class="nw">402 (HTTP protocol)</td><td><code>ServiceQuotaExceededException</code>, not a payment request. A2A and AG-UI return 429 for the same case</td><td>Request a quota increase or shed load</td></tr>
+    <tr><td class="nw">429</td><td>Throttling</td><td>Back off and retry</td></tr>
+    <tr><td class="nw">409</td><td>Session provisioning or teardown in progress (<code>RetryableConflictException</code>)</td><td>Retry with backoff</td></tr>
+    <tr><td class="nw">401 / 403</td><td>401: missing JWT (with <code>WWW-Authenticate</code> pointing at protected resource metadata, Day 4). 403: SigV4 caller not allowed</td><td>Fix the token or the IAM policy</td></tr>
+  </table></div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"402 means the agent wants payment."</b> On the HTTP contract it is a quota error. Agent payments (x402) are a different story (Day 4 and Day 6).</li>
+    <li><b>"A2A calls go to the agent card."</b> Invocations are <code>POST /</code> on port 9000; the card is a separate GET on the well-known path.</li>
+    <li><b>"AgentCore validates my payload."</b> It authenticates the caller and routes the session. The contents are yours to check.</li>
+    <li><b>"WebSocket is a fifth protocol setting."</b> It is the <code>/ws</code> path of the HTTP (and AG-UI) contract, called through <code>InvokeAgentRuntimeWithWebSocketStream</code>.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: one runtime, the protocol you need</summary><div class="in"><p>"Runtime does not care what framework is inside the container; it cares which contract the container speaks. A chat backend speaks HTTP on 8080 and streams over SSE or WebSocket. A tool server speaks MCP on 8000. An agent other agents call speaks A2A on 9000. A web front end speaks AG-UI. The platform handles authentication, sessions and health checks the same way for all of them, and the SDK wrapper is a few lines."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can one runtime speak two protocols?</dt><dd>One protocol per runtime. Session endpoints can expose extra ports inside a session (for example a gRPC server), and you can deploy a second runtime for another contract.</dd>
+    <dt>Do we need the SDK?</dt><dd>No. Any server that answers <code>POST /invocations</code> and <code>GET /ping</code> on 8080 works. The SDK saves you the ping, streaming and async-task plumbing.</dd>
+    <dt>How does a browser stream from the agent?</dt><dd>SSE from <code>/invocations</code>, or WebSocket <code>/ws</code> with OAuth (browser clients since 2026-03) or SigV4 in query parameters.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: name each protocol's port and path, and say what 424 and 402 mean on Runtime.</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>HTTP: port 8080, POST /invocations (JSON or SSE), /ws for WebSocket, GET /ping. MCP: 8000, /mcp. A2A: 9000, POST / with the agent card at /.well-known/agent-card.json. AG-UI: 8080, /invocations as SSE or /ws. Port and path have been configurable since October 2026. 424 means my container returned an error. 402 on the HTTP protocol means a service quota was exceeded, not a payment; A2A and AG-UI return 429 for that.</div></div>
+  <div class="quiz" data-q="d5s4"></div>
+</section>
+
+<!-- ================= D5S5 V1 VS V2, CPU, INSTANCES ================= -->
+<section class="sec" id="d5s5" data-lv="l400">
+  <div class="sec-h"><span class="lv l400">L400</span><h2>Runtime: V1 vs V2, CPU, Instances</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> the <span class="g" data-g="platver">platform version</span> decides how a session starts (V1: a best-effort warm pool; V2, the default for new runtimes: a <span class="g" data-g="rtsnapshot">snapshot restore</span> in about 2 seconds), and <span class="g" data-g="rtinstances">Instances</span> swap the microVM for EC2 in your account when you need 14-day sessions, GPUs or nested virtualization.</p>
+
+  <div id="w-v12i"></div>
+
+  <div class="anim" id="a-cold"></div>
+
+  <h3>V2 in practice <span class="chip chg">Changed 2026</span></h3>
+  <ul>
+    <li><b>Default</b>: since 2026-11, a new runtime without <code>platformVersion</code> gets V2 (V1 in GovCloud). Existing runtimes stay on V1 until you set <code>platformVersion</code> to V2 on an update. Platform V1/V2 is not the same thing as runtime versions 1, 2, 3 (your configuration history).</li>
+    <li><b>Create and update take minutes</b>, because AgentCore builds the environment, runs your warmup hook and snapshots it; the health check must pass in time. Calls before READY return a conflict.</li>
+    <li><b>Numbers from AWS</b>: on a 2 GB image, sessions start in under 2 seconds at P75, down from 29.7 seconds; AWS's test across 200 MB to 2 GB images gave 1.9-2.0 s on V2 against 5.4-30 s on V1. Multi-turn agents bill up to 68% less memory because idle memory is reclaimed.</li>
+    <li><b>Extras only on V2</b>: 10 GB images, session pinning, IAM context keys per session (<code>aws:AgentCoreRuntimeSourceSid</code>), FUSE and S3 bucket mounts, 250 connections per session at 2 vCPU, the <code>OverheadLatency</code> metric, x86_64.</li>
+  </ul>
+
+  <h3>Resource configurations (V2)</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw"><code>minimumMemoryInMiB</code></th><th class="nw">Baseline vCPU</th><th class="nw">Burst</th><th class="nw">Disk</th></tr>
+    <tr><td class="nw">1024</td><td class="nw">0.25</td><td class="nw">4x</td><td class="nw">10 GB</td></tr>
+    <tr><td class="nw">2048</td><td class="nw">0.5</td><td class="nw">4x</td><td class="nw">10 GB</td></tr>
+    <tr><td class="nw">4096</td><td class="nw">1</td><td class="nw">4x</td><td class="nw">16 GB</td></tr>
+    <tr><td class="nw">8192</td><td class="nw">2</td><td class="nw">4x</td><td class="nw">32 GB</td></tr>
+  </table></div>
+  <p class="small">With a configuration, the baseline is billed until the session ends, plus usage above it, at a lower committed rate (AWS does not publish the discount on the pages read). Without one, a session gets 2 vCPU and 8 GB at consumption pricing. Changes apply to new sessions only.</p>
+
+  <h3>The snapshot gotcha</h3>
+  <div class="two"><div>
+<pre class="cp"><code><span class="c"># BAD on V2: created at import time, so frozen into the snapshot</span>
+import boto3
+s3 = boto3.client("s3")          <span class="c"># holds pre-snapshot credentials</span>
+
+@app.entrypoint
+def invoke(payload, context):
+    return s3.list_objects_v2(Bucket=BUCKET)</code></pre>
+  </div><div>
+<pre class="cp"><code><span class="c"># GOOD: create SDK clients inside the handler</span>
+import boto3
+
+@app.entrypoint
+def invoke(payload, context):
+    s3 = boto3.client("s3")      <span class="c"># fresh session credentials</span>
+    return s3.list_objects_v2(Bucket=BUCKET)
+<span class="c"># Heavy warm-up (load a model, fill a cache) goes in the</span>
+<span class="c"># build warmup hook (hooksConfiguration), not in imports.</span></code></pre>
+  </div></div>
+
+  <h3>CPU architecture</h3>
+  <p>ARM64 (Graviton) is the default. x86_64 is available on V2 through <code>cpuConfigurations</code> in 14 commercial Regions plus China. The choice is <b>immutable</b>: to change it you recreate the runtime, and the image must match.</p>
+
+  <h3>Instances: EC2 in your account</h3>
+  <div class="anim" id="a-inst"></div>
+  <ul>
+    <li>A <span class="g" data-g="capprov">capacity provider</span> says which EC2 instance types, subnets, security groups, OS and EBS volumes to use. AgentCore launches, patches and scales the instances in <b>your</b> account; your EC2, EBS and VPC quotas apply.</li>
+    <li>Sessions last up to 14 days; several agents can share one instance and its filesystem (20 per session in STANDARD mode, 1 in PRIVILEGED mode). Defaults: <code>idleInstanceTimeout</code> 15 minutes, instance <code>maxLifetime</code> 8 hours, each up to 14 days.</li>
+    <li>Extras: G7 GPUs (<code>g7.2xlarge</code> to <code>g7.48xlarge</code>, drivers provided, since 2026-11-20), nested KVM virtualization (for example Android emulators), Linux on x86_64 or arm64.</li>
+    <li>Instances do <b>not</b> pin sessions to users: the mapping stays in your backend. They went GA in 2026-08 in 9 Regions, and GovCloud followed in 2026-11.</li>
+  </ul>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"Runtime is ARM64 only."</b> x86_64 has been available on V2 since 2026-11, chosen once per runtime.</li>
+    <li><b>"V2 updates are instant like V1."</b> They take minutes: build, warmup hook, snapshot, health check.</li>
+    <li><b>"Initialise everything at import time to make cold starts fast."</b> On V2 that freezes credentials into the snapshot. Use the warmup hook, and create clients in the handler.</li>
+    <li><b>"My Savings Plan covers Instances."</b> It covers the EC2 part. The management fee is always computed on the public On-Demand price.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: picking compute</summary><div class="in"><p>"For almost every interactive agent, use the default: V2 microVMs. Each session starts from a snapshot in about two seconds whatever the image size, memory you are not using is reclaimed, and you can pick x86 if your dependencies need it. When an agent has to run for days, needs a GPU, or runs several cooperating agents on one big machine, move that agent to Instances: it is EC2 in your account with a management fee, and your EC2 discounts apply to the instance part."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Should we migrate our existing V1 runtimes?</dt><dd>Usually yes, after testing: set <code>platformVersion</code> to V2 on an update, move SDK clients out of import time, and allow minutes for the update. Check the Region supports V2.</dd>
+    <dt>Can we run a local model in the session?</dt><dd>On V2 sessions can reach 8 vCPU / 32 GB with 10 GB images. For GPU inference, use Instances with G7, or a model endpoint outside the session.</dd>
+    <dt>What does an Instances session cost?</dt><dd>The EC2 instance from boot to stop (about a 1-minute minimum) plus a fee: 12% in AWS's example, 7.8% for G-series. EBS bills even while a session is stopped (<a href="#d5s8">How AgentCore is priced</a>).</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: how do V1, V2 and Instances differ in start-up, limits and billing?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>V1 microVMs start from a best-effort warm pool and fall back to a cold start that grows with image size; updates are fast; images up to 2 GB; ARM64; no session pinning. V2, the default for new runtimes, prepares the environment once and restores a snapshot per session, about 2 seconds at P75 for a 2 GB image; updates take minutes; up to 8 vCPU and 32 GB, 10 GB images, pinning, x86_64 option, idle memory reclaimed. Both last up to 8 hours and bill CPU and memory per second, with no CPU charge during I/O wait. Instances run EC2 in your account for sessions up to 14 days, with GPUs and nested virtualization, billed as EC2 plus a management fee.</div></div>
+  <div class="quiz" data-q="d5s5"></div>
+</section>
+
+<!-- ================= D5S6 DEPLOY, VERSION, SECURE ================= -->
+<section class="sec" id="d5s6" data-lv="l300">
+  <div class="sec-h"><span class="lv l300">L300</span><h2>Runtime: deploy, version, secure</h2><span class="meta">14 min</span></div>
+  <p class="tldr"><b>In one sentence:</b> deploy a zip or a container with the <span class="g" data-g="accli">AgentCore CLI</span> (or CloudFormation, CDK, Terraform); every update makes an immutable <span class="g" data-g="rtversion">version</span> and moves DEFAULT, so production gets its own <span class="g" data-g="rtendpoint">endpoint</span>; and security is an execution role with confused-deputy conditions, one inbound auth method, private networking where needed, and no secrets in code.</p>
+
+  <div id="dg-deploy"></div>
+
+  <h3>Zip or container</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw"></th><th>Zip (direct code, <code>CodeZip</code>, the CLI default)</th><th>Container</th></tr>
+    <tr><td class="nw">Artifact</td><td>In S3: 250 MB zipped, 750 MB unzipped, billed at S3 Standard rates</td><td>In ECR: 2 GB compressed on V1, 10 GB on V2</td></tr>
+    <tr><td class="nw">Languages</td><td>Python <code>PYTHON_3_10</code> to <code>PYTHON_3_14</code>, Node.js <code>NODE_22</code>, on Amazon Linux 2023. Python 3.10 and 3.11 were deprecated on 2026-06-30 <span class="chip chg">Changed 2026</span></td><td>Anything that serves the contract</td></tr>
+    <tr><td class="nw">Patching</td><td>AWS patches the OS and the language runtime (until that runtime's end of support)</td><td>You rebuild on a fresh base image</td></tr>
+    <tr><td class="nw">Pick it when</td><td>Pure Python or Node code, fast iteration</td><td>System packages, other languages, large images</td></tr>
+  </table></div>
+
+  <h3>The AgentCore CLI <span class="chip chg">Changed 2026</span></h3>
+<pre class="cp"><code>npm install -g @aws/agentcore                 <span class="c"># Node.js 20.12+; uv for Python templates</span>
+pip uninstall bedrock-agentcore-starter-toolkit  <span class="c"># deprecated; both install an `agentcore` command</span>
+
+agentcore create --name OrdersAgent --template agent-python-strands   <span class="c"># CodeZip runtime "agent" + Memory</span>
+cd OrdersAgent
+agentcore dev --mode browser       <span class="c"># run locally with the Agent Inspector UI</span>
+agentcore build                    <span class="c"># synthesize the CDK app; review agentcore/cdk/cdk.out/</span>
+agentcore deploy                   <span class="c"># CloudFormation stack; also turns on Transaction Search</span>
+agentcore invoke --prompt "Where is order 123?" --stream
+agentcore logs runtime --since 30m --level error</code></pre>
+  <ul>
+    <li><b>Project files</b>: <code>agentcore/agentcore.json</code> (resources, and project-level <code>tags</code> applied to everything deployed), <code>agentcore/aws-targets.json</code> (account and Region per target), <code>app/&lt;agent&gt;/</code> (your code).</li>
+    <li><b>Review the role before production</b>: the CLI-created execution role allows model invocation for <b>all</b> foundation models and inference profiles in the account. Pass a least-privilege role with <code>--role-arn</code> instead.</li>
+    <li><b>For coding assistants</b>: the <code>amazon-bedrock-agentcore-mcp-server</code> in awslabs/mcp (2026-04) covers Runtime, Memory, Browser and Code Interpreter and works with Kiro, Claude Code and Cursor. More: <a href="day13.html#d13s3">Deep dive E: Kiro CLI, agents and MCP</a>.</li>
+    <li>The old Python Starter Toolkit (<code>agentcore configure</code> / <code>launch</code>) is deprecated and covered by AWS security bulletin 2026-127. The <code>bedrock-agentcore</code> Python SDK (with <code>BedrockAgentCoreApp</code>) is current.</li>
+    <li><b>IaC</b>: CloudFormation has 27 <code>AWS::BedrockAgentCore::</code> types (Runtime, RuntimeEndpoint, Harness, CapacityProvider, ...); CDK L2 constructs are stable in <code>aws-cdk-lib</code> since v2.255.0; Terraform's <code>hashicorp/aws</code> has <code>aws_bedrockagentcore_agent_runtime</code> and <code>..._agent_runtime_endpoint</code>.</li>
+  </ul>
+
+  <h3>Versions and endpoints</h3>
+  <div class="anim" id="a-versions"></div>
+<pre class="cp"><code><span class="c"># pin production to a version (CLI)</span>
+agentcore add runtime-endpoint --runtime agent --endpoint prod --version 3
+agentcore deploy
+<span class="c"># promote or roll back = repoint the endpoint (control plane API)</span>
+aws bedrock-agentcore-control update-agent-runtime-endpoint \
+  --agent-runtime-id agent-AbCdE12345 --endpoint-name prod --agent-runtime-version 2</code></pre>
+  <p class="small">Callers choose an endpoint with <code>qualifier</code>. Endpoint states: CREATING, CREATE_FAILED, READY, UPDATING, UPDATE_FAILED. Limits: 1,000 versions and 10 endpoints per runtime.</p>
+
+  <h3>Network</h3>
+  <ul>
+    <li><b>PUBLIC</b> (default) or <b>VPC</b> mode. In VPC mode put the runtime's ENIs in <b>private</b> subnets with a NAT route; public subnets do not give a runtime internet access. Add VPC endpoints for ECR (<code>ecr.dkr</code>, <code>ecr.api</code>), an S3 gateway endpoint and CloudWatch Logs.</li>
+    <li><b>PrivateLink</b> for calls into AgentCore: data plane <code>com.amazonaws.&lt;region&gt;.bedrock-agentcore</code>, control plane <code>...bedrock-agentcore-control</code>.</li>
+    <li>Force VPC deployments org-wide with the IAM condition keys <code>bedrock-agentcore:Subnets</code> and <code>bedrock-agentcore:SecurityGroups</code> (2026-01). Since 2026-03, <code>bedrock-agentcore:RuntimeAuthorizerType</code> can force the JWT authorizer and <code>aws:VpceOrgID</code> can require your organization's VPC endpoints.</li>
+  </ul>
+
+  <h3>Operating a live session</h3>
+  <div class="tw"><table class="t">
+    <tr><th class="nw">API</th><th>What it does</th><th class="nw">Limits</th></tr>
+    <tr><td class="nw"><code>InvokeAgentRuntimeCommand</code> (2026-03)</td><td>Runs a command in the session's container and streams the output over HTTP/2</td><td>Command up to 64 KB; output up to 100 MB; timeout 1-3,600 s (default 300)</td></tr>
+    <tr><td class="nw"><code>InvokeAgentRuntimeCommandShell</code> (2026-06)</td><td>Opens a WebSocket terminal into the session</td><td>1 h; 64 KB frames; 10 shells</td></tr>
+    <tr><td class="nw"><code>StopRuntimeSession</code></td><td>Ends a session early (pass the <code>qualifier</code>)</td><td>-</td></tr>
+  </table></div>
+  <p class="small">Both command APIs run code inside a user's session with the execution role's credentials: grant them only to operators, and deny <code>InvokeAgentRuntimeForUser</code> to principals that do not need it.</p>
+
+  <h3>Inbound auth: SigV4 or JWT, one per version</h3>
+  <ul>
+    <li><b>SigV4 (IAM)</b> for service-to-service calls inside AWS. <b>JWT</b> (<code>--authorizer-type CUSTOM_JWT</code>) when end users sign in with an IdP: set the discovery URL, allowed audiences, allowed clients, allowed scopes and required claims.</li>
+    <li>To force traffic through a Gateway (and its Policy and interceptors, Day 6), allow only the gateway: for SigV4, a resource-based policy on the runtime that admits only the gateway's execution role; for JWT, <code>allowedWorkloadConfiguration</code> on the authorizer.</li>
+    <li>Cross-account invokes need resource-based policies on <b>both</b> the runtime and the endpoint, and count against the owner account's quota.</li>
+  </ul>
+
+  <h3>The execution role and secrets</h3>
+  <div class="two"><div>
+<pre class="cp"><code>{ "Effect": "Allow",
+  "Principal": {"Service": "bedrock-agentcore.amazonaws.com"},
+  "Action": "sts:AssumeRole",
+  "Condition": {
+    "StringEquals": {"aws:SourceAccount": "&lt;account-id&gt;"},
+    "ArnLike": {"aws:SourceArn":
+      "arn:aws:bedrock-agentcore:us-east-1:&lt;account-id&gt;:*"} } }</code></pre>
+  </div><div>
+  <ul>
+    <li><b>Confused deputy</b>: the trust policy above lets only your account's AgentCore resources assume the role. Use the runtime's full ARN when you know it.</li>
+    <li><b>Any code in the microVM can read the role's credentials</b> through the metadata service (MMDS), like IMDS on EC2. Scope the role tightly. MMDSv2 is required since 2026-06-30 (<code>metadataConfiguration.requireMMDSV2 = true</code>); runtimes without it fail with <code>ValidationException</code>.</li>
+    <li><b>Secrets</b>: third-party OAuth tokens and API keys belong in AgentCore Identity (it is free through Runtime). Keep tokens out of code, images and environment variables, and run containers as a non-root user.</li>
+    <li><b>Encryption</b>: TLS 1.2+ in transit; AWS owned KMS keys at rest by default.</li>
+  </ul>
+  </div></div>
+
+  <div class="opt-blk" data-t="Lab 5: deploy a Strands agent, then the same agent as a harness" data-min="45">
+    <p><b>Copy-paste only, in a sandbox account. Not run by this guide.</b> Region us-east-1 or us-west-2. Your identity needs the permissions on the "IAM Permissions for AgentCore Runtime" page (section "Use the AgentCore CLI"): the CLI deploys a CDK stack that creates roles, an S3 artifact and AgentCore resources. Inbound auth stays IAM (SigV4); nothing is exposed without authentication.</p>
+<pre class="cp"><code><span class="c"># 1. Install and create</span>
+npm install -g @aws/agentcore
+agentcore create --name Day5Lab --template agent-python-strands
+cd Day5Lab
+<span class="c"># 2. Add your tag set to agentcore/agentcore.json (project-level "tags" apply to every resource):</span>
+<span class="c">#    "Project": "acm-day5-lab", "Environment": "dev", "Owner": "you@example.com",</span>
+<span class="c">#    "ManagedBy": "agentcore-cli", "CostCenter": "learning"</span>
+<span class="c"># 3. Run locally, then review what will be deployed</span>
+agentcore dev --mode browser
+agentcore build                  <span class="c"># read the execution role in agentcore/cdk/cdk.out/</span>
+<span class="c"># 4. Deploy and invoke</span>
+agentcore deploy
+agentcore status
+agentcore invoke --prompt "In one sentence, what is a microVM?" --stream
+agentcore logs runtime --since 15m
+<span class="c"># 5. Pin a prod endpoint to version 1</span>
+agentcore add runtime-endpoint --runtime agent --endpoint prod --version 1
+agentcore deploy
+<span class="c"># 6. The same idea as a harness (no agent code), with tags set at creation</span>
+agentcore add harness --name labharness --max-iterations 20 --timeout-seconds 600 \
+  --tags '{"Project":"acm-day5-lab","Environment":"dev","Owner":"you@example.com","ManagedBy":"agentcore-cli","CostCenter":"learning"}'
+agentcore deploy
+agentcore invoke --harness labharness --session-id "$(uuidgen)" --prompt "List three uses of a sandbox."
+<span class="c"># 7. Clean up: remove everything from the project, then deploy the empty state</span>
+agentcore remove all --yes
+agentcore deploy --yes</code></pre>
+    <p class="small">After clean-up, check CloudWatch for log groups the stack keeps, and confirm in the console that no runtime, harness or memory with <code>Project=acm-day5-lab</code> remains.</p>
+  </div>
+  <div class="opt-blk" data-t="Video: deploy production-ready agents in 22 minutes" data-min="23">
+    <div class="yt" data-id="Q-tYIAuv9WI" data-title="Deploy Production-Ready Agents in 22 Minutes with AgentCore Runtime" data-ch="AWS Developers" data-len="22:32" data-min="23" data-why="An end-to-end deploy demo. About 11 months old: it predates CLI v1, so commands differ from the lab above."></div>
+  </div>
+
+  <div class="callout mis"><b class="h">Misconceptions</b><ul>
+    <li><b>"DEFAULT is production."</b> DEFAULT moves on every update. Production calls a named endpoint you repoint on purpose.</li>
+    <li><b>"Rolling back means redeploying old code."</b> Repoint the endpoint to the old version: no build. Sessions already running keep the code they started with.</li>
+    <li><b>"Public subnets give the runtime internet."</b> They do not: use private subnets with a NAT gateway.</li>
+    <li><b>"The CLI role is least privilege."</b> It allows every foundation model in the account. Review it.</li>
+  </ul></div>
+  <details class="say" open><summary>Talk track: shipping safely</summary><div class="in"><p>"Deploys are boring on purpose: the CLI or your IaC makes a new immutable version, and only your test endpoint follows it. Production stays on a pinned version until you repoint it, and rolling back is repointing again, which takes no rebuild. The agent's role is scoped to what it needs, with conditions so only your AgentCore resources can assume it, and third-party tokens live in AgentCore Identity rather than in the code."</p></div></details>
+  <details class="qa" open><summary>Likely questions</summary><div class="in"><dl>
+    <dt>Can we do canary releases?</dt><dd>Endpoints point at one version each. Route a share of traffic between two endpoints in your backend or a Gateway A/B test (Day 7).</dd>
+    <dt>Which IaC should we pick?</dt><dd>Whatever the team uses: CloudFormation, CDK L2 (stable) and Terraform all cover Runtime and endpoints. The CLI itself generates a CDK app.</dd>
+    <dt>Can a runtime accept both IAM and OAuth callers?</dt><dd>Not at once: one method per version. Create a separate runtime (or version and endpoint) for the other method, or front both with a Gateway.</dd>
+  </dl></div></details>
+  <div class="teach"><p class="tq">Teach it back: how do you release, promote and roll back an agent on Runtime, and what three security settings do you check first?</p><textarea></textarea>
+    <div><button class="btn sm">Show model answer</button></div><div class="model" hidden>Each deploy creates an immutable version and moves the DEFAULT endpoint to it, so I test on DEFAULT. Production calls a named endpoint such as prod, pinned to a version; to promote I repoint prod to the new version with UpdateAgentRuntimeEndpoint, and to roll back I repoint it to the previous one, with no rebuild. Running sessions keep their code. Security checks: an execution role with least privilege and aws:SourceAccount and aws:SourceArn conditions in its trust policy (any code in the VM can read its credentials); one inbound method, SigV4 or a fully configured JWT authorizer; and VPC mode in private subnets with endpoints when the agent needs private resources, with secrets in AgentCore Identity.</div></div>
+  <div class="quiz" data-q="d5s6"></div>
+</section>
