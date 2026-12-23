@@ -3,134 +3,171 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Privacy policies and static assets for Aviral Sharma apps">
-    <title>Aviral Sharma - Apps & Policies</title>
-    <link rel="stylesheet" href="shared/styles.css">
+    <title>Aviral's Apps</title>
     <style>
-        body {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
+        * {
             margin: 0;
-            padding: 20px;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-        }
-        .container {
-            max-width: 900px;
-            margin: 0 auto;
-            background: white;
-            border-radius: 12px;
-            padding: 50px 40px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-        }
-        h1 {
-            color: #667eea;
-            margin: 0 0 10px 0;
-            font-size: 2.5em;
-        }
-        .subtitle {
-            color: #666;
-            font-size: 16px;
-            margin-bottom: 40px;
-            border-bottom: 2px solid #f0f0f0;
-            padding-bottom: 20px;
-        }
-        h2 {
-            color: #333;
-            font-size: 1.8em;
-            margin-top: 40px;
-            margin-bottom: 25px;
-            border-left: 4px solid #667eea;
-            padding-left: 15px;
-        }
-        .app-list {
-            list-style: none;
             padding: 0;
-            margin: 0;
+            box-sizing: border-box;
         }
-        .app-item {
-            padding: 20px;
-            margin: 15px 0;
-            background: linear-gradient(135deg, #f9f9f9 0%, #f5f5f5 100%);
-            border-left: 4px solid #667eea;
-            border-radius: 8px;
-            transition: all 0.3s ease;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+            background: #ffffff;
+            color: #1d1d1f;
         }
-        .app-item:hover {
-            transform: translateX(5px);
-            box-shadow: 0 4px 16px rgba(102, 126, 234, 0.2);
-        }
-        .app-item strong {
-            color: #333;
-            font-size: 1.2em;
-            display: block;
-            margin-bottom: 8px;
-        }
-        .app-item p {
-            color: #666;
-            margin: 8px 0;
-            font-size: 14px;
-        }
-        .policy-link {
-            display: inline-block;
-            margin-top: 10px;
-            padding: 10px 16px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            text-decoration: none;
-            border-radius: 6px;
-            font-weight: 600;
-            font-size: 14px;
-            transition: all 0.3s ease;
-        }
-        .policy-link:hover {
-            transform: scale(1.05);
-            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
-        }
-        .footer {
-            margin-top: 50px;
-            padding-top: 30px;
-            border-top: 2px solid #f0f0f0;
-            color: #999;
-            font-size: 14px;
+
+        header {
+            padding: 60px 20px 40px;
             text-align: center;
+            border-bottom: 1px solid #f5f5f7;
         }
-        .coming-soon {
-            opacity: 0.6;
-            border-left-color: #ccc;
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+            letter-spacing: -0.5px;
         }
-        .coming-soon .policy-link {
-            opacity: 0.5;
-            cursor: not-allowed;
+
+        .tagline {
+            font-size: 1.1rem;
+            color: #666;
+            font-weight: 400;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 60px 20px;
+        }
+
+        .apps-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 40px;
+            margin-bottom: 60px;
+        }
+
+        .app-card {
+            text-decoration: none;
+            color: inherit;
+            cursor: pointer;
+            transition: transform 0.3s ease, opacity 0.3s ease;
+        }
+
+        .app-card:hover {
+            transform: translateY(-4px);
+        }
+
+        .app-icon {
+            font-size: 3.5rem;
+            margin-bottom: 16px;
+            display: block;
+            height: 60px;
+            display: flex;
+            align-items: center;
+        }
+
+        .app-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+            line-height: 1.2;
+        }
+
+        .app-description {
+            font-size: 0.95rem;
+            color: #666;
+            line-height: 1.5;
+            margin-bottom: 16px;
+        }
+
+        .app-link {
+            display: inline-block;
+            color: #0071e3;
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 0.95rem;
+            transition: color 0.3s ease;
+        }
+
+        .app-link:hover {
+            color: #0077ed;
+        }
+
+        footer {
+            text-align: center;
+            padding: 40px 20px;
+            border-top: 1px solid #f5f5f7;
+            color: #666;
+            font-size: 0.85rem;
+        }
+
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 2rem;
+            }
+
+            .container {
+                padding: 40px 20px;
+            }
+
+            .apps-grid {
+                grid-template-columns: 1fr;
+                gap: 30px;
+            }
+
+            header {
+                padding: 40px 20px 30px;
+            }
         }
     </style>
 </head>
 <body>
+    <header>
+        <h1>Aviral's Apps</h1>
+        <p class="tagline">Quick access to your tools</p>
+    </header>
+
     <div class="container">
-        <h1>🚀 Aviral Sharma</h1>
-        <p class="subtitle">Mobile Apps & Policies</p>
-        
-        <h2>📱 Privacy Policies</h2>
-        <ul class="app-list">
-            <li class="app-item">
-                <strong>Ping 5 Bar</strong>
-                <p>Lightweight 5-bar network latency indicator for Android. Monitors network performance in real-time with minimal permissions.</p>
-                <a href="ping5bar/privacy-policy.html" class="policy-link">View Privacy Policy →</a>
-            </li>
-        </ul>
+        <div class="apps-grid">
+            <!-- Powerball Checker -->
+            <a href="./powerball-checker/index.html" class="app-card">
+                <span class="app-icon">🎰</span>
+                <h2 class="app-title">Powerball Checker</h2>
+                <p class="app-description">Check lottery tickets against winning numbers</p>
+                <span class="app-link">Open →</span>
+            </a>
 
-        <h2>🔜 Coming Soon</h2>
-        <ul class="app-list">
-            <li class="app-item coming-soon">
-                <strong>Your Next App</strong>
-                <p>Add new apps here as you launch them. Privacy policies will be auto-generated with the same professional template.</p>
-            </li>
-        </ul>
+            <!-- Agentic Core -->
+            <a href="https://aviralmsharma.github.io/aviralsharma-static/learn/agentic/agentcore-and-more/index.html" class="app-card">
+                <span class="app-icon">🤖</span>
+                <h2 class="app-title">Agentic Core</h2>
+                <p class="app-description">Learn about AI agents and automation</p>
+                <span class="app-link">Learn →</span>
+            </a>
 
-        <div class="footer">
-            <p>© 2026 Aviral Sharma. All rights reserved.</p>
-            <p>Last Updated: November 29, 2026</p>
+            <!-- SAP-C03 Day Style -->
+            <a href="https://aviralmsharma.github.io/aviralsharma-static/learn/certs/sap-c03/index.html" class="app-card">
+                <span class="app-icon">📚</span>
+                <h2 class="app-title">SAP-C03 Day</h2>
+                <p class="app-description">AWS Solutions Architect exam prep</p>
+                <span class="app-link">Study →</span>
+            </a>
+
+            <!-- SAP-C03 Episodic -->
+            <a href="https://aviralmsharma.github.io/aviralsharma-static/learn/certs/sap-c03-v2/index.html" class="app-card">
+                <span class="app-icon">📖</span>
+                <h2 class="app-title">SAP-C03 Episodic</h2>
+                <p class="app-description">Progressive learning format</p>
+                <span class="app-link">Explore →</span>
+            </a>
         </div>
     </div>
+
+    <footer>
+        <p>© 2024 Aviral Sharma</p>
+    </footer>
 </body>
 </html>
