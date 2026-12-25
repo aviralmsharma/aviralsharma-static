@@ -96,6 +96,97 @@ abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;
 .setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 #setdlg button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
 @media print{#topbar,#setbk,.noprint{display:none!important}body{padding-top:0}.card{border:0;box-shadow:none;padding:6px 0}}
+/* answer states (same as the episode pages): bright 2 px green / red, result mark top left, answer lock countdown */
+:root{--okb:#12a150;--badb:#e02d2d}
+html[data-theme=dark]{--okb:#3ddc84;--badb:#ff5f5f}
+html[data-theme] .opt.ok{border-color:var(--okb);box-shadow:inset 0 0 0 1px var(--okb)}
+html[data-theme] .opt.bad{border-color:var(--badb);box-shadow:inset 0 0 0 1px var(--badb)}
+html[data-theme] .opt .owhy i.y{color:var(--okb)}
+html[data-theme] .opt .owhy i.n{color:var(--badb)}
+.qcard{position:relative}
+.qmark{position:absolute;top:-9px;left:-9px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.82rem;font-weight:700;line-height:1;color:#fff;box-shadow:0 0 0 2px var(--card);z-index:1}
+.qmark.y{background:var(--okb)}.qmark.n{background:var(--badb)}
+html[data-theme=dark] .qmark{color:#000}
+.qcard.right{border-color:var(--okb)}.qcard.wrong{border-color:var(--badb)}
+.qcard .qexp{border:0;background:none;padding:6px 2px 0;margin-top:4px}
+.qlock{margin-top:8px;font-size:.8rem;color:var(--muted)}
+.qlock i{display:block;height:3px;border-radius:2px;background:var(--accent);margin-bottom:4px;animation:qlock linear forwards}
+@keyframes qlock{from{width:100%}to{width:0}}
+.qcard.pending .opt.sel{outline:2px dashed var(--accent);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){.qlock i{animation:none}}/* @@ABTIP-START */
+/* term popup (abtip_block.js): acronyms and glossary terms open on tap or click, and on hover with a mouse; themed, never the browser tooltip.
+   Source of truth: learn/certs/sap-c03-v2/src/common/abtip.css (copied into each guide). Rules: learn/STYLE.md. */
+abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:3px}
+.g[data-g]{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:3px}
+abbr.ab:hover,abbr.ab.on,.g[data-g]:hover,.g[data-g].on{background:var(--chipbg);text-decoration-color:var(--ink)}
+abbr.ab:focus-visible,.g[data-g]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#abtip{position:fixed;z-index:9700;left:0;top:0;width:max-content;max-width:min(340px,calc(100vw - 16px));background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:8px 12px;box-shadow:0 8px 24px rgba(0,7,22,.18);font-size:.86rem;line-height:1.45;font-weight:400;text-align:left;white-space:normal;pointer-events:auto}
+#abtip[hidden]{display:none}
+html[data-theme=dark] #abtip{box-shadow:0 8px 28px rgba(0,0,0,.7)}
+#abtip .ak{font-family:var(--mono);font-weight:700;font-size:.78rem;background:var(--chipbg);border-radius:4px;padding:0 5px;margin-right:6px}
+#abtip .af{font-weight:700}
+#abtip .ad{display:block;margin-top:3px}
+#abtip .al{display:block;margin-top:6px;font-size:.8rem}
+@media (pointer:coarse){#abtip{font-size:.92rem;padding:10px 14px}}
+@media print{#abtip{display:none!important}}
+/* @@ABTIP-END */
+/* dark mode red: a proper red, not the muted pink (wrong answers, crosses, "breaks" reasons, red markers) */
+html[data-theme=dark][data-skin]{--bad:#ff4040;--badb:#ff3030;--mk-r:#ff5c5c}
+/* dialogs stand over the page: a light rim and a soft halo in dark mode (a black shadow does not show on a black page) */
+#setbk,#epbk{backdrop-filter:blur(2px)}
+#setdlg,#epdlg{box-shadow:0 0 0 1px rgba(0,7,22,.06),0 16px 48px rgba(0,7,22,.38)}
+html[data-theme=dark] #setbk,html[data-theme=dark] #epbk{background:rgba(0,0,0,.6)}
+html[data-theme=dark] #setdlg,html[data-theme=dark] #epdlg{border-color:#55606f;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 0 36px 4px rgba(130,165,255,.22),0 20px 56px rgba(0,0,0,.95)}
+html[data-theme=dark] #abtip{border-color:#55606f;box-shadow:0 0 0 1px rgba(255,255,255,.06),0 0 22px 2px rgba(130,165,255,.18),0 10px 30px rgba(0,0,0,.9)}
+/* ===== Settings dialog v3: three columns with dividers (look and quizzes | reading sizes | danger zone), sized with the text ===== */
+#setdlg.setv3{width:76rem;max-width:calc(100vw - 24px);max-height:calc(100vh - 80px);overflow:auto;padding:16px 24px 14px;container:setdlg / inline-size}
+#setdlg.setv3 .sethd{margin-bottom:2px}
+.setcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.05fr);align-items:stretch}
+.setcol{min-width:0;padding:0 24px 4px}
+.setcol:first-child{padding-left:0}
+.setcol:last-child{padding-right:0}
+.setcol + .setcol{border-left:1px solid var(--line2)}
+/* columns follow the dialog's own width in rem, so a large Zoom drops to two, then one column instead of squeezing */
+@container setdlg (max-width:64rem){.setcols{grid-template-columns:repeat(2,minmax(0,1fr))}.setcol:nth-child(2){padding-right:0}.setcol:nth-child(3){grid-column:1 / -1;border-left:0;padding:0;margin-top:10px}}
+@container setdlg (max-width:40rem){.setcols{grid-template-columns:minmax(0,1fr)}.setcol{padding:0!important}.setcol + .setcol{border-left:0;border-top:1px solid var(--line2);margin-top:8px}.setcol:nth-child(3){border-top:0}}
+.setsec{min-width:0}
+.setsec h3,.setdanger h3{margin:10px 0 2px;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.setsec .setrow{padding:8px 0;border-top:1px solid var(--line)}
+.setsec h3 + .setrow{border-top:0}
+.setsec .setrow > span:first-child{min-width:0;flex:1 1 auto;white-space:normal;overflow-wrap:break-word}   /* labels wrap; they never run under the control */
+.setsec .setrow > .seg,.setsec .setrow > .stp{flex:none}
+/* pinned alignment: headings, rows, help lines and the footer all start at the column edge, whatever the page's own CSS says */
+#setdlg.setv3,#setdlg.setv3 .setsec,#setdlg.setv3 .setdanger{text-align:left}
+#setdlg.setv3 .setsec > *,#setdlg.setv3 .setdanger > *,#setdlg.setv3 > p.small{margin-left:0!important;margin-right:0!important;text-indent:0;text-align:left}
+/* rows and help lines are indented under their section heading */
+#setdlg.setv3 .setsec > :not(h3){margin-left:.9rem!important}
+#setdlg.setv3 .setsec .setrow{padding-left:0!important;padding-right:0!important}
+.sethelp{display:block;font-size:.74rem;color:var(--muted);opacity:.8;line-height:1.4;margin:2px 0 0}   /* help text stays quiet */
+p.sethelp{margin:2px 0 0}
+/* danger zone: the third column, red outline and tint, two resets stacked with a rule */
+.setdanger{margin:10px 0 0;border:1px solid var(--bad);border-radius:12px;padding:2px 14px 10px;background:var(--badbg);container:dz / inline-size}
+.setdanger h3{color:var(--bad);margin-top:8px}
+.dzitem{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;min-width:0;padding:8px 0 0}
+.dzitem + .dzitem{border-top:1px solid var(--line2);margin-top:8px;padding-top:10px}
+.dzitem > span{min-width:0;flex:1 1 12rem}
+.dzitem button,#setdlg .dzitem button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--bad);background:var(--card);color:var(--bad);border-radius:8px;padding:5px 12px;cursor:pointer;white-space:nowrap;flex:none}
+.dzitem button:hover,#setdlg .dzitem button:hover{background:var(--bad);color:var(--card)}
+/* a wide danger zone (full width under two columns) puts its two resets side by side with a divider */
+@container dz (min-width:44rem){.dzl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.dzl .dzitem{padding:8px 20px 0 .9rem}.dzl .dzitem + .dzitem{border-top:0;margin-top:0;padding:8px 0 0 20px;border-left:1px solid var(--line2)}}
+.dzl{margin-left:0}
+.dzl .dzitem{padding-left:.9rem}
+/* a narrow danger zone (the third column) puts every button under its text, so both items look the same */
+@container dz (max-width:30rem){.dzitem{flex-direction:column;align-items:flex-start}.dzitem > span{flex:none}}
+#setdlg .seg{display:inline-flex;flex:none;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+#setdlg .seg button{border:0;border-radius:0;padding:4px 11px;margin:0;font-size:.82rem;font-weight:700;background:var(--card);color:var(--muted);white-space:nowrap}
+#setdlg .seg button + button{border-left:1px solid var(--line2)}
+#setdlg .seg button:hover{background:var(--chipbg);color:var(--ink)}
+#setdlg .seg button.on{background:var(--ink);color:var(--card)}
+#setdlg .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.setrow .stp{display:inline-flex;align-items:center;gap:8px}
+.setrow .stp b{font-family:var(--mono);min-width:44px;text-align:center}
+.setrow .stp button,#setdlg .sethd button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+/* ===== end settings v3 */
 
 section.rv{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px;margin:0 0 16px;min-width:0}
 @media (max-width:1100px){section.rv{border:0;border-radius:0;padding:12px 4px;border-bottom:1px solid var(--line)}}
@@ -114,7 +205,7 @@ section.rv ol li,section.rv ul li{margin:3px 0}
   <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button">Close</button></div>
   <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
   <div class="setrow"><span>Look</span><button id="skn" type="button"></button></div>
-  <div class="setrow"><span>Page text</span><span><button id="fsm" type="button">A-</button> <b id="fsv"></b> <button id="fsp" type="button">A+</button></span></div>
+  <div class="setrow"><span>Zoom (whole page)</span><span><button id="fsm" type="button">A-</button> <b id="fsv"></b> <button id="fsp" type="button">A+</button></span></div>
 </div></div>
 <main>
 <div class="card noprint"><h1>Revision sheet: the night before</h1>
@@ -441,15 +532,70 @@ function applyPrefs(){
   if ($('#skn')) $('#skn').textContent = prefs.skin === 'classic' ? 'Classic (switch to AWS 2026)' : 'AWS 2026 (switch to classic)';
   if ($('#fsv')) $('#fsv').textContent = (prefs.fs || 16) + 'px';
 }
-function savePrefs(){ var all = lsGet(PREFKEY); ['theme', 'skin', 'fs'].forEach(function(k){ all[k] = prefs[k]; }); lsSet(PREFKEY, all); }
+/* write back only the settings this page changed, so an open tab never overwrites newer settings from another tab */
+var PREF_SEEN = JSON.parse(JSON.stringify(prefs));
+function savePrefs(){ var all = lsGet(PREFKEY); Object.keys(prefs).forEach(function(k){ if (prefs[k] !== PREF_SEEN[k]) { all[k] = prefs[k]; PREF_SEEN[k] = prefs[k]; } }); lsSet(PREFKEY, all); }
+/* settings changed in another tab apply here live */
+window.addEventListener('storage', function(e){ if (e.key !== PREFKEY) return; var np = lsGet(PREFKEY); Object.keys(np).forEach(function(k){ prefs[k] = np[k]; PREF_SEEN[k] = np[k]; }); applyPrefs(); (window.__prefHooks || []).forEach(function(f){ try { f(); } catch(x){} }); });
 applyPrefs();
+/* ---------- Settings dialog (same layout and options as the study pages) ----------
+   Built here, so every standalone page gets every setting. Reading settings (content text, page width, optional blocks)
+   and the answer lock are saved to the shared settings and apply on the study pages and in mock practice. */
+var SET_UNIT = /sapc03-guide-v2/.test(ROOT) ? 'episode' : 'day';
+function buildSettings(){
+  var dlg = $('#setdlg'); if (!dlg) return;
+  function seg(k, a, b, la, lb){ return '<span class="seg" data-pref="' + k + '" role="group"><button type="button" data-v="' + a + '">' + la + '</button><button type="button" data-v="' + b + '">' + lb + '</button></span>'; }
+  function stp(k, unit){ return '<span class="stp" data-step="' + k + '"><button type="button" data-d="-1" title="Smaller">A-</button><b></b><button type="button" data-d="1" title="Larger">A+</button></span>'; }
+  function row(l, c, tip){ return '<div class="setrow"><span' + (tip ? ' title="' + tip + '"' : '') + '>' + l + '</span>' + c + '</div>'; }
+  var ep = SET_UNIT === 'episode';
+  dlg.className = 'setv3';
+  dlg.innerHTML = '<div class="sethd"><b id="seth">Settings</b><button id="setx" type="button" title="Close (Esc)">Close</button></div>' +
+    '<div class="setcols">' +
+    '<div class="setcol"><section class="setsec"><h3>Appearance</h3>' + row('Theme', seg('theme', 'light', 'dark', 'Light', 'Dark')) + row('Look', seg('skin', 'aws', 'classic', 'AWS 2026', 'Classic')) + '</section>' +
+      '<section class="setsec"><h3>Quizzes</h3>' + row('Answer lock', seg('instant', 'undo', 'instant', '3 s to undo', 'Instant'), 'An answer locks 3 seconds after you pick it, so a mistaken tap can be undone') +
+      '<p class="sethelp">Tap your answer again within 3 seconds to take it back, or pick another.</p></section>' +
+      '<section class="setsec"><h3>Content</h3>' + row('Optional blocks', seg('hideOpt', 'show', 'hide', 'Show', 'Hide'), 'Deep dives, videos and teach-back, marked [Optional]') + '</section></div>' +
+    '<div class="setcol"><section class="setsec"><h3>Reading</h3>' +
+      (ep ? row('Content text', stp('ts'), 'Only the episode content, not the headings or buttons') + row('Page width', '<span class="seg" data-pref="wide" role="group"><button type="button" data-v="bounded">Bounded</button><button type="button" data-v="wide">Wide</button><button type="button" data-v="full">Full</button></span>', 'Bounded keeps a reading column; Wide gives it more room; Full uses the whole window') : '') +
+      row('Zoom (whole page)', stp('fs'), 'Everything: headings, buttons, menus and text') +
+      '<p class="sethelp">' + (ep ? 'Content text, page width and optional blocks act on the episode pages.' : 'Optional blocks act on the day pages.') + '</p></section></div>' +
+    '<div class="setcol"><section class="setdanger"><h3>Danger zone</h3><div class="dzl">' +
+      '<div class="dzitem"><span><b>Reset progress</b><span class="sethelp">Every ' + SET_UNIT + '\'s finished mark, quiz score and timer' + (ep ? ', and your place' : '') + '. Exam' + (ep ? 's' : '') + ' and mock exam history stay' + (ep ? '' : ' (day exams are part of each day)') + '. Your settings stay.</span></span><button id="rstprog" type="button">Reset progress</button></div>' +
+      '<div class="dzitem"><span><b>Reset everything</b><span class="sethelp">Every ' + SET_UNIT + ', exam and mock exam, as if you never started. Your settings stay.</span></span><button id="rstall2" type="button">Reset everything</button></div>' +
+      '</div></section></div>' +
+    '</div><p class="small">Settings apply to every page and are never cleared by a reset.</p>';
+}
+var STEP = {fs:{min:13, max:22, d:1, def:16, u:'px'}, ts:{min:80, max:170, d:10, def:100, u:'%'}};
+var SEGV = {theme:function(){ return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'; }, skin:function(){ return prefs.skin === 'classic' ? 'classic' : 'aws'; },
+  instant:function(){ return prefs.instant ? 'instant' : 'undo'; }, hideOpt:function(){ return prefs.hideOpt ? 'hide' : 'show'; }, wide:function(){ return prefs.wide === true || prefs.wide === 'full' ? 'full' : prefs.wide === 'wide' ? 'wide' : 'bounded'; }};
+function syncSettings(){
+  $$('#setdlg .seg[data-pref]').forEach(function(g){ var v = SEGV[g.getAttribute('data-pref')](); $$('button', g).forEach(function(b){ var on = b.getAttribute('data-v') === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); });
+  $$('#setdlg .stp[data-step]').forEach(function(s){ var k = s.getAttribute('data-step'), c = STEP[k]; $('b', s).textContent = (prefs[k] || c.def) + c.u; });
+}
 (function(){
   var bk = $('#setbk'); if (!bk) return;
-  $('#thm').onclick = function(){ prefs.theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; savePrefs(); applyPrefs(); };
-  $('#skn').onclick = function(){ prefs.skin = prefs.skin === 'classic' ? 'aws' : 'classic'; savePrefs(); applyPrefs(); };
-  $('#fsm').onclick = function(){ prefs.fs = Math.max(13, (prefs.fs || 16) - 1); savePrefs(); applyPrefs(); };
-  $('#fsp').onclick = function(){ prefs.fs = Math.min(22, (prefs.fs || 16) + 1); savePrefs(); applyPrefs(); };
-  $('#setbtn').onclick = function(){ bk.hidden = false; $('#setx').focus(); };
+  buildSettings(); applyPrefs(); syncSettings();
+  $$('#setdlg .seg[data-pref]').forEach(function(g){ var k = g.getAttribute('data-pref'); $$('button', g).forEach(function(b){ b.onclick = function(){
+    var v = b.getAttribute('data-v');
+    if (k === 'theme') prefs.theme = v; else if (k === 'skin') prefs.skin = v; else if (k === 'wide') prefs.wide = v === 'full' ? true : v === 'wide' ? 'wide' : false; else prefs[k] = (v === 'instant' || v === 'hide');
+    savePrefs(); applyPrefs(); syncSettings(); (window.__prefHooks || []).forEach(function(f){ try { f(); } catch(x){} });
+  }; }); });
+  $$('#setdlg .stp[data-step]').forEach(function(s){ var k = s.getAttribute('data-step'), c = STEP[k]; $$('button', s).forEach(function(b){ b.onclick = function(){
+    prefs[k] = Math.min(c.max, Math.max(c.min, (prefs[k] || c.def) + c.d * +b.getAttribute('data-d'))); savePrefs(); applyPrefs(); syncSettings();
+  }; }); });
+  /* progress only: every study key (episode or day) and the saved place; exams (v2 season finales) and mock exam history stay */
+  $('#rstprog').onclick = function(){
+    if (!confirm('Reset progress?\n\nThis clears every ' + SET_UNIT + '\'s finished mark, quiz score and timer' + (SET_UNIT === 'episode' ? ' and your place' : '') + '. The mock exam history' + (SET_UNIT === 'episode' ? ' and season exams stay' : ' stays') + '.\n\nYour settings are kept.')) return;
+    var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (!k || k.indexOf(ROOT + ':') !== 0 || k === PREFKEY) continue; var r = k.slice(ROOT.length + 1); if (/^mock/.test(r) || /-exam$/.test(r)) continue; ks.push(k); }
+    ks.forEach(function(k){ localStorage.removeItem(k); }); if (!window.__noReload) location.reload();
+  };
+  $('#rstall2').onclick = function(){
+    if (!confirm('Reset everything in this guide, as if you never started?\n\nThis clears every ' + SET_UNIT + '\'s progress, every exam and the mock exam history.\n\nYour settings are kept.\n\nTip: Export progress first if you may want it back.')) return;
+    var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(ROOT + ':') === 0 && k !== PREFKEY) ks.push(k); }
+    ks.forEach(function(k){ localStorage.removeItem(k); }); if (!window.__noReload) location.reload();
+  };
+  (window.__prefHooks = window.__prefHooks || []).push(syncSettings);
+  $('#setbtn').onclick = function(){ syncSettings(); bk.hidden = false; $('#setx').focus(); };
   $('#setx').onclick = function(){ bk.hidden = true; };
   bk.addEventListener('click', function(e){ if (e.target === bk) bk.hidden = true; });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape') bk.hidden = true; });
@@ -782,7 +928,8 @@ function annotateAbbr(root){
     while ((m = rx.exec(t))) {
       var start = m.index + m[1].length;
       frag.appendChild(document.createTextNode(t.slice(last, start)));
-      var a = document.createElement('abbr'); a.className = 'ab'; a.title = m[2] + ': ' + ABBR[m[2]];
+      var a = document.createElement('abbr'); a.className = 'ab'; a.setAttribute('data-tip', m[2]);
+      if (!n.parentElement.closest('button,a,label,summary')) { a.tabIndex = 0; a.setAttribute('role', 'button'); a.setAttribute('aria-expanded', 'false'); }
       a.textContent = m[2] + m[3]; frag.appendChild(a);
       last = start + m[2].length + m[3].length;
     }
@@ -790,6 +937,103 @@ function annotateAbbr(root){
     n.parentNode.replaceChild(frag, n);
   });
 }
+/* @@ABTIP-START */
+/* ---------- term popup: acronyms (abbr.ab, from ABBR) and glossary terms (.g, from GLOSS, where a guide has them) ----------
+   Hover with a mouse, tap or click on any device; themed like the page, never the browser tooltip. One #abtip element.
+   It closes on a tap elsewhere, Esc, a real scroll, a width change, or when its word leaves the page. Touch or mouse is
+   decided per event (pointerType), so touch laptops and device emulation work too. A term inside a button that still
+   works (an unanswered quiz option, a link) does not open it, so the tap still answers; after answering, the option is
+   disabled and its terms open the popup. With a mouse you can move into the popup (to click its link) before it hides.
+   Source of truth: learn/certs/sap-c03-v2/src/common/abtip_block.js (copied into each guide). Rules: learn/STYLE.md. */
+(function(){
+  if (window.__abtip) return; window.__abtip = true;
+  var TERM = 'abbr.ab,.g[data-g]';
+  var tip = null, cur = null, pinned = false, hoverT = 0, hideT = 0, watch = 0, skipClick = 0, lastTouch = 0, openY = 0, openAt = 0, openW = 0;
+  function el(){
+    if (tip) return tip;
+    tip = document.createElement('div'); tip.id = 'abtip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+    document.body.appendChild(tip);
+    tip.addEventListener('pointerenter', function(e){ if (e.pointerType === 'mouse') clearTimeout(hideT); });
+    tip.addEventListener('pointerleave', function(e){ if (e.pointerType === 'mouse' && !pinned) hideSoon(); });
+    return tip;
+  }
+  function live(a){ return !a.closest('button:not(:disabled),a[href],label,summary'); }
+  function esc2(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function body(a){
+    if (a.matches('abbr.ab')) {
+      var k = a.getAttribute('data-tip'), d = typeof ABBR !== 'undefined' && ABBR[k]; if (!d) return '';
+      var i = d.indexOf(' - '), full = i > 0 ? d.slice(0, i) : d, def = i > 0 ? d.slice(i + 3) : '';
+      return '<span class="ak">' + esc2(k) + '</span><span class="af">' + esc2(full) + '</span>' + (def ? '<span class="ad">' + esc2(def.charAt(0).toUpperCase() + def.slice(1)) + '</span>' : '');
+    }
+    var g = typeof GLOSS !== 'undefined' && GLOSS[a.getAttribute('data-g')]; if (!g) return '';
+    var link = '';
+    if (g.s && typeof secHref === 'function') { var m = (typeof SECMAP !== 'undefined' && SECMAP[g.s]) || {}; link = '<a class="al" href="' + secHref(g.s) + '">Taught in: ' + esc2(m.t || g.s) + (m.day ? ' (Day ' + m.day + ')' : '') + '</a>'; }
+    return '<span class="af">' + esc2(g.t) + '</span><span class="ad">' + g.d + '</span>' + link;   /* g.d is authored HTML */
+  }
+  function place(a){
+    var r = a.getBoundingClientRect(), t = el(), m = 8, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    t.style.left = '0px'; t.style.top = '0px';
+    var w = t.offsetWidth, hgt = t.offsetHeight;
+    var x = Math.min(Math.max(m, r.left + r.width / 2 - w / 2), vw - w - m);
+    var y = r.bottom + 6; if (y + hgt > vh - m && r.top - hgt - 6 > 56) y = r.top - hgt - 6;
+    t.style.left = Math.round(x) + 'px'; t.style.top = Math.round(y) + 'px';
+  }
+  function show(a, pin){
+    var html = body(a); if (!html) return;
+    var t = el(); t.innerHTML = html;
+    if (cur && cur !== a) off(cur);
+    clearTimeout(hideT);
+    cur = a; pinned = !!pin; a.classList.add('on'); if (a.hasAttribute('aria-expanded')) a.setAttribute('aria-expanded', 'true');
+    t.hidden = false; place(a);
+    openY = window.scrollY; openAt = Date.now(); openW = document.documentElement.clientWidth;
+    clearInterval(watch); watch = setInterval(function(){ if (!cur || !cur.isConnected || !cur.getClientRects().length) hide(); }, 400);
+  }
+  function off(a){ a.classList.remove('on'); if (a.hasAttribute('aria-expanded')) a.setAttribute('aria-expanded', 'false'); }
+  function hide(){ clearTimeout(hoverT); clearTimeout(hideT); clearInterval(watch); if (cur) off(cur); cur = null; pinned = false; if (tip) tip.hidden = true; }
+  function hideSoon(){ clearTimeout(hideT); hideT = setTimeout(function(){ if (!pinned) hide(); }, 200); }
+  function toggle(a){ if (cur === a && pinned) hide(); else show(a, true); }
+  function word(e){ var t = e.target; if (!t || !t.closest || t.closest('#abtip')) return null; return t.closest(TERM); }
+  /* words added later (quiz reasons, redrawn lists) become focusable too */
+  function prep(root){ (root || document).querySelectorAll(TERM).forEach(function(a){ if (a.hasAttribute('role') || a.closest('button,a,label,summary')) return; a.tabIndex = 0; a.setAttribute('role', 'button'); a.setAttribute('aria-expanded', 'false'); }); }
+  window.__abtipPrep = prep; setTimeout(prep, 0);
+  /* tap or click. pointerup also reaches words inside disabled buttons, where click never arrives */
+  document.addEventListener('pointerup', function(e){
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') lastTouch = Date.now();
+    var a = word(e);
+    if (!a) { if (tip && !tip.hidden && !(e.target.closest && e.target.closest('#abtip'))) hide(); return; }
+    if (!live(a) || e.button > 0) return;
+    toggle(a); skipClick = Date.now();
+  }, true);
+  document.addEventListener('click', function(e){
+    var a = word(e); if (!a || !live(a)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (Date.now() - skipClick > 600) toggle(a);
+  }, true);
+  /* hover with a real mouse only (touch taps also send mouse events; those are ignored) */
+  document.addEventListener('pointerover', function(e){
+    if (e.pointerType !== 'mouse' || Date.now() - lastTouch < 800) return;
+    var a = word(e); if (!a) return;
+    if (a === cur) { clearTimeout(hideT); return; }
+    clearTimeout(hoverT); hoverT = setTimeout(function(){ if (!pinned) show(a, false); }, 250);
+  }, true);
+  document.addEventListener('pointerout', function(e){
+    if (e.pointerType !== 'mouse') return;
+    var a = word(e); if (!a) return;
+    if (e.relatedTarget && a.contains(e.relatedTarget)) return;
+    clearTimeout(hoverT); if (a === cur && !pinned) hideSoon();
+  }, true);
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && tip && !tip.hidden) { hide(); return; }
+    var a = document.activeElement; if (!a || !a.matches || !a.matches(TERM)) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(a); }
+  });
+  document.addEventListener('focusout', function(e){ if (e.target === cur && !pinned) hideSoon(); });
+  /* a real scroll closes it; the small nudge a tap can cause (focus, address bar) does not */
+  window.addEventListener('scroll', function(){ if (!tip || tip.hidden) return; if (Date.now() - openAt > 350 && Math.abs(window.scrollY - openY) > 40) hide(); else if (cur) place(cur); }, {passive:true, capture:true});
+  window.addEventListener('resize', function(){ if (!tip || tip.hidden) return; if (Math.abs(document.documentElement.clientWidth - openW) > 2) hide(); else if (cur) place(cur); });
+  window.__abtipHide = hide;
+})();
+/* @@ABTIP-END */
 annotateAbbr(document.querySelector('main'));
 
 </script>

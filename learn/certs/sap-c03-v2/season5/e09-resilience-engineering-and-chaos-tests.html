@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>S5:E9 Resilience engineering and chaos tests - SAP-C03 study guide</title>
-<script>try{var s=JSON.parse(localStorage.getItem("sapc03-guide-v1:prefs")||"{}");document.documentElement.setAttribute("data-theme",s.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));document.documentElement.setAttribute("data-skin",s.skin==="classic"?"classic":"aws");document.documentElement.classList.add("side-closed","epage");}catch(e){}</script>
+<script>try{var s=JSON.parse(localStorage.getItem("sapc03-guide-v1:prefs")||"{}");document.documentElement.setAttribute("data-theme",s.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));document.documentElement.setAttribute("data-skin",s.skin==="classic"?"classic":"aws");document.documentElement.classList.add("side-closed","epage");if(s.wide===true||s.wide==="full")document.documentElement.classList.add("wide");else if(s.wide==="wide")document.documentElement.classList.add("mid");if(s.fs)document.documentElement.style.setProperty("--fs",s.fs+"px");if(s.ts)document.documentElement.style.setProperty("--tz",s.ts/100);}catch(e){}</script>
 <style>
 :root{
   --fs:16px;
@@ -146,6 +146,24 @@ html.tpaused #pausepill{display:flex}
 html.tpaused #tmr{box-shadow:0 0 0 2px #f5a524;background:#2a2312}
 html.tpaused #tmr .tbig{color:#f5a524}
 @media print{#pauseframe,#pausepill{display:none!important}}
+/* paused: a large, movable Resume card (engine.js, #resumebig). Amber like the pause frame; dragged by its frame */
+#resumebig{position:fixed;z-index:9300;left:50%;top:50%;width:min(360px,calc(100vw - 16px));display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 22px 14px;background:var(--card);color:var(--ink);border:2px solid #f5a524;border-radius:18px;box-shadow:0 0 0 6px rgba(245,165,36,.18),0 18px 50px rgba(0,7,22,.35);cursor:grab;touch-action:none;user-select:none;text-align:center}
+#resumebig[hidden]{display:none}
+#resumebig.drag{cursor:grabbing;box-shadow:0 0 0 6px rgba(245,165,36,.28),0 24px 60px rgba(0,7,22,.45)}
+#resumebig .rbgrip{font-size:.9rem;letter-spacing:-2px;color:var(--muted);line-height:1}
+#resumebig .rbtxt{display:flex;flex-direction:column;gap:2px}
+#resumebig .rbtxt b{font-size:1.05rem;color:#b26b00}
+#resumebig .rbt{font-size:.84rem;color:var(--muted)}
+#resumebig .rbgo{font:inherit;font-size:1.5rem;font-weight:800;padding:14px 34px;min-width:220px;border:0;border-radius:14px;background:#f5a524;color:#1d1400;cursor:pointer;animation:rbpulse 2.4s ease-in-out infinite}
+@keyframes rbpulse{0%,100%{box-shadow:0 0 0 0 rgba(245,165,36,.75)}50%{box-shadow:0 0 0 12px rgba(245,165,36,0)}}   /* a glow ring pulses; the button itself stays solid */
+#resumebig .rbgo:hover{background:#ffb83d;animation:none}
+#resumebig .rbgo:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+#resumebig .rbhint{font-size:.72rem;color:var(--muted);opacity:.8}
+html[data-theme=dark] #resumebig{box-shadow:0 0 0 6px rgba(245,165,36,.22),0 0 40px 6px rgba(245,165,36,.25),0 20px 56px rgba(0,0,0,.95)}
+html[data-theme=dark] #resumebig .rbtxt b{color:#f5a524}
+@media (pointer:coarse){#resumebig .rbhint{display:none}}
+@media (prefers-reduced-motion:reduce){#resumebig .rbgo{animation:none}}
+@media print{#resumebig{display:none!important}}
 #tmr .ahead{color:#5fd39b!important}
 html[data-theme=dark] #tmr{background:#0c111c}
 .stime{font-size:.74rem;font-family:var(--mono);padding:2px 8px;border-radius:12px;background:var(--chipbg);color:var(--muted);white-space:nowrap}
@@ -766,10 +784,24 @@ pre code{white-space:pre}
 /* ===== v2 episode pages: no side menu; top bar has previous / Episodes / next / Home; "Up next" at the end ===== */
 html.epage #side,html.epage #sidebk,html.epage #hamb,html.epage #pausepill{display:none!important}
 html.epage main{margin-left:auto!important;margin-right:auto!important}
-html.epage #tmini{display:inline-block}
+/* the time chip in the section heading is the timer button (play / pause + time here / planned), so no top-bar timer */
+html.epage #tmini{display:none!important}
+button.stime{font:inherit;font-family:var(--mono);font-size:.74rem;line-height:1.4;border:1px solid transparent;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+button.stime:hover{border-color:var(--line2);color:var(--ink)}
+button.stime:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.stime .ti{font-size:.66rem;line-height:1}
+button.stime.run{border-color:#ff9900}
+html.tpaused button.stime{border-color:#f5a524;color:#b26b00;animation:slowflash 2.4s ease-in-out infinite}
+html[data-theme=dark].tpaused button.stime{color:#f5a524}
+@media (prefers-reduced-motion:reduce){html.tpaused button.stime{animation:none}}
+@media (max-width:700px){html.epage .sec-h .stime{display:inline-flex}}
+@media (max-width:460px){html.epage .sec-h .stime .tof{display:none}}
 .setrow:has(#sidepin),.setrow:has(#sfm){display:none!important}
 #topbar .chnb{min-width:34px;text-align:center}
+#topbar .chnb{display:inline-flex;align-items:center;gap:5px;padding-left:9px;padding-right:9px;flex:none}   /* never squeezed: the title takes the ellipsis */
+#topbar .chnb .cl{font-family:var(--mono);font-size:.78rem}
 #topbar #epbtn{font-weight:700}
+@media (max-width:760px){#topbar .chnb .cl{display:none}}
 @media (max-width:460px){#topbar .chnb{display:none}}
 .chfoot{margin:26px 0 0}
 .upnext{display:flex;align-items:center;gap:14px 20px;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--card)}
@@ -779,13 +811,152 @@ html.epage #tmini{display:inline-block}
 .upnext .row{display:flex;gap:8px;flex-wrap:wrap}
 #epbk{position:fixed;inset:0;background:rgba(0,7,22,.55);z-index:9400;display:flex;justify-content:center;align-items:flex-start;padding:60px 12px 12px}
 #epbk[hidden]{display:none}
-#epdlg{width:760px;max-width:100%;max-height:calc(100vh - 80px);display:flex;flex-direction:column;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:14px 16px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#epdlg{width:64rem;max-width:calc(100vw - 24px);max-height:calc(100vh - 80px);display:flex;flex-direction:column;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:14px 16px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 #epdlg .ephd{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 #epdlg .ephd b{font-size:1.05rem}
 #epdlg .sp{flex:1}
 #epdlg .eplist{overflow-y:auto;min-height:0;margin:0 -6px;padding:0 6px}
-@media (max-width:600px){#epbk{padding:52px 0 0}#epdlg{border-radius:16px 16px 0 0;max-height:calc(100vh - 52px)}}
-/* ===== seasons and episodes (home page and the episode picker) ===== */
+@media (max-width:600px){#epbk{padding:52px 0 0}#epdlg{width:100%;max-width:100%;border-radius:16px 16px 0 0;max-height:calc(100vh - 52px)}}
+/* season heading in the picker: title and counts on one line, the season's subtitle on its own line under them */
+#epdlg .shead .small{flex:1 1 100%;order:3}
+#epdlg .shead .sst{margin-left:auto}
+html.wide.epage main{max-width:none!important;padding-left:40px;padding-right:40px}
+html.mid.epage main{max-width:1440px!important}   /* Wide: between the 1060 px reading column and full width */
+
+@media (max-width:1100px){html.wide.epage main{padding-left:16px;padding-right:16px}}
+/* episode pages: no outer box around the section (one section per page), so the text gets the full width */
+html.epage .sec,html.epage[data-skin=aws] .sec,html.epage[data-theme=dark] .sec{border:0;border-radius:0;box-shadow:none;background:transparent;padding:18px 0 26px;margin-bottom:0;border-bottom:1px solid var(--line)}
+html.epage .sec-h{margin:-18px 0 6px!important;padding:12px 0 10px!important;border-radius:0!important}
+html.epage .sec.stuck .sec-h{box-shadow:0 8px 8px -8px rgba(0,0,0,.25)}
+html.epage .quiz,html.epage[data-theme=dark] .quiz,html.epage[data-skin=aws] .quiz{border:0;padding:0;background:transparent;border-radius:0}
+/* content text size: scales the episode content only; the section heading bar, top bar and Up next keep their size */
+html.epage .sec > :not(.sec-h){zoom:var(--tz,1)}
+/* ===== components v3 (Dec 2026): step animation side panel, answer states ===== */
+/* step animation: title bar; stage on the left; side panel on the right = counter and controls on top, description below */
+.anim2{container:anim / inline-size}
+.anim2 .anim-b{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,300px)}
+.anim2 .stage{min-width:0}
+.anim2 .aside{border-left:1px solid var(--line2);background:var(--card);display:flex;flex-direction:column;min-width:0}
+.anim2 .ctlbar{padding:10px 12px;border-bottom:1px solid var(--line2);background:var(--soft);display:flex;flex-direction:column;gap:8px}
+.anim2 .ctl1{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.anim2 .ctr{font-size:.76rem;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.anim2 .ctl{display:flex;gap:6px;padding:0;border:0;background:none;flex-wrap:nowrap}
+.anim2 .ctl .btn{flex:1 1 0;padding:4px 6px;font-size:.8rem;text-align:center;min-width:0}
+.anim2 .ctl1 .btn{padding:3px 10px;font-size:.8rem}
+/* one fixed text slot: description, prediction and invisible sizing copies share a grid cell (no jumping) */
+.anim2 .capw{display:grid;flex:1 1 auto;min-height:0}
+.anim2 .capw > *,.anim2 .capg > *{grid-area:1 / 1}
+.anim2 .capg{display:grid;visibility:hidden;pointer-events:none}
+.anim2 .capg .pred[hidden]{display:block}
+.anim2 .cap{border-top:0;padding:12px 14px;min-height:0;background:var(--card)}
+.anim2 .pred{margin:10px 12px;align-self:start;position:relative;z-index:2;box-shadow:0 6px 18px rgba(0,7,22,.18)}
+html[data-theme=dark] .anim2 .pred{box-shadow:0 6px 20px rgba(0,0,0,.8)}
+.anim2 .capg .pred{box-shadow:none}
+@container anim (max-width:720px){
+  .anim2 .anim-b{display:flex;flex-direction:column}
+  .anim2 .aside{display:contents}
+  .anim2 .ctlbar{order:-1;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line2)}
+  .anim2 .ctl .btn{flex:0 0 auto;padding:3px 10px}
+  .anim2 .stage{order:0}
+  .anim2 .capw{order:1;border-top:1px dashed var(--line2)}
+}
+/* text marker (.mk): highlight a phrase inside text. Light: soft tint, ink text. Dark: bright colour with black text,
+   because dark tints are hard to see on non-OLED screens. Colours: r red, y yellow, g green, o orange, p blue, n grey */
+:root{--mk-r:#fde0e3;--mk-y:#fff1c9;--mk-g:#d7f2e4;--mk-o:#ffe7c7;--mk-p:#e3ecff;--mk-n:#e9ebef;--mk-ink:var(--ink)}
+html[data-theme=dark]{--mk-r:#ff8a94;--mk-y:#ffd84d;--mk-g:#5ee08f;--mk-o:#ffb057;--mk-p:#8fb7ff;--mk-n:#cfd4dd;--mk-ink:#000}
+.mk{border-radius:4px;padding:0 4px;font-weight:600;color:var(--mk-ink);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.mk.r{background:var(--mk-r)}.mk.y{background:var(--mk-y)}.mk.g{background:var(--mk-g)}.mk.o{background:var(--mk-o)}.mk.p{background:var(--mk-p)}.mk.n{background:var(--mk-n)}
+.mk abbr.ab{text-decoration-color:currentColor}
+.legend i.mk{padding:0}/* answer states: bright green / red, 2 px (border + 1 px inset), readable on non-OLED dark screens */
+:root{--okb:#12a150;--badb:#e02d2d}
+html[data-theme=dark]{--okb:#3ddc84;--badb:#ff5f5f}
+html[data-theme] .opt.ok{border-color:var(--okb);box-shadow:inset 0 0 0 1px var(--okb)}
+html[data-theme] .opt.bad{border-color:var(--badb);box-shadow:inset 0 0 0 1px var(--badb)}
+html[data-theme] .opt .owhy i.y{color:var(--okb)}
+html[data-theme] .opt .owhy i.n{color:var(--badb)}
+/* result mark: tick or cross in a circle at the top left of the question card */
+.qcard{position:relative}
+.qmark{position:absolute;top:-9px;left:-9px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.82rem;font-weight:700;line-height:1;color:#fff;box-shadow:0 0 0 2px var(--card);z-index:1}
+.qmark.y{background:var(--okb)}.qmark.n{background:var(--badb)}
+html[data-theme=dark] .qmark{color:#000}
+.qcard.right{border-color:var(--okb)}.qcard.wrong{border-color:var(--badb)}
+/* takeaway line after the options: plain text, not a box (a box looked like one more option) */
+.qcard .qexp,html[data-theme] .qcard .qexp{border:0;background:none;padding:6px 2px 0;margin-top:4px;font-size:.9rem;color:var(--ink)}
+/* answer lock: 3-second countdown under the card */
+.qlock{margin-top:8px;font-size:.8rem;color:var(--muted)}
+.qlock i{display:block;height:3px;border-radius:2px;background:var(--accent);margin-bottom:4px;animation:qlock linear forwards}
+@keyframes qlock{from{width:100%}to{width:0}}
+.qcard.pending .opt.sel{outline:2px dashed var(--accent);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){.qlock i{animation:none}}/* ===== Settings dialog v3: three columns with dividers (look and quizzes | reading sizes | danger zone), sized with the text ===== */
+#setdlg.setv3{width:76rem;max-width:calc(100vw - 24px);max-height:calc(100vh - 80px);overflow:auto;padding:16px 24px 14px;container:setdlg / inline-size}
+#setdlg.setv3 .sethd{margin-bottom:2px}
+.setcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.05fr);align-items:stretch}
+.setcol{min-width:0;padding:0 24px 4px}
+.setcol:first-child{padding-left:0}
+.setcol:last-child{padding-right:0}
+.setcol + .setcol{border-left:1px solid var(--line2)}
+/* columns follow the dialog's own width in rem, so a large Zoom drops to two, then one column instead of squeezing */
+@container setdlg (max-width:64rem){.setcols{grid-template-columns:repeat(2,minmax(0,1fr))}.setcol:nth-child(2){padding-right:0}.setcol:nth-child(3){grid-column:1 / -1;border-left:0;padding:0;margin-top:10px}}
+@container setdlg (max-width:40rem){.setcols{grid-template-columns:minmax(0,1fr)}.setcol{padding:0!important}.setcol + .setcol{border-left:0;border-top:1px solid var(--line2);margin-top:8px}.setcol:nth-child(3){border-top:0}}
+.setsec{min-width:0}
+.setsec h3,.setdanger h3{margin:10px 0 2px;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.setsec .setrow{padding:8px 0;border-top:1px solid var(--line)}
+.setsec h3 + .setrow{border-top:0}
+.setsec .setrow > span:first-child{min-width:0;flex:1 1 auto;white-space:normal;overflow-wrap:break-word}   /* labels wrap; they never run under the control */
+.setsec .setrow > .seg,.setsec .setrow > .stp{flex:none}
+/* pinned alignment: headings, rows, help lines and the footer all start at the column edge, whatever the page's own CSS says */
+#setdlg.setv3,#setdlg.setv3 .setsec,#setdlg.setv3 .setdanger{text-align:left}
+#setdlg.setv3 .setsec > *,#setdlg.setv3 .setdanger > *,#setdlg.setv3 > p.small{margin-left:0!important;margin-right:0!important;text-indent:0;text-align:left}
+/* rows and help lines are indented under their section heading */
+#setdlg.setv3 .setsec > :not(h3){margin-left:.9rem!important}
+#setdlg.setv3 .setsec .setrow{padding-left:0!important;padding-right:0!important}
+.sethelp{display:block;font-size:.74rem;color:var(--muted);opacity:.8;line-height:1.4;margin:2px 0 0}   /* help text stays quiet */
+p.sethelp{margin:2px 0 0}
+/* danger zone: the third column, red outline and tint, two resets stacked with a rule */
+.setdanger{margin:10px 0 0;border:1px solid var(--bad);border-radius:12px;padding:2px 14px 10px;background:var(--badbg);container:dz / inline-size}
+.setdanger h3{color:var(--bad);margin-top:8px}
+.dzitem{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;min-width:0;padding:8px 0 0}
+.dzitem + .dzitem{border-top:1px solid var(--line2);margin-top:8px;padding-top:10px}
+.dzitem > span{min-width:0;flex:1 1 12rem}
+.dzitem button,#setdlg .dzitem button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--bad);background:var(--card);color:var(--bad);border-radius:8px;padding:5px 12px;cursor:pointer;white-space:nowrap;flex:none}
+.dzitem button:hover,#setdlg .dzitem button:hover{background:var(--bad);color:var(--card)}
+/* a wide danger zone (full width under two columns) puts its two resets side by side with a divider */
+@container dz (min-width:44rem){.dzl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.dzl .dzitem{padding:8px 20px 0 .9rem}.dzl .dzitem + .dzitem{border-top:0;margin-top:0;padding:8px 0 0 20px;border-left:1px solid var(--line2)}}
+.dzl{margin-left:0}
+.dzl .dzitem{padding-left:.9rem}
+/* a narrow danger zone (the third column) puts every button under its text, so both items look the same */
+@container dz (max-width:30rem){.dzitem{flex-direction:column;align-items:flex-start}.dzitem > span{flex:none}}
+#setdlg .seg{display:inline-flex;flex:none;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+#setdlg .seg button{border:0;border-radius:0;padding:4px 11px;margin:0;font-size:.82rem;font-weight:700;background:var(--card);color:var(--muted);white-space:nowrap}
+#setdlg .seg button + button{border-left:1px solid var(--line2)}
+#setdlg .seg button:hover{background:var(--chipbg);color:var(--ink)}
+#setdlg .seg button.on{background:var(--ink);color:var(--card)}
+#setdlg .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* @@ABTIP-START */
+/* term popup (abtip_block.js): acronyms and glossary terms open on tap or click, and on hover with a mouse; themed, never the browser tooltip.
+   Source of truth: learn/certs/sap-c03-v2/src/common/abtip.css (copied into each guide). Rules: learn/STYLE.md. */
+abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:3px}
+.g[data-g]{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:3px}
+abbr.ab:hover,abbr.ab.on,.g[data-g]:hover,.g[data-g].on{background:var(--chipbg);text-decoration-color:var(--ink)}
+abbr.ab:focus-visible,.g[data-g]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#abtip{position:fixed;z-index:9700;left:0;top:0;width:max-content;max-width:min(340px,calc(100vw - 16px));background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:8px 12px;box-shadow:0 8px 24px rgba(0,7,22,.18);font-size:.86rem;line-height:1.45;font-weight:400;text-align:left;white-space:normal;pointer-events:auto}
+#abtip[hidden]{display:none}
+html[data-theme=dark] #abtip{box-shadow:0 8px 28px rgba(0,0,0,.7)}
+#abtip .ak{font-family:var(--mono);font-weight:700;font-size:.78rem;background:var(--chipbg);border-radius:4px;padding:0 5px;margin-right:6px}
+#abtip .af{font-weight:700}
+#abtip .ad{display:block;margin-top:3px}
+#abtip .al{display:block;margin-top:6px;font-size:.8rem}
+@media (pointer:coarse){#abtip{font-size:.92rem;padding:10px 14px}}
+@media print{#abtip{display:none!important}}
+/* @@ABTIP-END */
+/* dark mode red: a proper red, not the muted pink (wrong answers, crosses, "breaks" reasons, red markers) */
+html[data-theme=dark][data-skin]{--bad:#ff4040;--badb:#ff3030;--mk-r:#ff5c5c}
+/* dialogs stand over the page: a light rim and a soft halo in dark mode (a black shadow does not show on a black page) */
+#setbk,#epbk{backdrop-filter:blur(2px)}
+#setdlg,#epdlg{box-shadow:0 0 0 1px rgba(0,7,22,.06),0 16px 48px rgba(0,7,22,.38)}
+html[data-theme=dark] #setbk,html[data-theme=dark] #epbk{background:rgba(0,0,0,.6)}
+html[data-theme=dark] #setdlg,html[data-theme=dark] #epdlg{border-color:#55606f;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 0 36px 4px rgba(130,165,255,.22),0 20px 56px rgba(0,0,0,.95)}
+html[data-theme=dark] #abtip{border-color:#55606f;box-shadow:0 0 0 1px rgba(255,255,255,.06),0 0 22px 2px rgba(130,165,255,.18),0 10px 30px rgba(0,0,0,.9)}/* ===== seasons and episodes (home page and the episode picker) ===== */
 .seasons{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
 .season{position:relative;overflow:hidden;font:inherit;text-align:left;cursor:pointer;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:10px;padding:6px 14px 8px;display:flex;flex-direction:column;line-height:1.25;min-width:0}
 .season b{font-size:.92rem;white-space:nowrap}
@@ -816,7 +987,13 @@ html.epage #tmini{display:inline-block}
 .ep.up{background:var(--chipbg)}
 .ep.up .en{color:var(--ink);font-weight:600}
 .ep.up .et{font-weight:700}
-.ep.cur{box-shadow:inset 3px 0 0 var(--ink)}
+.ep.z{background:var(--zebra)}   /* alternate rows (zebra), restarting under each part heading */
+.ep:hover,.ep.z:hover{background:var(--chipbg)}
+/* the episode you are on: a thin outline on every side (no coloured bar on the left), number and title in bold */
+.ep.up,.ep.up.z{background:var(--chipbg)}   /* Up next keeps its tint on a zebra row */
+.ep.cur{box-shadow:inset 0 0 0 1px var(--line2)}
+.ep.cur .en{color:var(--ink);font-weight:600}
+.ep.cur .et{font-weight:700}
 .ep .lv{font-size:.62rem;font-weight:700;border-radius:4px;padding:0 5px;color:#fff;white-space:nowrap;font-family:var(--mono);line-height:1.6}
 .ep .lv.l100{background:#159a5a}.ep .lv.l200{background:#2d6be0}.ep .lv.l300{background:#8a3ffc}.ep .lv.l400{background:#e2680a}.ep .lv.lt{background:#5f6b7a}.ep .lv.ex{background:#0f141a}
 html[data-theme=dark] .ep .lv.ex{background:#424650}
@@ -832,7 +1009,7 @@ a.ep,a.ep:hover{color:var(--ink)!important;text-decoration:none!important}
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute"><defs><marker id="va" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs></svg>
-<header id="topbar"><button id="hamb" type="button" aria-label="Show or hide the menu" aria-controls="side" aria-expanded="true" title="Menu"><span></span><span></span><span></span></button><span class="tiles" aria-hidden="true"><i style="background:#ff9900"></i><i style="background:#ff5ca8"></i><i style="background:#3c6df0"></i><i style="background:#9fd356"></i></span><b class="tname">SAP-C03 study guide</b><span class="tsub">AWS Certified Solutions Architect - Professional &middot; S5:E9 Resilience engineering and chaos tests</span><span class="sp"></span><button id="tmini" type="button" title="Start or pause the study timer">&#9654; 0:00</button><a class="chnb" href="../season5/e08-backup-governance-and-ransomware-protection.html" title="Previous: S5:E8 Backup governance and ransomware protection">&#8249;</a><button id="epbtn" type="button" title="Pick any episode of any season">Episodes</button><a class="chnb" href="../season5/e10-cloudformation-and-cdk.html" title="Next: S5:E10 CloudFormation and CDK">&#8250;</a><a href="../index.html" title="Home: every season and episode">Home</a><button id="setbtn" type="button" aria-haspopup="dialog" title="Settings: theme, look, text size, reset">&#9881;<span class="lbl"> Settings</span></button></header><div id="sidebk" aria-hidden="true"></div>
+<header id="topbar"><button id="hamb" type="button" aria-label="Show or hide the menu" aria-controls="side" aria-expanded="true" title="Menu"><span></span><span></span><span></span></button><span class="tiles" aria-hidden="true"><i style="background:#ff9900"></i><i style="background:#ff5ca8"></i><i style="background:#3c6df0"></i><i style="background:#9fd356"></i></span><b class="tname">SAP-C03 study guide</b><span class="tsub">AWS Certified Solutions Architect - Professional &middot; S5:E9 Resilience engineering and chaos tests</span><span class="sp"></span><button id="tmini" type="button" title="Start or pause the study timer">&#9654; 0:00</button><a class="chnb" href="../season5/e08-backup-governance-and-ransomware-protection.html" title="Previous: S5:E8 Backup governance and ransomware protection">&#8249;<span class="cl">S5:E8</span></a><button id="epbtn" type="button" title="Pick any episode of any season">Episodes</button><a class="chnb" href="../season5/e10-cloudformation-and-cdk.html" title="Next: S5:E10 CloudFormation and CDK"><span class="cl">S5:E10</span>&#8250;</a><a href="../index.html" title="Home: every season and episode">Home</a><button id="setbtn" type="button" aria-haspopup="dialog" title="Settings: theme, look, text size, reset">&#9881;<span class="lbl"> Settings</span></button></header><div id="sidebk" aria-hidden="true"></div>
 <aside id="side">
   <div class="brand">
     <b>S5:E9 Resilience engineering and chaos tests</b>
@@ -857,16 +1034,38 @@ a.ep,a.ep:hover{color:var(--ink)!important;text-decoration:none!important}
   <div id="sres"></div>
   <nav id="nav"></nav>
 </aside>
-<div id="setbk" hidden><div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="seth">
+<div id="setbk" hidden><div id="setdlg" class="setv3" role="dialog" aria-modal="true" aria-labelledby="seth">
   <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button" title="Close (Esc)">Close</button></div>
-  <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
-  <div class="setrow"><span>Look</span><button id="skn" type="button"></button></div>
-  <div class="setrow"><span>Page text</span><span class="stp"><button id="fsm" type="button" title="Smaller page text">A-</button><b id="fsv"></b><button id="fsp" type="button" title="Larger page text">A+</button></span></div>
-  <div class="setrow"><span>Menu text</span><span class="stp"><button id="sfm" type="button" title="Smaller menu text">A-</button><b id="sfv"></b><button id="sfp" type="button" title="Larger menu text">A+</button></span></div>
-  <div class="setrow"><span>Menu on wide screens</span><button id="sidepin" type="button"></button></div>
-  <div class="setrow"><span>Optional blocks</span><button id="optbtn2" type="button"></button></div>
-  <div class="setrow danger"><span>This episode's quiz score, finished mark and timer</span><button id="rst" type="button">Reset this episode</button></div>
-  <p class="small">Theme, look and text sizes apply to every page. Export or import all progress on the <a href="../index.html">Home</a> page.</p>
+  <div class="setcols">
+   <div class="setcol">
+    <section class="setsec"><h3>Appearance</h3>
+      <div class="setrow"><span>Theme</span><span class="seg" data-for="thm" role="group" aria-label="Theme"><button data-v="light">Light</button><button data-v="dark">Dark</button></span></div>
+      <div class="setrow"><span>Look</span><span class="seg" data-for="skn" role="group" aria-label="Look"><button data-v="aws">AWS 2026</button><button data-v="classic">Classic</button></span></div>
+    </section>
+    <section class="setsec"><h3>Quizzes</h3>
+      <div class="setrow"><span title="An answer locks 3 seconds after you pick it, so a mistaken tap can be undone">Answer lock</span><span class="seg" data-for="lockbtn" role="group" aria-label="Answer lock"><button data-v="undo">3 s to undo</button><button data-v="instant">Instant</button></span></div>
+      <p class="sethelp">Tap your answer again within 3 seconds to take it back, or pick another.</p>
+    </section>
+    <section class="setsec"><h3>Content</h3>
+      <div class="setrow"><span title="Deep dives, videos and teach-back, marked [Optional]">Optional blocks</span><span class="seg" data-for="optbtn2" role="group" aria-label="Optional blocks"><button data-v="show">Show</button><button data-v="hide">Hide</button></span></div>
+    </section>
+   </div>
+   <div class="setcol">
+    <section class="setsec"><h3>Reading</h3>
+      <div class="setrow"><span title="Only the episode content, not the headings or buttons">Content text</span><span class="stp"><button id="tsm" type="button" title="Smaller content text">A-</button><b id="tsv"></b><button id="tsp" type="button" title="Larger content text">A+</button></span></div>
+      <div class="setrow"><span title="Bounded keeps a reading column; full width uses the whole window">Page width</span><span class="seg" data-for="widebtn2" role="group" aria-label="Page width"><button data-v="bounded">Bounded</button><button data-v="wide">Wide</button><button data-v="full">Full</button></span></div>
+      <div class="setrow"><span title="Everything: headings, buttons, menus and text">Zoom (whole page)</span><span class="stp"><button id="fsm" type="button" title="Smaller: everything on the page">A-</button><b id="fsv"></b><button id="fsp" type="button" title="Larger: everything on the page">A+</button></span></div>
+    </section>
+   </div>
+   <div class="setcol">
+    <section class="setdanger"><h3>Danger zone</h3><div class="dzl">
+    <div class="dzitem"><span><b>Reset this episode</b><span class="sethelp">Clears its quiz score, finished mark, timer and place. Your settings stay.</span></span><button id="rst" type="button">Reset this episode</button></div>
+    <div class="dzitem"><span><b>Reset everything</b><span class="sethelp">Every episode, season exam and mock exam, as if you never started. Your settings stay.</span></span><button id="rstall" type="button">Reset everything</button></div>
+    </div></section>
+   </div>
+  </div>
+  <p class="small">Settings apply to every page and are never cleared by a reset. Export or import all progress on the <a href="../index.html">Home</a> page.</p>
+  <span class="setraw" hidden><button id="thm" type="button"></button><button id="skn" type="button"></button><button id="optbtn2" type="button"></button><button id="lockbtn" type="button"></button><button id="widebtn2" type="button"></button><button id="sidepin" type="button"></button><span class="stp"><button id="sfm" type="button" title="">A-</button><b id="sfv"></b><button id="sfp" type="button" title="">A+</button></span></span>
 </div></div>
 <main>
 <!-- ================= D5S09 RESILIENCE ENGINEERING AND CHAOS TESTS ================= -->
@@ -880,7 +1079,7 @@ a.ep,a.ep:hover{color:var(--ink)!important;text-decoration:none!important}
   <h3>Designing for failure</h3>
   <div class="tw"><table class="t">
     <tr><th>Pattern</th><th>Mechanism</th><th>Protects against</th></tr>
-    <tr><td><b>Redundancy across AZs</b></td><td>At least two, usually three, AZs for every tier; Multi-AZ data stores (Day 3, Aurora and RDS HA)</td><td>Loss of one data center or AZ</td></tr>
+    <tr><td><b>Redundancy across AZs</b></td><td>At least two, usually three, AZs for every tier; Multi-AZ data stores (S3:E12 Aurora and RDS HA)</td><td>Loss of one data center or AZ</td></tr>
     <tr><td><b>Static stability</b></td><td>Capacity for the failure is <b>already running</b>: no launches, no scaling, no control plane calls during the event</td><td>An impaired control plane at the worst moment</td></tr>
     <tr><td><b>Cell-based architecture</b></td><td>Many independent, identical copies (cells) of the stack, each serving a subset of customers behind a <b>thin cell router</b></td><td>Bad deployments, poison requests, noisy tenants affecting everyone</td></tr>
     <tr><td><b>Shuffle sharding</b></td><td>Each customer gets a near-unique <b>combination</b> of workers or cells</td><td>One customer's problem reaching other customers</td></tr>
@@ -889,7 +1088,7 @@ a.ep,a.ep:hover{color:var(--ink)!important;text-decoration:none!important}
 
   <h4>Static stability: why "Auto Scaling will replace it" is not enough</h4>
   <p>The Amazon Builders' Library explains the idea with a <b>control plane</b> (launch, change, delete resources) and a <b>data plane</b> (resources doing their daily work). Data planes are simpler and more available. A design that waits for Auto Scaling to launch instances in the healthy AZs <b>depends on the control plane</b> during the event, plus everything a new instance needs (configuration download, registration, credentials).</p>
-  <p>A statically stable design <b>overprovisions</b> so the surviving AZs carry the full load: with three AZs, AWS overprovisions by <b>50 percent</b>, so each AZ runs at about two thirds of its tested level. When an AZ fails, ELB health checks move traffic and nothing needs to launch. Day 5, DR strategies applied the same rule to Regions: fail over with data plane actions.</p>
+  <p>A statically stable design <b>overprovisions</b> so the surviving AZs carry the full load: with three AZs, AWS overprovisions by <b>50 percent</b>, so each AZ runs at about two thirds of its tested level. When an AZ fails, ELB health checks move traffic and nothing needs to launch. S5:E5 DR strategies applied the same rule to Regions: fail over with data plane actions.</p>
 
   <h4>Cells and shuffle sharding</h4>
   <p>The Well-Architected whitepaper on <b>cell-based architecture</b> applies the bulkhead idea to the whole stack: a failure or bad deployment stays inside one cell, and you deploy <b>cell by cell</b>. The router stays deliberately simple, because it is the one shared part.</p>
@@ -897,7 +1096,7 @@ a.ep,a.ep:hover{color:var(--ink)!important;text-decoration:none!important}
   <div class="anim" id="a-d5s09-shuffle"></div>
 
   <h4>Self-healing in brief</h4>
-  <p>ELB health checks take a target out of rotation; an Auto Scaling group with the <b>ELB health check type</b> also <b>replaces</b> it; Route 53 health checks fail over DNS (Day 2, Global traffic routing); ARC zonal shift and autoshift move load balancer traffic away from an AZ (Day 5, Multi-Region recovery tooling). Circuit breakers, bulkheads and safe automatic remediation are covered in Day 5, Safe remediation and self-healing.</p>
+  <p>ELB health checks take a target out of rotation; an Auto Scaling group with the <b>ELB health check type</b> also <b>replaces</b> it; Route 53 health checks fail over DNS (S2:E4 Global traffic routing); ARC zonal shift and autoshift move load balancer traffic away from an AZ (S5:E6 Multi-Region recovery tooling). Circuit breakers, bulkheads and safe automatic remediation are covered in S5:E18 Safe remediation and self-healing.</p>
 
   <h3>Chaos engineering: the method</h3>
   <ol>
@@ -941,7 +1140,7 @@ a.ep,a.ep:hover{color:var(--ink)!important;text-decoration:none!important}
   <ul>
     <li><b>Start the clock</b> at fault injection (the FIS experiment log has action start times) and <b>stop it</b> when the steady-state metric is back inside its threshold, not when the last instance is replaced.</li>
     <li>Break the time into parts: <b>detection</b> (health check interval times failure threshold, alarm periods), <b>decision</b> (automatic, or a human pressing a button), <b>action</b> (DNS TTL and client caching for Route 53, zonal shift, database failover) and <b>warm-up</b>. The longest part is what you tune.</li>
-    <li>For Region failover, test the <b>runbook</b> too: ARC Region switch plans and routing controls (Day 5, Multi-Region recovery tooling) inside an FIS experiment or a game day.</li>
+    <li>For Region failover, test the <b>runbook</b> too: ARC Region switch plans and routing controls (S5:E6 Multi-Region recovery tooling) inside an FIS experiment or a game day.</li>
     <li>The next-generation <b>Resilience Hub</b> creates FIS-backed tests and scores each one pass or fail against success criteria and the RTO, which turns tests into posture tracking.</li>
     <li><b>Game days</b> (Well-Architected REL12-BP05) rehearse the people and procedures: scheduled, announced, with business decision-makers, ending in a blameless review whose fixes are tracked.</li>
   </ul>
@@ -1218,21 +1417,43 @@ SOURCES.push(
 var LS_ROOT = 'sapc03-guide-v2', LS_KEY = LS_ROOT + ':' + PAGE.id, PREF_KEY = 'sapc03-guide-v1:prefs'; /* v2: progress per chapter, look shared with v1 */
 var store = (function(){ try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch(e){ return {}; } })();
 var prefs = (function(){ try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch(e){ return {}; } })();
-['theme', 'fs', 'sfs', 'hideOpt', 'skin', 'sideClosed'].forEach(function(k){ if (prefs[k] !== undefined) store[k] = prefs[k]; });
+/* UI settings live only in the shared prefs key, never in a page's progress, so they carry from page to page and survive any reset.
+   save() writes back only the settings this page changed (a tab left open must not overwrite newer settings from another tab),
+   and a change in another tab is applied here live (storage event). */
+var PREF_KEYS = ['theme', 'fs', 'sfs', 'hideOpt', 'skin', 'sideClosed', 'wide', 'ts', 'instant', 'resumePos'];
+PREF_KEYS.forEach(function(k){ if (prefs[k] !== undefined) store[k] = prefs[k]; else delete store[k]; });
 store.q = store.q || {}; store.read = store.read || {}; store.fs = store.fs || 16;
 store.theme = store.theme || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+var prefSeen = {}; PREF_KEYS.forEach(function(k){ prefSeen[k] = prefs[k]; });
+setTimeout(function(){ PREF_KEYS.forEach(function(k){ if (prefs[k] === undefined) prefSeen[k] = store[k]; }); }, 0);   /* defaults filled in on load are not changes */
 function save(){
+  if (window.__resetting) return;
   try {
     store.updated = Date.now();
-    localStorage.setItem(LS_KEY, JSON.stringify(store));
-    localStorage.setItem(PREF_KEY, JSON.stringify({theme:store.theme, fs:store.fs, sfs:store.sfs, hideOpt:store.hideOpt, skin:store.skin, sideClosed:store.sideClosed}));
+    var page = {}; Object.keys(store).forEach(function(k){ if (PREF_KEYS.indexOf(k) < 0) page[k] = store[k]; });
+    localStorage.setItem(LS_KEY, JSON.stringify(page));
+    var cur = {}; try { cur = JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch(x){}
+    var changed = false;
+    PREF_KEYS.forEach(function(k){ if (store[k] !== prefSeen[k]) { cur[k] = store[k]; prefSeen[k] = store[k]; changed = true; } });
+    if (changed) localStorage.setItem(PREF_KEY, JSON.stringify(cur));
   } catch(e){}
 }
+window.addEventListener('storage', function(e){
+  if (e.key !== PREF_KEY) return;
+  var np = {}; try { np = JSON.parse(e.newValue) || {}; } catch(x){}
+  var changed = false;
+  PREF_KEYS.forEach(function(k){ if (np[k] !== undefined && np[k] !== store[k]) { store[k] = np[k]; prefSeen[k] = np[k]; changed = true; } });
+  if (!changed) return;
+  try { applyTheme(); applySkin(); applyFs(); } catch(x){}
+  (window.__prefHooks || []).forEach(function(f){ try { f(); } catch(x){} });
+});
+function onPrefs(f){ (window.__prefHooks = window.__prefHooks || []).push(f); }
 function $(s, r){ return (r||document).querySelector(s); }
 function $$(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }
 function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function h(tag, attrs, html){ var e = document.createElement(tag); if (attrs) for (var k in attrs) { if (k === 'cls') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); } if (html != null) e.innerHTML = html; return e; }
 function fmt(n){ return Math.round(n).toLocaleString('en-US'); }
+function pauseTimer(){ if (window.__pauseTimer) window.__pauseTimer(); }
 function lvLabel(lv){ return lv === 'lt' ? 'GO' : lv === 'ex' ? 'EXAM' : 'L' + lv.slice(1); }
 function rng(seed){ return function(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function shuffle(a, r){ r = r || Math.random; a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
@@ -1245,7 +1466,14 @@ $('#fsm').onclick = function(){ store.fs = Math.max(13, store.fs - 1); applyFs()
 $('#fsp').onclick = function(){ store.fs = Math.min(22, store.fs + 1); applyFs(); save(); };
 $('#sfm').onclick = function(){ store.sfs = Math.max(10, store.sfs - 1); applyFs(); save(); };
 $('#sfp').onclick = function(){ store.sfs = Math.min(18, store.sfs + 1); applyFs(); save(); };
-$('#rst').onclick = function(){ if (confirm('Clear the saved quiz scores, reading progress and timers for ' + PAGE.title + '? Other episodes are not touched.')) { store = {q:{}, read:{}, fs:store.fs, sfs:store.sfs, theme:store.theme, hideOpt:store.hideOpt}; save(); location.reload(); } };
+/* reset this page's progress only (quiz score, finished mark, timer, saved place); settings and other pages are not touched */
+$('#rst').onclick = function(){
+  if (!confirm('Clear the quiz score, finished mark, timer and saved place for ' + PAGE.title + '?\n\nYour settings and every other episode stay as they are.')) return;
+  window.__resetting = true;
+  try { localStorage.removeItem(LS_KEY); } catch(e){}
+  (window.__resetHooks || []).forEach(function(f){ try { f(); } catch(x){} });
+  location.reload();
+};
 function applyTheme(){ document.documentElement.setAttribute('data-theme', store.theme); $('#thm').innerHTML = store.theme === 'dark' ? '&#9728; Light' : '&#9790; Dark'; $$('.anim').forEach(function(a){ if (a._rerender) a._rerender(); }); }
 applyTheme();
 $('#thm').onclick = function(){ store.theme = store.theme === 'dark' ? 'light' : 'dark'; save(); applyTheme(); };
@@ -1292,7 +1520,7 @@ $$('section.sec').forEach(function(s){ spy.observe(s); });
 SECTIONS.forEach(function(s){
   var sec = document.getElementById(s.id); if (!sec) return;
   var b = h('button', {cls:'btn sm markread'}, store.read[s.id] ? 'Finished &#10003;' : 'Mark finished');
-  b.onclick = function(){ store.read[s.id] = !store.read[s.id]; b.innerHTML = store.read[s.id] ? 'Finished &#10003;' : 'Mark finished'; save(); buildNav(); if (store.read[s.id]) { var nx = sec.nextElementSibling; while (nx && !(nx.matches && nx.matches('section.sec'))) nx = nx.nextElementSibling; if (nx) nx.scrollIntoView({behavior:'smooth', block:'start'}); } };
+  b.onclick = function(){ store.read[s.id] = !store.read[s.id]; if (store.read[s.id]) pauseTimer(); b.innerHTML = store.read[s.id] ? 'Finished &#10003;' : 'Mark finished'; save(); buildNav(); if (store.read[s.id]) { var nx = sec.nextElementSibling; while (nx && !(nx.matches && nx.matches('section.sec'))) nx = nx.nextElementSibling; if (nx) nx.scrollIntoView({behavior:'smooth', block:'start'}); } };
   $('.sec-h', sec).appendChild(b);
 });
 
@@ -1377,9 +1605,31 @@ function revealWhy(card, it, picked, verdictWrong){
     if (txt) x.appendChild(h('span', {cls:'owhy'}, '<i class="' + (isR ? 'y' : 'n') + '">' + (isR ? '&#10003;' : '&#10007;') + '</i>' + tag + esc(txt)));
   });
   if (window.annotateAbbr) setTimeout(function(){ annotateAbbr(card); }, 0);
-  var right = isRight(q, picked);
-  card.appendChild(h('div', {cls:'qexp'}, (right ? '<b style="color:var(--ok)">Correct.</b> ' : '<b style="color:var(--bad)">' + verdictWrong + '</b> ') + (hasW ? 'The reason for each option is shown under it.' + (q.e ? ' ' + esc(q.e) : '') : esc(q.e))));
+  /* result mark: a green tick or red cross in a circle at the top left of the card (no "Correct" / "Not quite" line;
+     the reasons are under each option). An unanswered exam question also says so; a takeaway (q.e) stays. */
+  var right = isRight(q, picked), unans = !right && /^Unanswered/.test(verdictWrong);
+  card.classList.add('done', right ? 'right' : 'wrong');
+  var old = $('.qmark', card); if (old) old.remove();
+  card.insertBefore(h('span', {cls:'qmark ' + (right ? 'y' : 'n'), role:'img', 'aria-label':right ? 'Right' : unans ? 'Unanswered' : 'Wrong', title:right ? 'Right' : unans ? 'Unanswered' : 'Wrong'}, right ? '&#10003;' : '&#10007;'), card.firstChild);
+  var note = (unans ? '<b>Unanswered.</b> ' : '') + (q.e ? '<b>Takeaway:</b> ' + esc(q.e) : '');
+  if (note) card.appendChild(h('div', {cls:'qexp'}, note));
 }
+/* answer lock: an answer locks (and reveals) 3 seconds after you pick it, so a mistaken tap can be undone.
+   Tap the same answer again to undo, or pick another to restart the 3 seconds. Settings > Answer lock = instant turns it off. */
+var LOCK_MS = 3000;
+function lockMs(){ return store.instant ? 0 : LOCK_MS; }
+function lockNote(card, multi){
+  var old = $('.qlock', card); if (old) old.remove();
+  var n = h('div', {cls:'qlock', role:'status'}, '<i style="animation-duration:' + LOCK_MS + 'ms"></i><span>Locks in 3 s. ' + (multi ? 'Tap a pick again to undo it.' : 'Tap your answer again to undo, or pick another.') + '</span>');
+  card.appendChild(n); card.classList.add('pending');
+}
+function lockClear(it, card){ clearTimeout(it.tmr); it.tmr = 0; var n = $('.qlock', card); if (n) n.remove(); card.classList.remove('pending'); }
+(function(){
+  var b = $('#lockbtn'); if (!b) return;
+  function sync(){ b.textContent = store.instant ? 'Instant (click for 3 s to undo)' : '3 s to undo (click for instant)'; }
+  b.onclick = function(){ store.instant = !store.instant; save(); sync(); };
+  sync(); onPrefs(sync);
+})();
 /* click handling for one option; returns true when the question is complete */
 function pickOpt(it, k, btn, card){
   if (!isMulti(it.q)) { it.ans = k; return true; }
@@ -1400,12 +1650,23 @@ function renderQuiz(box, id, list, opts){
     c.innerHTML = qHead(it.q, n + 1) + (isMulti(it.q) ? '<div class="qcount small">0 of ' + it.q.a.length + ' picked</div>' : '');
     it.order.forEach(function(k){
       var b = h('button', {cls:'opt'}, esc(it.q.o[k]));
-      b.onclick = function(){
-        if (it.done) return;
-        if (!pickOpt(it, k, b, c)) return;
+      function finish(){
+        lockClear(it, c); if (it.done) return;
         it.done = true; var cnt = $('.qcount', c); if (cnt) cnt.remove();
+        $$('.opt', c).forEach(function(x){ x.classList.remove('sel'); });
         revealWhy(c, it, it.ans, 'Not quite.');
         update();
+      }
+      b.onclick = function(){
+        if (it.done) return;
+        var ms = lockMs();
+        if (!isMulti(it.q)) {
+          if (it.tmr && it.ans === k) { lockClear(it, c); it.ans = null; b.classList.remove('sel'); return; }   /* undo */
+          it.ans = k; $$('.opt', c).forEach(function(x){ x.classList.toggle('sel', x === b); });
+          if (!ms) return finish();
+        } else if (!pickOpt(it, k, b, c)) { lockClear(it, c); return; }                                     /* not enough picks (or one undone) */
+        else if (!ms) return finish();
+        lockClear(it, c); lockNote(c, isMulti(it.q)); it.tmr = setTimeout(finish, ms);
       };
       c.appendChild(b);
     });
@@ -1433,10 +1694,19 @@ $$('.quiz').forEach(function(b){ var id = b.getAttribute('data-q'); if (QUIZ[id]
 function Anim(id, cfg){
   var root = document.getElementById(id); if (!root) return;
   /* controls sit in the header, top right, next to the step counter */
-  root.innerHTML = '<div class="anim-h"><b>' + cfg.title + '</b><span class="ctr"></span>' +
-    '<div class="ctl"><button class="btn" data-a="reset" title="Back to the start">&#8634; Reset</button><button class="btn" data-a="back" title="One step back">&#8592; Back</button><button class="btn pri" data-a="step" title="Next step. Yellow boxes: predict first, then reveal">Step &#8594;</button><button class="btn" data-a="play" title="Play all steps (stops at each prediction)">&#9654; Play</button></div></div>' +
-    '<div class="stage"></div><div class="pred" hidden></div><div class="cap"></div>';
+  /* layout: title bar on top; stage on the left; side panel on the right with the counter and controls on top and the
+     step description below (more room for text). Narrow animations stack: controls, stage, prediction, description. */
+  root.classList.add('anim2');
+  root.innerHTML = '<div class="anim-h"><b>' + cfg.title + '</b></div>' +
+    '<div class="anim-b"><div class="stage"></div><div class="aside">' +
+    '<div class="ctlbar"><div class="ctl1"><span class="ctr"></span><button class="btn" data-a="reset" title="Back to the start">&#8634; Reset</button></div>' +
+    '<div class="ctl"><button class="btn" data-a="back" title="One step back">&#8592; Back</button><button class="btn pri" data-a="step" title="Next step. Yellow boxes: predict first, then reveal">Step &#8594;</button><button class="btn" data-a="play" title="Play all steps (stops at each prediction)">&#9654; Play</button></div></div>' +
+    '<div class="capw"><div class="cap"></div><div class="pred" hidden></div><div class="capg" aria-hidden="true"></div></div></div></div>';
   var stage = $('.stage', root), cap = $('.cap', root), pred = $('.pred', root), ctr = $('.ctr', root), playB = $('[data-a=play]', root);
+  /* fixed text slot: the description and the prediction share one grid cell, sized by invisible copies of every caption
+     and every prediction, so the panel keeps its size while you step and Predict covers the text instead of pushing it */
+  $('.capg', root).innerHTML = [cfg.intro || 'Press <b>Step</b> to begin.'].concat(cfg.steps.map(function(st, k){ return '<span class="n">' + (k + 1) + '</span>' + st.c; })).map(function(c){ return '<div class="cap">' + c + '</div>'; }).join('') +
+    cfg.steps.filter(function(st){ return st.p; }).map(function(st){ return '<div class="pred" hidden><b>Predict:</b> ' + st.p + ' <div style="margin-top:8px"><span class="btn sm pri">Reveal</span></div></div>'; }).join('');
   var i = 0, timer = null, pending = false, N = cfg.steps.length;
   function stateAt(k){ var s = cfg.init(); for (var j = 0; j < k; j++) if (cfg.steps[j].f) cfg.steps[j].f(s); return s; }
   function show(){
@@ -1466,7 +1736,24 @@ function Anim(id, cfg){
     else if (act === 'reset') { stop(); pending = false; pred.hidden = true; i = 0; delete stage.dataset.built; stage.innerHTML = ''; show(); }
     else if (act === 'play') { if (timer) { stop(); return; } if (i >= N) { i = 0; } playB.innerHTML = '&#10074;&#10074; Pause'; next(); if (!pending) timer = setInterval(function(){ next(); if (pending) stop(); }, cfg.speed || 2600); }
   });
-  root._rerender = show;
+  /* no jumping: the stage keeps the height of its tallest step. Measured by drawing every step once when the animation
+     first comes into view, and again after a width or text-size change */
+  var sized = false;
+  function sizeStage(){
+    if (!root.offsetWidth) return;
+    stage.style.minHeight = '';
+    var mx = 0;
+    for (var k = 0; k <= N; k++) { cfg.render(stateAt(k), stage, k); mx = Math.max(mx, stage.offsetHeight); }
+    delete stage.dataset.built;
+    show(); stage.style.minHeight = mx + 'px'; sized = true;
+  }
+  /* size on load, when a hidden animation becomes visible (an optional block opens) and when its width changes
+     (window, page width, content text); height changes caused by sizing itself are ignored */
+  var lastW = -1, rzT = 0;
+  function onWidth(){ var w = root.offsetWidth; if (!w || Math.abs(w - lastW) <= 1) return; lastW = w; clearTimeout(rzT); rzT = setTimeout(sizeStage, sized ? 200 : 0); }
+  if (window.ResizeObserver) new ResizeObserver(onWidth).observe(root); else setTimeout(onWidth, 0);
+  root._rerender = function(){ if (sized) sizeStage(); else show(); };
+  root._size = sizeStage;
   show();
   return root;
 }
@@ -1508,7 +1795,7 @@ function Anim(id, cfg){
   var timer = null, N = Math.min(EXAM.length, PAGE.examCount || 12), MIN = PAGE.examMin || Math.round(N * 2.4);
   function intro(){
     var last = store.q.exam ? '<p class="small">Best so far: ' + store.q.exam.c + '/' + store.q.exam.t + '</p>' : '';
-    w.innerHTML = last + '<p>' + N + ' exam-style questions drawn from a pool of ' + EXAM.length + ' on today\'s material (a retake draws a new set), ' + MIN + ' minutes (the real exam gives you 2.4 minutes per question). Answers and the reasons for every option appear after you submit.</p><button class="btn pri" id="exgo">Start the day exam (' + MIN + ' min timer)</button>';
+    w.innerHTML = last + '<p>' + N + ' exam-style questions drawn from a pool of ' + EXAM.length + ' on this season\'s episodes (a retake draws a new set), ' + MIN + ' minutes (the real exam gives you 2.4 minutes per question). Answers and the reasons for every option appear after you submit.</p><button class="btn pri" id="exgo">Start the season finale (' + MIN + ' min timer)</button>';
     $('#exgo').onclick = start;
   }
   function start(){
@@ -1556,11 +1843,11 @@ function Anim(id, cfg){
     });
     var pct = ok / items.length;
     if (!store.q.exam || ok > store.q.exam.c) { store.q.exam = {c:ok, t:items.length}; save(); buildNav(); }
-    var weak = Object.keys(per).filter(function(k){ return per[k].c < per[k].t; }).map(function(k){ var s = SECTIONS.filter(function(x){ return x.id === k; })[0]; return '<a href="#' + k + '">' + esc(s ? s.t : k) + '</a> (' + per[k].c + '/' + per[k].t + ')'; });
+    var weak = Object.keys(per).filter(function(k){ return per[k].c < per[k].t; }).map(function(k){ var s = SECTIONS.filter(function(x){ return x.id === k; })[0]; var ep = typeof BOOK !== 'undefined' && BOOK.filter(function(c){ return c.sec === k; })[0]; return '<a href="#' + k + '">' + (ep ? 'S' + ep.sn + ':E' + ep.en + ' ' : '') + esc(s ? s.t : k) + '</a> (' + per[k].c + '/' + per[k].t + ')'; });   /* episode code first: S1:E5 Control Tower ... */
     var weakK = Object.keys(perK).filter(function(k){ return perK[k].c < perK[k].t; }).sort();
     var top = $('.sticky-tools', w);
-    top.innerHTML = '<span class="qres ' + (pct >= 0.8 ? 'ready' : 'notyet') + '">Score ' + ok + ' / ' + items.length + ' (' + Math.round(pct * 100) + '%)</span><span class="badge ' + (pct >= 0.8 ? 'ready' : 'notyet') + '">' + (pct >= 0.8 ? 'Day mastered' : 'Review the weak sections') + '</span><span style="flex:1"></span><button class="btn sm" id="exre">Retake (new order)</button>';
-    top.insertAdjacentHTML('afterend', '<div class="callout ' + (weak.length ? 'mis' : 'tip') + '"><b class="h">' + (weak.length ? 'Revisit:' : 'No weak sections.') + '</b>' + weak.join(' &middot; ') + (weakK.length ? '<div class="small" style="margin-top:6px">Exam skills to review: ' + weakK.map(esc).join(', ') + '</div>' : '') + '</div>');
+    top.innerHTML = '<span class="qres ' + (pct >= 0.8 ? 'ready' : 'notyet') + '">Score ' + ok + ' / ' + items.length + ' (' + Math.round(pct * 100) + '%)</span><span class="badge ' + (pct >= 0.8 ? 'ready' : 'notyet') + '">' + (pct >= 0.8 ? 'Season mastered' : 'Review the weak episodes') + '</span><span style="flex:1"></span><button class="btn sm" id="exre">Retake (new order)</button>';
+    top.insertAdjacentHTML('afterend', '<div class="callout ' + (weak.length ? 'mis' : 'tip') + '"><b class="h">' + (weak.length ? 'Revisit:' : 'No weak episodes.') + '</b>' + weak.join(' &middot; ') + (weakK.length ? '<div class="small" style="margin-top:6px">Exam skills to review: ' + weakK.map(esc).join(', ') + '</div>' : '') + '</div>');
     $('#exre').onclick = function(){ start(); };
     w.scrollIntoView({behavior:'smooth'});
   }
@@ -1629,6 +1916,7 @@ function Anim(id, cfg){
     $('#opttxt').textContent = blocks.length + ' blocks, about ' + total + ' min' + (store.hideOpt ? ' skipped' : '');
   }
   $('#optbtn').onclick = function(){ store.hideOpt = !store.hideOpt; save(); apply(); };
+  onPrefs(apply);
   apply();
 })();
 
@@ -1654,7 +1942,9 @@ $$('details').forEach(function(d){ d.open = true; });
   var chips = {};
   SECTIONS.forEach(function(s){
     var sec = document.getElementById(s.id); if (!sec) return;
-    var c = h('span', {cls:'stime', title:'Time spent here (counts only while the study timer runs) / planned'});
+    /* the time chip is also the timer's start / pause button (it replaced the separate top-bar timer button) */
+    var c = h('button', {cls:'stime tbtn', type:'button', title:'Start or pause the study timer. Time spent here (counts only while the timer runs) / planned minutes'});
+    c.onclick = function(){ $('#tgo').click(); };
     var mr = $('.markread', sec); $('.sec-h', sec).insertBefore(c, mr); chips[s.id] = c;
     var mt = $('.sec-h .meta', sec); if (mt) mt.remove(); /* the chip already shows the planned minutes */
   });
@@ -1739,23 +2029,69 @@ $$('details').forEach(function(d){ d.open = true; });
     window.__trun = T.sess ? !!T.run : null;
     var mini = $('#tmini'); if (mini) { mini.textContent = (T.run ? '\u275A\u275A ' : '\u25B6 ') + hms(st); mini.classList.toggle('run', !!T.run); }
     document.documentElement.classList.toggle('tpaused', !!T.sess && !T.run);
+    if (window.__resumeBig) window.__resumeBig(!!T.sess && !T.run, 'Stopped at ' + hms(st) + ' of ' + Math.round(STUDY / 60e3) + ' min. Nothing is being timed.');
     if (window.__sprog) window.__sprog(); var g = $('#tgo'); g.innerHTML = T.run ? '&#10074;&#10074; Pause' : (T.sess ? '&#9654; Resume' : '&#9654; Start'); g.classList.toggle('run', !!T.run);
     Object.keys(chips).forEach(function(id){
       var spent = T.sec[id] || 0, c = chips[id];
-      c.textContent = hms(spent) + ' / ' + Math.round(plan[id] / 60e3) + ' min';
-      c.classList.toggle('live', !!T.run && id === cur); c.classList.toggle('over', spent > plan[id]);
+      c.innerHTML = '<span class="ti" aria-hidden="true">' + (T.run ? '\u275A\u275A' : '\u25B6') + '</span>' + hms(spent) + '<span class="tof"> / ' + Math.round(plan[id] / 60e3) + ' min</span>';
+      c.setAttribute('aria-label', (T.run ? 'Pause' : (T.sess ? 'Resume' : 'Start')) + ' the study timer. ' + hms(spent) + ' of ' + Math.round(plan[id] / 60e3) + ' minutes');
+      c.classList.toggle('live', !!T.run && id === cur); c.classList.toggle('run', !!T.run); c.classList.toggle('over', spent > plan[id]);
     });
   }
   document.body.appendChild(h('div', {id:'pauseframe'}));
   var pill = h('div', {id:'pausepill', role:'status'}, '<span class="pi" aria-hidden="true"></span>Timer paused <small>keep reading, nothing is being timed</small><button type="button">&#9654; Resume</button>');
   document.body.appendChild(pill);
   $('button', pill).onclick = function(){ $('#tgo').click(); };
+  /* paused: a large Resume card in the middle of the window, so a pause is never forgotten. Drag it anywhere by its frame;
+     the place is kept in the shared prefs (resumePos, as fractions of the window). It is not shown before the first Start,
+     and not once the episode is finished (finishing pauses the timer on purpose). */
+  var rb = h('div', {id:'resumebig', role:'region', 'aria-label':'Timer paused', hidden:''},
+    '<div class="rbgrip" aria-hidden="true" title="Drag to move">&#8942;&#8942;</div><div class="rbtxt"><b>Timer paused</b><span class="rbt"></span></div>' +
+    '<button type="button" class="rbgo">&#9654; Resume</button><span class="rbhint">Drag the frame to move this</span>');
+  document.body.appendChild(rb);
+  $('.rbgo', rb).onclick = function(){ if (!T.run) $('#tgo').click(); };
+  function rbPlace(){
+    var p = store.resumePos, vw = document.documentElement.clientWidth, vh = window.innerHeight, w = rb.offsetWidth, hh = rb.offsetHeight;
+    var x = p ? p.x * vw - w / 2 : (vw - w) / 2, y = p ? p.y * vh - hh / 2 : (vh - hh) / 2;
+    rb.style.left = Math.round(Math.min(Math.max(8, x), vw - w - 8)) + 'px';
+    rb.style.top = Math.round(Math.min(Math.max(56, y), vh - hh - 8)) + 'px';
+  }
+  (function(){
+    var drag = null;
+    rb.addEventListener('pointerdown', function(e){
+      if (e.target.closest('button') || e.button > 0) return;
+      var r = rb.getBoundingClientRect(); drag = {dx:e.clientX - r.left, dy:e.clientY - r.top, id:e.pointerId};
+      try { rb.setPointerCapture(e.pointerId); } catch (x) {} rb.classList.add('drag'); e.preventDefault();
+    });
+    rb.addEventListener('pointermove', function(e){
+      if (!drag || e.pointerId !== drag.id) return;
+      var vw = document.documentElement.clientWidth, vh = window.innerHeight;
+      rb.style.left = Math.round(Math.min(Math.max(8, e.clientX - drag.dx), vw - rb.offsetWidth - 8)) + 'px';
+      rb.style.top = Math.round(Math.min(Math.max(56, e.clientY - drag.dy), vh - rb.offsetHeight - 8)) + 'px';
+    });
+    function end(e){
+      if (!drag || e.pointerId !== drag.id) return; drag = null; rb.classList.remove('drag');
+      var r = rb.getBoundingClientRect();
+      store.resumePos = {x:+((r.left + r.width / 2) / document.documentElement.clientWidth).toFixed(4), y:+((r.top + r.height / 2) / window.innerHeight).toFixed(4)};
+      save();
+    }
+    rb.addEventListener('pointerup', end); rb.addEventListener('pointercancel', end);
+    window.addEventListener('resize', function(){ if (!rb.hidden) rbPlace(); });
+    onPrefs(function(){ if (!rb.hidden) rbPlace(); });
+  })();
+  window.__resumeBig = function(paused, txt){
+    var allRead = SECTIONS.every(function(s){ return store.read[s.id]; }), show = paused && !allRead;
+    if (show) { $('.rbt', rb).textContent = txt; if (rb.hidden) { rb.hidden = false; rbPlace(); } }
+    else if (!rb.hidden) rb.hidden = true;
+  };
   $('#tgo').onclick = function(){
     var now = Date.now();
     if (!T.sess) T.sess = now;
     if (T.run) { T.acc += now - T.run; T.run = 0; } else { T.run = now; }
     last = now; save(); tick();
   };
+  /* finishing (Mark finished, Finish and play next) stops the clock */
+  window.__pauseTimer = function(){ if (!T.run) return; tick(); var now = Date.now();   /* tick first: it credits the seconds since the last tick */ T.acc += now - T.run; T.run = 0; last = now; save(); tick(); };
   $('#trst').onclick = function(){ if (!confirm('Reset the study, session and per-section timers?')) return; T = store.tm = {sess:0, acc:0, run:0, sec:{}}; save(); tick(); };
   setInterval(tick, 1000);
   setInterval(save, 10000);
@@ -1927,6 +2263,42 @@ SECTIONS.forEach(function(s){
   var div = h('div', {cls:'skills'}, 'Exam skills: ' + s.k.map(function(k){ return '<span class="chip sk">' + esc(k) + '</span>'; }).join(''));
   var hd = $('.sec-h', sec); hd.parentNode.insertBefore(div, hd.nextSibling);
 });
+/* ---------- page width: Bounded | Wide | Full. Pref `wide`: false = bounded, 'wide' = wide, true = full ---------- */
+function widthMode(){ return store.wide === true || store.wide === 'full' ? 'full' : store.wide === 'wide' ? 'wide' : 'bounded'; }
+function applyWidth(){
+  var m = widthMode(), de = document.documentElement;
+  de.classList.toggle('wide', m === 'full'); de.classList.toggle('mid', m === 'wide');
+  var b = document.getElementById('widebtn2'); if (b) b.textContent = m === 'full' ? 'Full width' : m === 'wide' ? 'Wide' : 'Bounded';
+  $$('.anim').forEach(function(a){ if (a._rerender) a._rerender(); });
+}
+function setWidth(v){ store.wide = v === 'full' ? true : v === 'wide' ? 'wide' : false; save(); applyWidth(); if (window.__segSync) window.__segSync(); }
+(function(){
+  var b = document.getElementById('widebtn2'); if (!b) return;
+  b.onclick = function(){ setWidth(widthMode() === 'full' ? 'bounded' : 'full'); };
+  applyWidth(); if (typeof onPrefs === 'function') onPrefs(applyWidth);
+})();
+/* ---------- Settings v3: segmented switches drive the original toggle buttons (hidden), so all handlers stay as they are ---------- */
+(function(){
+  var GET = {
+    thm:function(){ return store.theme === 'dark' ? 'dark' : 'light'; },
+    skn:function(){ return store.skin === 'classic' ? 'classic' : 'aws'; },
+    widebtn2:function(){ return widthMode(); },
+    optbtn2:function(){ return store.hideOpt ? 'hide' : 'show'; },
+    lockbtn:function(){ return store.instant ? 'instant' : 'undo'; },
+    sidepin:function(){ return store.sideClosed ? 'closed' : 'open'; }
+  };
+  var segs = $$('#setdlg .seg[data-for]');
+  if (!segs.length) return;
+  function sync(){ segs.forEach(function(g){ var f = GET[g.getAttribute('data-for')]; if (!f) return; var v = f(); $$('button', g).forEach(function(b){ var on = b.getAttribute('data-v') === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }); }
+  segs.forEach(function(g){
+    var id = g.getAttribute('data-for'), tgt = document.getElementById(id);
+    if (!tgt || !GET[id]) { var r = g.closest('.setrow'); if (r) r.hidden = true; return; }
+    $$('button', g).forEach(function(b){ b.type = 'button'; b.onclick = function(){ var v = b.getAttribute('data-v'); if (id === 'widebtn2') setWidth(v); else if (GET[id]() !== v) tgt.click(); sync(); }; });
+  });
+  window.__segSync = sync; sync();
+  if (typeof onPrefs === 'function') onPrefs(sync);
+  var sb = document.getElementById('setbtn'); if (sb) sb.addEventListener('click', function(){ setTimeout(sync, 0); });
+})();
 
 /* ---------- acronym tooltips ----------
    Every occurrence of a known acronym (also its plural with s) in the page text gets a dotted
@@ -2245,7 +2617,8 @@ function annotateAbbr(root){
     while ((m = rx.exec(t))) {
       var start = m.index + m[1].length;
       frag.appendChild(document.createTextNode(t.slice(last, start)));
-      var a = document.createElement('abbr'); a.className = 'ab'; a.title = m[2] + ': ' + ABBR[m[2]];
+      var a = document.createElement('abbr'); a.className = 'ab'; a.setAttribute('data-tip', m[2]);
+      if (!n.parentElement.closest('button,a,label,summary')) { a.tabIndex = 0; a.setAttribute('role', 'button'); a.setAttribute('aria-expanded', 'false'); }
       a.textContent = m[2] + m[3]; frag.appendChild(a);
       last = start + m[2].length + m[3].length;
     }
@@ -2253,6 +2626,103 @@ function annotateAbbr(root){
     n.parentNode.replaceChild(frag, n);
   });
 }
+/* @@ABTIP-START */
+/* ---------- term popup: acronyms (abbr.ab, from ABBR) and glossary terms (.g, from GLOSS, where a guide has them) ----------
+   Hover with a mouse, tap or click on any device; themed like the page, never the browser tooltip. One #abtip element.
+   It closes on a tap elsewhere, Esc, a real scroll, a width change, or when its word leaves the page. Touch or mouse is
+   decided per event (pointerType), so touch laptops and device emulation work too. A term inside a button that still
+   works (an unanswered quiz option, a link) does not open it, so the tap still answers; after answering, the option is
+   disabled and its terms open the popup. With a mouse you can move into the popup (to click its link) before it hides.
+   Source of truth: learn/certs/sap-c03-v2/src/common/abtip_block.js (copied into each guide). Rules: learn/STYLE.md. */
+(function(){
+  if (window.__abtip) return; window.__abtip = true;
+  var TERM = 'abbr.ab,.g[data-g]';
+  var tip = null, cur = null, pinned = false, hoverT = 0, hideT = 0, watch = 0, skipClick = 0, lastTouch = 0, openY = 0, openAt = 0, openW = 0;
+  function el(){
+    if (tip) return tip;
+    tip = document.createElement('div'); tip.id = 'abtip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+    document.body.appendChild(tip);
+    tip.addEventListener('pointerenter', function(e){ if (e.pointerType === 'mouse') clearTimeout(hideT); });
+    tip.addEventListener('pointerleave', function(e){ if (e.pointerType === 'mouse' && !pinned) hideSoon(); });
+    return tip;
+  }
+  function live(a){ return !a.closest('button:not(:disabled),a[href],label,summary'); }
+  function esc2(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function body(a){
+    if (a.matches('abbr.ab')) {
+      var k = a.getAttribute('data-tip'), d = typeof ABBR !== 'undefined' && ABBR[k]; if (!d) return '';
+      var i = d.indexOf(' - '), full = i > 0 ? d.slice(0, i) : d, def = i > 0 ? d.slice(i + 3) : '';
+      return '<span class="ak">' + esc2(k) + '</span><span class="af">' + esc2(full) + '</span>' + (def ? '<span class="ad">' + esc2(def.charAt(0).toUpperCase() + def.slice(1)) + '</span>' : '');
+    }
+    var g = typeof GLOSS !== 'undefined' && GLOSS[a.getAttribute('data-g')]; if (!g) return '';
+    var link = '';
+    if (g.s && typeof secHref === 'function') { var m = (typeof SECMAP !== 'undefined' && SECMAP[g.s]) || {}; link = '<a class="al" href="' + secHref(g.s) + '">Taught in: ' + esc2(m.t || g.s) + (m.day ? ' (Day ' + m.day + ')' : '') + '</a>'; }
+    return '<span class="af">' + esc2(g.t) + '</span><span class="ad">' + g.d + '</span>' + link;   /* g.d is authored HTML */
+  }
+  function place(a){
+    var r = a.getBoundingClientRect(), t = el(), m = 8, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    t.style.left = '0px'; t.style.top = '0px';
+    var w = t.offsetWidth, hgt = t.offsetHeight;
+    var x = Math.min(Math.max(m, r.left + r.width / 2 - w / 2), vw - w - m);
+    var y = r.bottom + 6; if (y + hgt > vh - m && r.top - hgt - 6 > 56) y = r.top - hgt - 6;
+    t.style.left = Math.round(x) + 'px'; t.style.top = Math.round(y) + 'px';
+  }
+  function show(a, pin){
+    var html = body(a); if (!html) return;
+    var t = el(); t.innerHTML = html;
+    if (cur && cur !== a) off(cur);
+    clearTimeout(hideT);
+    cur = a; pinned = !!pin; a.classList.add('on'); if (a.hasAttribute('aria-expanded')) a.setAttribute('aria-expanded', 'true');
+    t.hidden = false; place(a);
+    openY = window.scrollY; openAt = Date.now(); openW = document.documentElement.clientWidth;
+    clearInterval(watch); watch = setInterval(function(){ if (!cur || !cur.isConnected || !cur.getClientRects().length) hide(); }, 400);
+  }
+  function off(a){ a.classList.remove('on'); if (a.hasAttribute('aria-expanded')) a.setAttribute('aria-expanded', 'false'); }
+  function hide(){ clearTimeout(hoverT); clearTimeout(hideT); clearInterval(watch); if (cur) off(cur); cur = null; pinned = false; if (tip) tip.hidden = true; }
+  function hideSoon(){ clearTimeout(hideT); hideT = setTimeout(function(){ if (!pinned) hide(); }, 200); }
+  function toggle(a){ if (cur === a && pinned) hide(); else show(a, true); }
+  function word(e){ var t = e.target; if (!t || !t.closest || t.closest('#abtip')) return null; return t.closest(TERM); }
+  /* words added later (quiz reasons, redrawn lists) become focusable too */
+  function prep(root){ (root || document).querySelectorAll(TERM).forEach(function(a){ if (a.hasAttribute('role') || a.closest('button,a,label,summary')) return; a.tabIndex = 0; a.setAttribute('role', 'button'); a.setAttribute('aria-expanded', 'false'); }); }
+  window.__abtipPrep = prep; setTimeout(prep, 0);
+  /* tap or click. pointerup also reaches words inside disabled buttons, where click never arrives */
+  document.addEventListener('pointerup', function(e){
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') lastTouch = Date.now();
+    var a = word(e);
+    if (!a) { if (tip && !tip.hidden && !(e.target.closest && e.target.closest('#abtip'))) hide(); return; }
+    if (!live(a) || e.button > 0) return;
+    toggle(a); skipClick = Date.now();
+  }, true);
+  document.addEventListener('click', function(e){
+    var a = word(e); if (!a || !live(a)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (Date.now() - skipClick > 600) toggle(a);
+  }, true);
+  /* hover with a real mouse only (touch taps also send mouse events; those are ignored) */
+  document.addEventListener('pointerover', function(e){
+    if (e.pointerType !== 'mouse' || Date.now() - lastTouch < 800) return;
+    var a = word(e); if (!a) return;
+    if (a === cur) { clearTimeout(hideT); return; }
+    clearTimeout(hoverT); hoverT = setTimeout(function(){ if (!pinned) show(a, false); }, 250);
+  }, true);
+  document.addEventListener('pointerout', function(e){
+    if (e.pointerType !== 'mouse') return;
+    var a = word(e); if (!a) return;
+    if (e.relatedTarget && a.contains(e.relatedTarget)) return;
+    clearTimeout(hoverT); if (a === cur && !pinned) hideSoon();
+  }, true);
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && tip && !tip.hidden) { hide(); return; }
+    var a = document.activeElement; if (!a || !a.matches || !a.matches(TERM)) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(a); }
+  });
+  document.addEventListener('focusout', function(e){ if (e.target === cur && !pinned) hideSoon(); });
+  /* a real scroll closes it; the small nudge a tap can cause (focus, address bar) does not */
+  window.addEventListener('scroll', function(){ if (!tip || tip.hidden) return; if (Date.now() - openAt > 350 && Math.abs(window.scrollY - openY) > 40) hide(); else if (cur) place(cur); }, {passive:true, capture:true});
+  window.addEventListener('resize', function(){ if (!tip || tip.hidden) return; if (Math.abs(document.documentElement.clientWidth - openW) > 2) hide(); else if (cur) place(cur); });
+  window.__abtipHide = hide;
+})();
+/* @@ABTIP-END */
 annotateAbbr(document.querySelector('main'));
 
 /* ---------- d5s09: an FIS AZ power interruption experiment, step by step ---------- */
@@ -2394,20 +2864,27 @@ var EP = (function(){
   }
   /* one season: heading, then one row per episode, grouped by part */
   function list(sn, rel, cur){
-    var d = DAYS[sn - 1], s = seasonStats(sn), up = nextUp(), lastG = null;
+    var d = DAYS[sn - 1], s = seasonStats(sn), up = nextUp(), lastG = null, zi = 0;   /* zi: row count in the part, for zebra rows */
     var html = '<div class="shead"><h2>Season ' + sn + ': ' + e(name(d)) + '</h2><span class="small">' + e(d.subtitle) + '</span><span class="sst">' + s.n + ' episodes &middot; ' + hm(s.min) + (s.done && s.done < s.n ? ' &middot; ' + hm(s.left) + ' left' : '') + (s.done === s.n ? ' &middot; finished' : '') + '</span></div><div class="eps">';
     eps(sn).forEach(function(c){
-      if (c.g !== lastG && c.g !== 'Start' && c.g !== 'End of day') { lastG = c.g; html += '<div class="epart">' + e(c.g.replace(/^Part ([A-Z]) - /, 'Part $1: ')) + '</div>'; }
+      if (c.g !== lastG && c.g !== 'Start' && c.g !== 'End of day') { lastG = c.g; html += '<div class="epart">' + e(c.g.replace(/^Part ([A-Z]) - /, 'Part $1: ')) + '</div>'; zi = 0; }
       else if (c.g !== lastG) lastG = c.g;
       var sx = st(c), r = sx.q && sx.q[c.sec], isD = !!(sx.read && sx.read[c.sec]), p = prog(c);
       var q = r ? '<span class="eq ' + (r.c / r.t >= (c.exam ? 0.85 : 0.8) ? 'ok' : 'bad') + '" title="Best quiz score">' + r.c + '/' + r.t + '</span>' : '<span class="eq"></span>';
-      html += '<a class="ep' + (isD ? ' done' : '') + (up && up.c.key === c.key ? ' up' : '') + (cur === c.key ? ' cur' : '') + '" href="' + rel + c.file + '" title="' + e(code(c) + ' ' + c.t + ' - ' + c.min + ' min' + (isD ? ' - finished' : p ? ' - ' + Math.round(p * 100) + '% in' : '')) + '">' +
+      html += '<a class="ep' + (zi++ % 2 ? ' z' : '') + (isD ? ' done' : '') + (up && up.c.key === c.key ? ' up' : '') + (cur === c.key ? ' cur' : '') + '" href="' + rel + c.file + '" title="' + e(code(c) + ' ' + c.t + ' - ' + c.min + ' min' + (isD ? ' - finished' : p ? ' - ' + Math.round(p * 100) + '% in' : '')) + '">' +
         '<span class="en">' + (c.exam ? '&#9733;' : c.en) + '</span><span class="eb"><span class="et">' + e(c.t) + '</span><span class="ebar"><i style="width:' + (isD ? 0 : p * 100).toFixed(0) + '%"></i></span></span>' +
         '<span class="lv ' + c.lv + '">' + lvl(c.lv) + '</span>' + q + '<span class="ed">' + c.min + 'm</span><span class="ek" aria-label="' + (isD ? 'finished' : 'not finished') + '">' + (isD ? '&#10003;' : '') + '</span></a>';
     });
     return html + '</div>';
   }
-  return {get:get, put:put, st:st, done:done, book:book, prog:prog, hm:hm, code:code, name:name, eps:eps, nextUp:nextUp, seasonStats:seasonStats, pills:pills, list:list, esc:e, BK:BK, R:R};
+  /* reset everything: every key of this guide (episodes, finales, place, mock exam) goes; the shared settings key stays */
+  function resetAll(){
+    if (!confirm('Reset everything in this guide, as if you never started?\n\nThis clears every episode\'s finished mark, quiz score and timer, the season exams, the mock exam history and the place you were in.\n\nYour settings (theme, text size, width, answer lock) are kept.\n\nTip: Export progress on Home first if you may want it back.')) return false;
+    var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(R + ':') === 0) ks.push(k); }
+    ks.forEach(function(k){ localStorage.removeItem(k); });
+    return true;
+  }
+  return {resetAll:resetAll, get:get, put:put, st:st, done:done, book:book, prog:prog, hm:hm, code:code, name:name, eps:eps, nextUp:nextUp, seasonStats:seasonStats, pills:pills, list:list, esc:e, BK:BK, R:R};
 })();
 
 /* ===================== v2 EPISODE PAGE =====================
@@ -2423,6 +2900,25 @@ var EP = (function(){
 
   /* the engine still builds the (hidden) side menu; keep it cheap */
   buildNav = function(){};
+
+  /* page width (Bounded | Wide | Full): the shared logic in extras.js (widthMode, applyWidth, setWidth) */
+  if (typeof applyWidth === 'function') applyWidth();
+
+  /* content text size (episode content only) in 10% steps; Zoom (whole page) is the engine's --fs */
+  store.ts = store.ts || 100;
+  function applyTs(){
+    document.documentElement.style.setProperty('--tz', store.ts / 100);
+    if ($('#tsv')) $('#tsv').textContent = store.ts + '%';
+    $$('.anim').forEach(function(a){ if (a._rerender) a._rerender(); });
+  }
+  $('#tsm').onclick = function(){ store.ts = Math.max(80, store.ts - 10); save(); applyTs(); };
+  $('#tsp').onclick = function(){ store.ts = Math.min(170, store.ts + 10); save(); applyTs(); };
+  applyTs(); onPrefs(function(){ store.ts = store.ts || 100; applyTs(); });
+
+  /* Reset this episode also forgets the saved place in it; Reset everything clears every episode, exam, mock exam and
+     the place you were in, and keeps your settings */
+  (window.__resetHooks = window.__resetHooks || []).push(function(){ var b = EP.book(); if (b.pos) delete b.pos[me.key]; EP.put(EP.BK, b); });
+  var ra = $('#rstall'); if (ra) ra.onclick = function(){ if (EP.resetAll()) { window.__resetting = true; location.href = REL + 'index.html'; } };
 
   /* study plan table in a Start episode: the whole season, linking to each episode */
   (function(){
@@ -2475,6 +2971,7 @@ var EP = (function(){
       (prev ? '<a class="btn" href="' + href(prev) + '" title="' + esc(label(prev)) + '">&#8592; Previous episode</a>' : '') +
       '<button class="btn" type="button" id="eplist2">All episodes</button></div></div>';
     $('#chfin').onclick = function(){
+      pauseTimer();   /* leaving a finished episode stops its clock */
       if (!isDone()) { store.read[me.sec] = true; save(); }
       if (window.__epFinishing) window.__epFinishing();
       var b = EP.book(); b.pos = b.pos || {}; delete b.pos[me.key]; b.last = me.key; b.lastAt = Date.now(); EP.put(EP.BK, b);
