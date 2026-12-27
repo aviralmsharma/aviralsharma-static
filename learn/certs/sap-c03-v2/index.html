@@ -89,7 +89,7 @@ abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;
 .qexp{font-size:.9rem;margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--soft);border:1px solid var(--line2)}
 @media (pointer:coarse){.opt{min-height:44px;padding:11px 14px}}
 /* settings dialog */
-#setbk{position:fixed;inset:0;background:rgba(0,7,22,.5);z-index:9500;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px}
+#setbk{position:fixed;inset:0;background:rgba(0,7,22,.5);z-index:9500;display:flex;align-items:center;justify-content:center;padding:56px 12px 12px}   /* centred in the window, clear of the top bar */
 #setbk[hidden]{display:none}
 #setdlg{width:400px;max-width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:.92rem}
 .sethd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
@@ -196,9 +196,21 @@ p.sethelp{margin:2px 0 0}
 .season i{position:absolute;left:0;bottom:0;height:3px;background:var(--ok)}
 .season:hover{background:var(--chipbg)}
 .season.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.season.sall{border-style:dashed;margin-left:auto}   /* All seasons sits on the right, apart from the five seasons */
+.allsum{display:flex;flex-wrap:wrap;gap:6px 26px;align-items:baseline;position:relative;padding:4px 0 14px;margin:0 0 4px}
+.allsum div{display:flex;flex-direction:column}
+.allsum b{font-size:1.2rem;font-variant-numeric:tabular-nums}
+.allsum span{font-size:.74rem;color:var(--muted)}
+.allsum .allbar{position:absolute;left:0;right:0;bottom:4px;height:3px;background:var(--chipbg);border-radius:2px;overflow:hidden}
+.allsum .allbar i{display:block;height:100%;background:var(--ok)}
+.season.sall.on{border-style:solid}
+/* All seasons: each season heading starts a new block */
+.allseasons .shead{margin-top:22px;padding-top:14px;border-top:1px solid var(--line2)}
+.allseasons .shead:first-child,.allseasons .allsum + .shead{margin-top:6px;padding-top:0;border-top:0}
 .shead{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin:0 0 6px}
 .shead h2{margin:0;font-size:1.2rem}
-.shead .small{flex:1;min-width:0}
+.shead .small{flex:1 1 100%;order:3;min-width:0}   /* the season subtitle sits on its own line under the title, on Home and in the picker */
+.shead .sst{margin-left:auto}
 .sst{font-size:.78rem;color:var(--muted);font-family:var(--mono);white-space:nowrap}
 .eps{display:flex;flex-direction:column}
 .epart{font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:12px 0 2px 4px}
@@ -273,7 +285,6 @@ main{max-width:920px}
   <div class="row"><button class="btn sm" id="exp">Export progress</button><label class="btn sm">Import progress<input type="file" id="imp" accept=".json" hidden></label><button class="btn sm danger" id="rstall" title="Clears every episode, season exam, mock exam and your place. Settings stay.">Reset everything</button><button class="btn sm" id="v1" title="Copies finished sections, quiz scores, day exam scores and section times from the 5-day version (sap-c03) into these episodes. Never lowers a score here.">Copy progress from the 5-day version</button></div>
 </div>
 </main>
-<p class="small" style="text-align:center">Feedback? Route request to @aviaws</p>
 <script>
 'use strict';
 var DAYS = [
@@ -424,9 +435,9 @@ function buildSettings(){
       '<p class="sethelp">Tap your answer again within 3 seconds to take it back, or pick another.</p></section>' +
       '<section class="setsec"><h3>Content</h3>' + row('Optional blocks', seg('hideOpt', 'show', 'hide', 'Show', 'Hide'), 'Deep dives, videos and teach-back, marked [Optional]') + '</section></div>' +
     '<div class="setcol"><section class="setsec"><h3>Reading</h3>' +
-      (ep ? row('Content text', stp('ts'), 'Only the episode content, not the headings or buttons') + row('Page width', '<span class="seg" data-pref="wide" role="group"><button type="button" data-v="bounded">Bounded</button><button type="button" data-v="wide">Wide</button><button type="button" data-v="full">Full</button></span>', 'Bounded keeps a reading column; Wide gives it more room; Full uses the whole window') : '') +
+      (ep ? row('Content text', stp('ts'), 'Only the episode content, not the headings or buttons') + row('Page width', '<span class="seg" data-pref="wide" role="group"><button type="button" data-v="bounded">Bounded</button><button type="button" data-v="wide">Wide</button><button type="button" data-v="full">Full</button></span>', 'Bounded keeps a reading column; Wide gives it more room; Full uses the whole window') + row('Sections under the progress bar', seg('hidePsegs', 'show', 'hide', 'Show', 'Hide'), 'One box per part of the episode along the progress bar') : '') +
       row('Zoom (whole page)', stp('fs'), 'Everything: headings, buttons, menus and text') +
-      '<p class="sethelp">' + (ep ? 'Content text, page width and optional blocks act on the episode pages.' : 'Optional blocks act on the day pages.') + '</p></section></div>' +
+      '<p class="sethelp">' + (ep ? 'Content text, page width, the section strip and optional blocks act on the episode pages.' : 'Optional blocks act on the day pages.') + '</p></section></div>' +
     '<div class="setcol"><section class="setdanger"><h3>Danger zone</h3><div class="dzl">' +
       '<div class="dzitem"><span><b>Reset progress</b><span class="sethelp">Every ' + SET_UNIT + '\'s finished mark, quiz score and timer' + (ep ? ', and your place' : '') + '. Exam' + (ep ? 's' : '') + ' and mock exam history stay' + (ep ? '' : ' (day exams are part of each day)') + '. Your settings stay.</span></span><button id="rstprog" type="button">Reset progress</button></div>' +
       '<div class="dzitem"><span><b>Reset everything</b><span class="sethelp">Every ' + SET_UNIT + ', exam and mock exam, as if you never started. Your settings stay.</span></span><button id="rstall2" type="button">Reset everything</button></div>' +
@@ -435,7 +446,7 @@ function buildSettings(){
 }
 var STEP = {fs:{min:13, max:22, d:1, def:16, u:'px'}, ts:{min:80, max:170, d:10, def:100, u:'%'}};
 var SEGV = {theme:function(){ return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'; }, skin:function(){ return prefs.skin === 'classic' ? 'classic' : 'aws'; },
-  instant:function(){ return prefs.instant ? 'instant' : 'undo'; }, hideOpt:function(){ return prefs.hideOpt ? 'hide' : 'show'; }, wide:function(){ return prefs.wide === true || prefs.wide === 'full' ? 'full' : prefs.wide === 'wide' ? 'wide' : 'bounded'; }};
+  instant:function(){ return prefs.instant ? 'instant' : 'undo'; }, hideOpt:function(){ return prefs.hideOpt ? 'hide' : 'show'; }, hidePsegs:function(){ return prefs.hidePsegs ? 'hide' : 'show'; }, wide:function(){ return prefs.wide === true || prefs.wide === 'full' ? 'full' : prefs.wide === 'wide' ? 'wide' : 'bounded'; }};
 function syncSettings(){
   $$('#setdlg .seg[data-pref]').forEach(function(g){ var v = SEGV[g.getAttribute('data-pref')](); $$('button', g).forEach(function(b){ var on = b.getAttribute('data-v') === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); });
   $$('#setdlg .stp[data-step]').forEach(function(s){ var k = s.getAttribute('data-step'), c = STEP[k]; $('b', s).textContent = (prefs[k] || c.def) + c.u; });
@@ -507,10 +518,23 @@ var EP = (function(){
       var s = seasonStats(d.n);
       return '<button type="button" role="tab" class="season' + (d.n === sel ? ' on' : '') + (s.done === s.n ? ' all' : '') + '" data-sn="' + d.n + '" aria-selected="' + (d.n === sel) + '" title="' + e(name(d) + ': ' + d.subtitle) + '">' +
         '<b>Season ' + d.n + '</b><span>' + s.done + '/' + s.n + ' &middot; ' + hm(s.min) + '</span><i style="width:' + (100 * s.done / s.n).toFixed(0) + '%"></i></button>';
-    }).join('') + '</div>';
+    }).join('') + allTab(sel) + '</div>';
   }
-  /* one season: heading, then one row per episode, grouped by part */
+  /* "All seasons" tab (season 0): every season's episodes on one scrolling list */
+  function allTab(sel){
+    var t = {done:0, n:0, min:0}; DAYS.forEach(function(d){ var s = seasonStats(d.n); t.done += s.done; t.n += s.n; t.min += s.min; });
+    return '<button type="button" role="tab" class="season sall' + (sel === 0 ? ' on' : '') + (t.done === t.n ? ' all' : '') + '" data-sn="0" aria-selected="' + (sel === 0) + '" title="Every episode of every season on one list">' +
+      '<b>All seasons</b><span>' + t.done + '/' + t.n + ' &middot; ' + hm(t.min) + '</span><i style="width:' + (100 * t.done / Math.max(1, t.n)).toFixed(0) + '%"></i></button>';
+  }
+  /* one season: heading, then one row per episode, grouped by part. sn 0 = every season, one after another */
   function list(sn, rel, cur){
+    if (sn === 0) {
+      var t = {done:0, n:0, min:0, left:0}; DAYS.forEach(function(d){ var s = seasonStats(d.n); t.done += s.done; t.n += s.n; t.min += s.min; t.left += s.left; });
+      var sum = '<div class="allsum"><div><b>' + t.done + '/' + t.n + '</b><span>episodes finished</span></div><div><b>' + Math.round(100 * t.done / Math.max(1, t.n)) + '%</b><span>done</span></div>' +
+        '<div><b>' + hm(t.left) + '</b><span>left to watch</span></div><div><b>' + hm(t.min) + '</b><span>all ' + DAYS.length + ' seasons</span></div>' +
+        '<i class="allbar"><i style="width:' + (100 * t.done / Math.max(1, t.n)).toFixed(1) + '%"></i></i></div>';
+      return '<div class="allseasons">' + sum + DAYS.map(function(d){ return list(d.n, rel, cur); }).join('') + '</div>';
+    }
     var d = DAYS[sn - 1], s = seasonStats(sn), up = nextUp(), lastG = null, zi = 0;   /* zi: row count in the part, for zebra rows */
     var html = '<div class="shead"><h2>Season ' + sn + ': ' + e(name(d)) + '</h2><span class="small">' + e(d.subtitle) + '</span><span class="sst">' + s.n + ' episodes &middot; ' + hm(s.min) + (s.done && s.done < s.n ? ' &middot; ' + hm(s.left) + ' left' : '') + (s.done === s.n ? ' &middot; finished' : '') + '</span></div><div class="eps">';
     eps(sn).forEach(function(c){
@@ -959,7 +983,7 @@ function annotateAbbr(root){
 /* @@ABTIP-END */
 annotateAbbr(document.querySelector('main'));
 
-var sel = 0;
+var sel = null;   /* null = pick the default; 0 = All seasons */
 function studied(s){ var t = s.tm || {}; return (t.acc || 0) + (t.run ? Date.now() - t.run : 0); }
 function render(){
   var up = EP.nextUp(), b = EP.book();
@@ -976,7 +1000,7 @@ function render(){
   } else h += '<div class="hero"><div class="ht"><span class="kick">All five seasons finished</span><span class="hn">Take a full mock exam</span><span class="small">Then read the revision sheet the night before.</span></div><a class="btn pri" href="mock.html">&#9654; Mock exam</a></div>';
   h += '<div class="totals"><div><b>' + done + '/' + BOOK.length + '</b><span>episodes finished</span></div><div><b>' + EP.hm(left) + '</b><span>left to watch</span></div><div><b>' + EP.hm(ms / 60e3) + '</b><span>studied</span></div><div><b>' + ready + '</b><span>quizzes at 80%+</span></div></div>';
   $('#hero').innerHTML = h;
-  if (!sel) sel = b.season || (up ? up.c.sn : 1);
+  if (sel == null) sel = b.season === 0 ? 0 : (b.season || (up ? up.c.sn : 1));   /* 0 = All seasons */
   $('#season').innerHTML = EP.pills(sel) + EP.list(sel, '', null);
   $$('#season .season').forEach(function(x){ x.onclick = function(){ sel = +x.getAttribute('data-sn'); var bb = EP.book(); bb.season = sel; EP.put(EP.BK, bb); render(); }; });
   if (window.annotateAbbr) annotateAbbr($('main'));
@@ -994,7 +1018,7 @@ $('#imp').onchange = function(e){
   r.onload = function(){ try { var all = JSON.parse(r.result), n = 0; Object.keys(all).forEach(function(k){ if (k.indexOf(ROOT) === 0 || k === PREFKEY) { localStorage.setItem(k, all[k]); n++; } }); alert('Imported ' + n + ' entries.'); location.reload(); } catch(x){ alert('Not a progress file.'); } };
   r.readAsText(f);
 };
-$('#rstall').onclick = function(){ if (EP.resetAll()) { sel = 0; render(); } };
+$('#rstall').onclick = function(){ if (EP.resetAll()) { sel = null; render(); } };
 /* copy progress from the 5-day version: finished sections, quiz scores, day exam scores, time per section */
 $('#v1').onclick = function(){
   var n = 0, found = 0;

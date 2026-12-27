@@ -89,7 +89,7 @@ abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;
 .qexp{font-size:.9rem;margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--soft);border:1px solid var(--line2)}
 @media (pointer:coarse){.opt{min-height:44px;padding:11px 14px}}
 /* settings dialog */
-#setbk{position:fixed;inset:0;background:rgba(0,7,22,.5);z-index:9500;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px}
+#setbk{position:fixed;inset:0;background:rgba(0,7,22,.5);z-index:9500;display:flex;align-items:center;justify-content:center;padding:56px 12px 12px}   /* centred in the window, clear of the top bar */
 #setbk[hidden]{display:none}
 #setdlg{width:400px;max-width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:.92rem}
 .sethd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
@@ -512,7 +512,6 @@ section.rv ol li,section.rv ul li{margin:3px 0}
 </section>
 
 </main>
-<p class="small" style="text-align:center">Feedback? Route request to @aviaws</p>
 <script>
 'use strict';
 /* Shared prefs (theme, look, text size) and the settings dialog for standalone pages */
@@ -556,9 +555,9 @@ function buildSettings(){
       '<p class="sethelp">Tap your answer again within 3 seconds to take it back, or pick another.</p></section>' +
       '<section class="setsec"><h3>Content</h3>' + row('Optional blocks', seg('hideOpt', 'show', 'hide', 'Show', 'Hide'), 'Deep dives, videos and teach-back, marked [Optional]') + '</section></div>' +
     '<div class="setcol"><section class="setsec"><h3>Reading</h3>' +
-      (ep ? row('Content text', stp('ts'), 'Only the episode content, not the headings or buttons') + row('Page width', '<span class="seg" data-pref="wide" role="group"><button type="button" data-v="bounded">Bounded</button><button type="button" data-v="wide">Wide</button><button type="button" data-v="full">Full</button></span>', 'Bounded keeps a reading column; Wide gives it more room; Full uses the whole window') : '') +
+      (ep ? row('Content text', stp('ts'), 'Only the episode content, not the headings or buttons') + row('Page width', '<span class="seg" data-pref="wide" role="group"><button type="button" data-v="bounded">Bounded</button><button type="button" data-v="wide">Wide</button><button type="button" data-v="full">Full</button></span>', 'Bounded keeps a reading column; Wide gives it more room; Full uses the whole window') + row('Sections under the progress bar', seg('hidePsegs', 'show', 'hide', 'Show', 'Hide'), 'One box per part of the episode along the progress bar') : '') +
       row('Zoom (whole page)', stp('fs'), 'Everything: headings, buttons, menus and text') +
-      '<p class="sethelp">' + (ep ? 'Content text, page width and optional blocks act on the episode pages.' : 'Optional blocks act on the day pages.') + '</p></section></div>' +
+      '<p class="sethelp">' + (ep ? 'Content text, page width, the section strip and optional blocks act on the episode pages.' : 'Optional blocks act on the day pages.') + '</p></section></div>' +
     '<div class="setcol"><section class="setdanger"><h3>Danger zone</h3><div class="dzl">' +
       '<div class="dzitem"><span><b>Reset progress</b><span class="sethelp">Every ' + SET_UNIT + '\'s finished mark, quiz score and timer' + (ep ? ', and your place' : '') + '. Exam' + (ep ? 's' : '') + ' and mock exam history stay' + (ep ? '' : ' (day exams are part of each day)') + '. Your settings stay.</span></span><button id="rstprog" type="button">Reset progress</button></div>' +
       '<div class="dzitem"><span><b>Reset everything</b><span class="sethelp">Every ' + SET_UNIT + ', exam and mock exam, as if you never started. Your settings stay.</span></span><button id="rstall2" type="button">Reset everything</button></div>' +
@@ -567,7 +566,7 @@ function buildSettings(){
 }
 var STEP = {fs:{min:13, max:22, d:1, def:16, u:'px'}, ts:{min:80, max:170, d:10, def:100, u:'%'}};
 var SEGV = {theme:function(){ return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'; }, skin:function(){ return prefs.skin === 'classic' ? 'classic' : 'aws'; },
-  instant:function(){ return prefs.instant ? 'instant' : 'undo'; }, hideOpt:function(){ return prefs.hideOpt ? 'hide' : 'show'; }, wide:function(){ return prefs.wide === true || prefs.wide === 'full' ? 'full' : prefs.wide === 'wide' ? 'wide' : 'bounded'; }};
+  instant:function(){ return prefs.instant ? 'instant' : 'undo'; }, hideOpt:function(){ return prefs.hideOpt ? 'hide' : 'show'; }, hidePsegs:function(){ return prefs.hidePsegs ? 'hide' : 'show'; }, wide:function(){ return prefs.wide === true || prefs.wide === 'full' ? 'full' : prefs.wide === 'wide' ? 'wide' : 'bounded'; }};
 function syncSettings(){
   $$('#setdlg .seg[data-pref]').forEach(function(g){ var v = SEGV[g.getAttribute('data-pref')](); $$('button', g).forEach(function(b){ var on = b.getAttribute('data-v') === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); });
   $$('#setdlg .stp[data-step]').forEach(function(s){ var k = s.getAttribute('data-step'), c = STEP[k]; $('b', s).textContent = (prefs[k] || c.def) + c.u; });
