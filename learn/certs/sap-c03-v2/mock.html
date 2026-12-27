@@ -25,6 +25,11 @@ html[data-theme=dark] #topbar{background:#000;border-bottom:1px solid #232b37}
 #topbar .sp{flex:1}
 #topbar a,#topbar button{color:#fff;background:none;border:1px solid #424650;border-radius:8px;padding:3px 10px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;text-decoration:none;white-space:nowrap}
 #topbar a:hover,#topbar button:hover{background:#232b37}
+/* Settings is a standalone gear icon, no border (UI-CHANGES 36) */
+#topbar #setbtn{border:0;background:transparent;border-radius:50%;width:2rem;height:2rem;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:1.25rem;line-height:1}
+#topbar #setbtn svg{width:1.75rem;height:1.75rem;display:block}
+#topbar #setbtn:hover{background:rgba(255,255,255,.12)}
+#topbar #setbtn:focus-visible{outline:2px solid #ff9900;outline-offset:1px}
 #topbar .clock{font-family:var(--mono);font-weight:700;border:1px solid #424650;border-radius:8px;padding:3px 10px}
 #topbar .clock.low{border-color:#ff7a7a;color:#ff7a7a}
 @media (max-width:700px){#topbar .tsub,#topbar .tiles,#topbar .lbl{display:none}}
@@ -221,7 +226,7 @@ p.sethelp{margin:2px 0 0}
 </style>
 </head>
 <body>
-<header id="topbar"><span class="tiles" aria-hidden="true"><i style="background:#ff9900"></i><i style="background:#ff5ca8"></i><i style="background:#3c6df0"></i><i style="background:#9fd356"></i></span><b>SAP-C03 mock exam</b><span class="tsub">75 questions, 180 minutes, weighted like the real exam</span><span class="sp"></span><span class="clock" id="clock" hidden title="Time left">180:00</span><a href="index.html">Contents</a><button id="setbtn" type="button" title="Settings: theme, look, text size">&#9881;<span class="lbl"> Settings</span></button></header>
+<header id="topbar"><b>SAP-C03 mock exam</b><span class="tsub">75 questions, 180 minutes, weighted like the real exam</span><span class="sp"></span><span class="clock" id="clock" hidden title="Time left">180:00</span><a href="index.html">Contents</a><button id="setbtn" type="button" title="Settings: theme, look, text size" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><g transform="translate(12 12)"><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(0)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(45)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(90)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(135)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(180)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(225)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(270)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(315)"/></g><path fill-rule="evenodd" d="M12 4.6a7.4 7.4 0 1 1 0 14.8a7.4 7.4 0 1 1 0-14.8Zm0 4.2a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4Z"/></svg></button></header>
 <div id="setbk" hidden><div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="seth">
   <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button">Close</button></div>
   <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
