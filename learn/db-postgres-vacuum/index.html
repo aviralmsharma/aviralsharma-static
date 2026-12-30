@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PostgreSQL MVCC and vacuum study guide</title>
+<script>try{var s=JSON.parse(localStorage.getItem("pgvac-guide-v2:prefs")||"{}");document.documentElement.setAttribute("data-theme",s.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));document.documentElement.setAttribute("data-skin","aws");}catch(e){}</script>
+<style>
+/* Shared look for the standalone pages (mock exam, revision sheet): same tokens and AWS 2026 skin as the day pages */
+:root{--fs:16px;--bg:#fff;--card:#fff;--ink:#0f141a;--muted:#5f6b7a;--line:#e9ebed;--line2:#c6c6cd;--soft:#f9f9fa;--soft2:#fbfbfc;--chipbg:#f3f3f7;--zebra:#f9f9fa;--accent:#006ce0;--ok:#00802f;--okbg:#effff1;--bad:#db0000;--badbg:#fff5f5;--warn:#855900;--warnbg:#fffef0;--tint-y:#fff1c9;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+html[data-theme=dark]{--bg:#000;--card:#000;--ink:#dedee3;--muted:#a4a4ad;--line:#232b37;--line2:#3b4452;--soft:#0b0d10;--soft2:#07080a;--chipbg:#161d26;--zebra:#0b0f14;--accent:#42b4ff;--ok:#2bb534;--okbg:#001a02;--bad:#ff7a7a;--badbg:#1f0000;--warn:#ffe347;--warnbg:#191100;--tint-y:#372e12;color-scheme:dark}
+html[data-skin=classic]{--accent:#0972d3}
+*{box-sizing:border-box}
+html{font-size:var(--fs);scroll-padding-top:64px}
+body{margin:0;padding-top:48px;background:var(--bg);color:var(--ink);font-family:"Amazon Ember Display","Amazon Ember","Open Sans","Helvetica Neue",Roboto,Arial,sans-serif;line-height:1.6}
+html[data-skin=classic] body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.88em;background:var(--chipbg);border-radius:4px;padding:.05em .35em;overflow-wrap:anywhere}
+#topbar{display:flex;align-items:center;gap:10px;position:fixed;top:0;left:0;right:0;height:48px;z-index:70;background:#0f141a;color:#fff;padding:0 14px;font-size:.88rem;white-space:nowrap}
+html[data-theme=dark] #topbar{background:#000;border-bottom:1px solid #232b37}
+#topbar .tiles{display:inline-flex;gap:3px;flex:none}
+#topbar .tiles i{width:14px;height:14px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center}
+#topbar .tiles i::after{content:"";width:6px;height:6px;border-radius:50%;background:#0f141a}
+#topbar .tsub{color:#b4b4bb;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#topbar .sp{flex:1}
+#topbar a,#topbar button{color:#fff;background:none;border:1px solid #424650;border-radius:8px;padding:3px 10px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;text-decoration:none;white-space:nowrap}
+#topbar a:hover,#topbar button:hover{background:#232b37}
+/* Settings is a standalone gear icon, no border (UI-CHANGES 36) */
+#topbar #setbtn{border:0;background:transparent;border-radius:50%;width:2rem;height:2rem;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:1.25rem;line-height:1}
+#topbar #setbtn svg{width:1.75rem;height:1.75rem;display:block}
+#topbar #setbtn:hover{background:rgba(255,255,255,.12)}
+#topbar #setbtn:focus-visible{outline:2px solid #ff9900;outline-offset:1px}
+#topbar .clock{font-family:var(--mono);font-weight:700;border:1px solid #424650;border-radius:8px;padding:3px 10px}
+#topbar .clock.low{border-color:#ff7a7a;color:#ff7a7a}
+@media (max-width:700px){#topbar .tsub,#topbar .tiles,#topbar .lbl{display:none}}
+#topbar > b{overflow:hidden;text-overflow:ellipsis;min-width:0}
+#topbar > a,#topbar > button,#topbar .clock{flex:none}
+@media (max-width:520px){#topbar{gap:6px;padding:0 10px}#topbar .wide{display:none}}
+main{max-width:1000px;margin:0 auto;padding:22px 22px 80px;min-width:0}
+@media (max-width:700px){main{padding:12px 10px 80px}}
+h1{font-size:1.6rem;margin:6px 0 8px}
+h2{font-size:1.3rem;margin:0 0 10px}
+h3{font-size:1.05rem;margin:18px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 22px;margin:0 0 18px;box-shadow:0 1px 1px rgba(0,7,22,.05),0 0 1px rgba(0,7,22,.12);min-width:0}
+html[data-theme=dark] .card{box-shadow:none}
+@media (max-width:1100px){.card{border:0;border-radius:0;box-shadow:none;padding:14px 4px;border-bottom:1px solid var(--line)}}
+.small{font-size:.86rem;color:var(--muted)}
+.btn{font:inherit;font-size:.88rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 14px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block}
+.btn:hover{background:var(--chipbg)}
+.btn.pri{background:#0f141a;border-color:#0f141a;color:#fff}
+html[data-theme=dark] .btn.pri{background:#fff;border-color:#fff;color:#0f141a}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.sm{font-size:.8rem;padding:3px 10px}
+@media (pointer:coarse){.btn{min-height:40px}}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tw{overflow-x:auto;margin:10px 0}
+table.t{border-collapse:collapse;width:100%;font-size:.9rem}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top;overflow-wrap:break-word}
+table.t th{background:var(--card);border-bottom:1px solid var(--line2);font-weight:700}
+table.t tr:nth-child(even) td{background:var(--zebra)}
+@media (max-width:520px){table.t{font-size:.82rem}table.t th,table.t td{padding:6px 6px}}
+.chip{display:inline-block;font-size:.72rem;font-weight:700;border-radius:4px;padding:1px 7px;white-space:nowrap;vertical-align:1px;background:var(--chipbg);color:var(--muted)}
+.chip.new{background:#e3f6ec;color:#0c6b40}.chip.chg{background:#fff1c9;color:#7a5200}.chip.leg{background:#eceef3;color:#5a6478;text-decoration:line-through}
+html[data-theme=dark] .chip.new{background:#133528;color:#6fe3ab}
+html[data-theme=dark] .chip.chg{background:#372e12;color:#ffd166}
+html[data-theme=dark] .chip.leg{background:#171e2c;color:#8d98b3}
+.callout{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.callout b.h{display:block;margin-bottom:4px}
+.callout ul{margin:.3em 0 0;padding-left:1.2em}
+.callout.tip{background:#f0fbff;border-color:#b8e7ff}
+.callout.mis{background:#fff5f5;border-color:#ffd6d6}
+.callout.mis b.h{color:var(--bad)}
+.callout.lens{background:#effff1;border-color:#b9e8be}
+html[data-theme=dark] .callout.tip{background:#001129;border-color:#0b3a66}
+html[data-theme=dark] .callout.mis{background:#1f0000;border-color:#5c1a1a}
+html[data-theme=dark] .callout.lens{background:#001a02;border-color:#16451c}
+abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;cursor:help}
+/* questions */
+.qcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0;min-width:0}
+.qq{font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
+.qn{color:var(--accent);margin-right:4px}
+.qmulti{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 8px;border-radius:10px;background:var(--tint-y);color:var(--warn);white-space:nowrap}
+.qtags{display:flex;gap:4px;flex-wrap:wrap;margin:-2px 0 8px}
+.qk{font-family:var(--mono);font-size:.68rem;padding:0 6px;border-radius:4px;background:var(--chipbg);color:var(--muted)}
+.opt{display:block;width:100%;text-align:left;font:inherit;font-size:.93rem;color:var(--ink);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:9px 12px;margin:6px 0;cursor:pointer;overflow-wrap:anywhere}
+.opt:hover:not(:disabled){background:var(--soft);border-color:var(--accent)}
+.opt.sel{outline:2px solid var(--accent);outline-offset:1px}
+.opt:disabled{cursor:default;opacity:1;color:var(--ink)}
+.opt.ok{background:var(--okbg);border-color:#7fd0ad;font-weight:600}
+.opt.bad{background:var(--badbg);border-color:#ef9aa3}
+.opt .owhy{display:block;margin-top:5px;padding-top:5px;border-top:1px dashed var(--line2);font-size:.87rem;font-weight:400;line-height:1.45;color:var(--ink)}
+.opt .owhy i{font-style:normal;font-weight:700;margin-right:6px}
+.opt .owhy i.y{color:var(--ok)}.opt .owhy i.n{color:var(--bad)}
+.qexp{font-size:.9rem;margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--soft);border:1px solid var(--line2)}
+@media (pointer:coarse){.opt{min-height:44px;padding:11px 14px}}
+/* settings dialog */
+#setbk{position:fixed;inset:0;background:rgba(0,7,22,.5);z-index:9500;display:flex;align-items:center;justify-content:center;padding:56px 12px 12px}   /* centred in the window, clear of the top bar */
+#setbk[hidden]{display:none}
+#setdlg{width:400px;max-width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:.92rem}
+.sethd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+#setdlg button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+@media print{#topbar,#setbk,.noprint{display:none!important}body{padding-top:0}.card{border:0;box-shadow:none;padding:6px 0}}
+/* answer states (same as the episode pages): bright 2 px green / red, result mark top left, answer lock countdown */
+:root{--okb:#12a150;--badb:#e02d2d}
+html[data-theme=dark]{--okb:#3ddc84;--badb:#ff5f5f}
+html[data-theme] .opt.ok{border-color:var(--okb);box-shadow:inset 0 0 0 1px var(--okb)}
+html[data-theme] .opt.bad{border-color:var(--badb);box-shadow:inset 0 0 0 1px var(--badb)}
+html[data-theme] .opt .owhy i.y{color:var(--okb)}
+html[data-theme] .opt .owhy i.n{color:var(--badb)}
+.qcard{position:relative}
+.qmark{position:absolute;top:-9px;left:-9px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.82rem;font-weight:700;line-height:1;color:#fff;box-shadow:0 0 0 2px var(--card);z-index:1}
+.qmark.y{background:var(--okb)}.qmark.n{background:var(--badb)}
+html[data-theme=dark] .qmark{color:#000}
+.qcard.right{border-color:var(--okb)}.qcard.wrong{border-color:var(--badb)}
+.qcard .qexp{border:0;background:none;padding:6px 2px 0;margin-top:4px}
+.qlock{margin-top:8px;font-size:.8rem;color:var(--muted)}
+.qlock i{display:block;height:3px;border-radius:2px;background:var(--accent);margin-bottom:4px;animation:qlock linear forwards}
+@keyframes qlock{from{width:100%}to{width:0}}
+.qcard.pending .opt.sel{outline:2px dashed var(--accent);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){.qlock i{animation:none}}/* @@ABTIP-START */
+/* term popup (abtip_block.js): acronyms and glossary terms open on tap or click, and on hover with a mouse; themed, never the browser tooltip.
+   Source of truth: learn/cert-sap-c03/src/common/abtip.css (copied into each guide). Rules: learn/_design/STYLE.md. */
+abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:3px}
+.g[data-g]{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:3px}
+abbr.ab:hover,abbr.ab.on,.g[data-g]:hover,.g[data-g].on{background:var(--chipbg);text-decoration-color:var(--ink)}
+abbr.ab:focus-visible,.g[data-g]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#abtip{position:fixed;z-index:9700;left:0;top:0;width:max-content;max-width:min(340px,calc(100vw - 16px));background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:8px 12px;box-shadow:0 8px 24px rgba(0,7,22,.18);font-size:.86rem;line-height:1.45;font-weight:400;text-align:left;white-space:normal;pointer-events:auto}
+#abtip[hidden]{display:none}
+html[data-theme=dark] #abtip{box-shadow:0 8px 28px rgba(0,0,0,.7)}
+#abtip .ak{font-family:var(--mono);font-weight:700;font-size:.78rem;background:var(--chipbg);border-radius:4px;padding:0 5px;margin-right:6px}
+#abtip .af{font-weight:700}
+#abtip .ad{display:block;margin-top:3px}
+#abtip .al{display:block;margin-top:6px;font-size:.8rem}
+@media (pointer:coarse){#abtip{font-size:.92rem;padding:10px 14px}}
+@media print{#abtip{display:none!important}}
+/* @@ABTIP-END */
+/* dark mode red: a proper red, not the muted pink (wrong answers, crosses, "breaks" reasons, red markers) */
+html[data-theme=dark][data-skin]{--bad:#ff4040;--badb:#ff3030;--mk-r:#ff5c5c}
+/* dialogs stand over the page: a light rim and a soft halo in dark mode (a black shadow does not show on a black page) */
+#setbk,#epbk{backdrop-filter:blur(2px)}
+#setdlg,#epdlg{box-shadow:0 0 0 1px rgba(0,7,22,.06),0 16px 48px rgba(0,7,22,.38)}
+html[data-theme=dark] #setbk,html[data-theme=dark] #epbk{background:rgba(0,0,0,.6)}
+html[data-theme=dark] #setdlg,html[data-theme=dark] #epdlg{border-color:#55606f;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 0 36px 4px rgba(130,165,255,.22),0 20px 56px rgba(0,0,0,.95)}
+html[data-theme=dark] #abtip{border-color:#55606f;box-shadow:0 0 0 1px rgba(255,255,255,.06),0 0 22px 2px rgba(130,165,255,.18),0 10px 30px rgba(0,0,0,.9)}
+/* ===== Settings dialog v3: three columns with dividers (look and quizzes | reading sizes | danger zone), sized with the text ===== */
+#setdlg.setv3{width:76rem;max-width:calc(100vw - 24px);max-height:calc(100vh - 80px);overflow:auto;padding:16px 24px 14px;container:setdlg / inline-size}
+#setdlg.setv3 .sethd{margin-bottom:2px}
+.setcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.05fr);align-items:stretch}
+.setcol{min-width:0;padding:0 24px 4px}
+.setcol:first-child{padding-left:0}
+.setcol:last-child{padding-right:0}
+.setcol + .setcol{border-left:1px solid var(--line2)}
+/* columns follow the dialog's own width in rem, so a large Zoom drops to two, then one column instead of squeezing */
+@container setdlg (max-width:64rem){.setcols{grid-template-columns:repeat(2,minmax(0,1fr))}.setcol:nth-child(2){padding-right:0}.setcol:nth-child(3){grid-column:1 / -1;border-left:0;padding:0;margin-top:10px}}
+@container setdlg (max-width:40rem){.setcols{grid-template-columns:minmax(0,1fr)}.setcol{padding:0!important}.setcol + .setcol{border-left:0;border-top:1px solid var(--line2);margin-top:8px}.setcol:nth-child(3){border-top:0}}
+.setsec{min-width:0}
+.setsec h3,.setdanger h3{margin:10px 0 2px;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.setsec .setrow{padding:8px 0;border-top:1px solid var(--line)}
+.setsec h3 + .setrow{border-top:0}
+.setsec .setrow > span:first-child{min-width:0;flex:1 1 auto;white-space:normal;overflow-wrap:break-word}   /* labels wrap; they never run under the control */
+.setsec .setrow > .seg,.setsec .setrow > .stp{flex:none}
+/* pinned alignment: headings, rows, help lines and the footer all start at the column edge, whatever the page's own CSS says */
+#setdlg.setv3,#setdlg.setv3 .setsec,#setdlg.setv3 .setdanger{text-align:left}
+#setdlg.setv3 .setsec > *,#setdlg.setv3 .setdanger > *,#setdlg.setv3 > p.small{margin-left:0!important;margin-right:0!important;text-indent:0;text-align:left}
+/* rows and help lines are indented under their section heading */
+#setdlg.setv3 .setsec > :not(h3){margin-left:.9rem!important}
+#setdlg.setv3 .setsec .setrow{padding-left:0!important;padding-right:0!important}
+.sethelp{display:block;font-size:.74rem;color:var(--muted);opacity:.8;line-height:1.4;margin:2px 0 0}   /* help text stays quiet */
+p.sethelp{margin:2px 0 0}
+/* danger zone: the third column, red outline and tint, two resets stacked with a rule */
+.setdanger{margin:10px 0 0;border:1px solid var(--bad);border-radius:12px;padding:2px 14px 10px;background:var(--badbg);container:dz / inline-size}
+.setdanger h3{color:var(--bad);margin-top:8px}
+.dzitem{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;min-width:0;padding:8px 0 0}
+.dzitem + .dzitem{border-top:1px solid var(--line2);margin-top:8px;padding-top:10px}
+.dzitem > span{min-width:0;flex:1 1 12rem}
+.dzitem button,#setdlg .dzitem button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--bad);background:var(--card);color:var(--bad);border-radius:8px;padding:5px 12px;cursor:pointer;white-space:nowrap;flex:none}
+.dzitem button:hover,#setdlg .dzitem button:hover{background:var(--bad);color:var(--card)}
+/* a wide danger zone (full width under two columns) puts its two resets side by side with a divider */
+@container dz (min-width:44rem){.dzl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.dzl .dzitem{padding:8px 20px 0 .9rem}.dzl .dzitem + .dzitem{border-top:0;margin-top:0;padding:8px 0 0 20px;border-left:1px solid var(--line2)}}
+.dzl{margin-left:0}
+.dzl .dzitem{padding-left:.9rem}
+/* a narrow danger zone (the third column) puts every button under its text, so both items look the same */
+@container dz (max-width:30rem){.dzitem{flex-direction:column;align-items:flex-start}.dzitem > span{flex:none}}
+#setdlg .seg{display:inline-flex;flex:none;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+#setdlg .seg button{border:0;border-radius:0;padding:4px 11px;margin:0;font-size:.82rem;font-weight:700;background:var(--card);color:var(--muted);white-space:nowrap}
+#setdlg .seg button + button{border-left:1px solid var(--line2)}
+#setdlg .seg button:hover{background:var(--chipbg);color:var(--ink)}
+#setdlg .seg button.on{background:var(--ink);color:var(--card)}
+#setdlg .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.setrow .stp{display:inline-flex;align-items:center;gap:8px}
+.setrow .stp b{font-family:var(--mono);min-width:44px;text-align:center}
+.setrow .stp button,#setdlg .sethd button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+/* ===== end settings v3 */
+
+/* ===== seasons and episodes (home page and the episode picker) ===== */
+.seasons{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+.season{position:relative;overflow:hidden;font:inherit;text-align:left;cursor:pointer;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:10px;padding:6px 14px 8px;display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.season b{font-size:.92rem;white-space:nowrap}
+.season span{font-size:.72rem;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.season i{position:absolute;left:0;bottom:0;height:3px;background:var(--ok)}
+.season:hover{background:var(--chipbg)}
+.season.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.season.sall{border-style:dashed;margin-left:auto}   /* All seasons sits on the right, apart from the five seasons */
+.allsum{display:flex;flex-wrap:wrap;gap:6px 26px;align-items:baseline;position:relative;padding:4px 0 14px;margin:0 0 4px}
+.allsum div{display:flex;flex-direction:column}
+.allsum b{font-size:1.2rem;font-variant-numeric:tabular-nums}
+.allsum span{font-size:.74rem;color:var(--muted)}
+.allsum .allbar{position:absolute;left:0;right:0;bottom:4px;height:3px;background:var(--chipbg);border-radius:2px;overflow:hidden}
+.allsum .allbar i{display:block;height:100%;background:var(--ok)}
+.season.sall.on{border-style:solid}
+/* All seasons: each season heading starts a new block */
+.allseasons .shead{margin-top:22px;padding-top:14px;border-top:1px solid var(--line2)}
+.allseasons .shead:first-child,.allseasons .allsum + .shead{margin-top:6px;padding-top:0;border-top:0}
+.shead{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin:0 0 6px}
+.shead h2{margin:0;font-size:1.2rem}
+.shead .small{flex:1 1 100%;order:3;min-width:0}   /* the season subtitle sits on its own line under the title, on Home and in the picker */
+.shead .sst{margin-left:auto}
+.sst{font-size:.78rem;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.eps{display:flex;flex-direction:column}
+.epart{font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:12px 0 2px 4px}
+.ep{display:grid;grid-template-columns:2.6em minmax(0,1fr) auto 3.4em 3.2em 1.3em;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:.94rem;line-height:1.3}
+.ep:hover{background:var(--chipbg)}
+.ep .en{font-size:1.25rem;font-weight:300;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+.ep .eb{min-width:0;display:flex;flex-direction:column;gap:4px}
+.ep .et{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep .ebar{height:3px;border-radius:2px;background:transparent;overflow:hidden;max-width:220px}
+.ep .ebar i{display:block;height:100%;background:#e50914;border-radius:2px}
+.ep .ebar:has(i[style="width:0%"]){visibility:hidden}
+.ep .eq{font-family:var(--mono);font-size:.74rem;text-align:right;color:var(--muted)}
+.ep .eq.ok{color:var(--ok)}.ep .eq.bad{color:var(--bad)}
+.ep .ed{font-family:var(--mono);font-size:.8rem;color:var(--muted);text-align:right}
+.ep .ek{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line2);justify-self:end;display:flex;align-items:center;justify-content:center;font-size:.66rem;font-weight:700;color:#fff}
+.ep.done .ek{background:var(--ok);border-color:var(--ok)}
+.ep.done .et{color:var(--muted)}
+.ep.up{background:var(--chipbg)}
+.ep.up .en{color:var(--ink);font-weight:600}
+.ep.up .et{font-weight:700}
+.ep.z{background:var(--zebra)}   /* alternate rows (zebra), restarting under each part heading */
+.ep:hover,.ep.z:hover{background:var(--chipbg)}
+/* the episode you are on: a thin outline on every side (no coloured bar on the left), number and title in bold */
+.ep.up,.ep.up.z{background:var(--chipbg)}   /* Up next keeps its tint on a zebra row */
+.ep.cur{box-shadow:inset 0 0 0 1px var(--line2)}
+.ep.cur .en{color:var(--ink);font-weight:600}
+.ep.cur .et{font-weight:700}
+.ep .lv{font-size:.62rem;font-weight:700;border-radius:4px;padding:0 5px;color:#fff;white-space:nowrap;font-family:var(--mono);line-height:1.6}
+.ep .lv.l100{background:#159a5a}.ep .lv.l200{background:#2d6be0}.ep .lv.l300{background:#00838f}.ep .lv.l400{background:#e2680a}.ep .lv.lt{background:#5f6b7a}.ep .lv.ex{background:#0f141a}
+html[data-theme=dark] .ep .lv.ex{background:#424650}
+@media (max-width:700px){
+  .ep{grid-template-columns:2.2em minmax(0,1fr) 3em 1.3em;gap:8px;padding:6px 4px}
+  .ep .lv,.ep .eq{display:none}
+  .ep .et{white-space:normal;overflow-wrap:anywhere}
+  .season{padding:5px 10px 7px}
+}
+a.ep,a.ep:hover{color:var(--ink)!important;text-decoration:none!important}
+/* study-tab progress on an episode row */
+.ep .etab{font-size:.7rem;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.ep .etab.all{color:var(--ok)}
+
+/* ===== study tabs (tabs.js) ===== */
+.stabs{border:1px solid var(--line2);border-radius:12px;padding:12px 14px 6px;margin:16px 0;background:var(--soft)}
+.stabs h3{margin:0 0 4px}
+.stabs > p.m{margin:0 0 8px;color:var(--muted);font-size:.9rem}
+.stsum{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.86rem;color:var(--muted);margin:2px 0 10px}
+.stsum b{color:var(--ink)}
+.stsum > i{flex:1 1 120px;max-width:240px;height:4px;border-radius:2px;background:var(--chipbg);overflow:hidden;display:block}
+.stsum > i > i{display:block;height:100%;background:var(--ok)}
+.stsum.all b{color:var(--ok)}
+.stab{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:var(--card);min-width:0}
+.stab .stt{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.stab .stn{flex:none;width:1.6em;height:1.6em;border-radius:50%;border:1.5px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:.78rem;font-weight:700;color:var(--muted)}
+.stab .stti{flex:1 1 200px;min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.stab .sts{flex:none;font-size:.72rem;font-weight:700;border-radius:4px;padding:1px 7px;background:var(--chipbg);color:var(--muted);white-space:nowrap}
+.stab .stm{font-size:.78rem;color:var(--muted);margin:4px 0 0 2.2em}
+.stab .stw{margin:6px 0 0 2.2em;font-size:.92rem;overflow-wrap:anywhere}
+.stab .sth{font-size:.76rem;color:var(--muted);margin:4px 0 0 2.2em;font-family:var(--mono)}
+.stab .sta{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 0 2.2em}
+.stab .sta .btn{margin:0}
+.stab a.btn.pri,.stab a.btn.pri:hover{text-decoration:none!important}
+.stab.st-open .sts,.stab.st-partly .sts{background:var(--warnbg,#fff4d6);color:var(--ink)}
+.stab.st-check .sts{background:var(--warnbg,#fff4d6);color:var(--bad)}
+.stab.st-done{border-color:var(--ok)}
+.stab.st-done .sts{background:var(--okbg);color:var(--ok)}
+.stab.st-done .stn{background:var(--ok);border-color:var(--ok);color:#fff}
+@media (max-width:520px){ .stab .stm,.stab .stw,.stab .sth,.stab .sta{margin-left:0} }
+#tbk{position:fixed;inset:0;background:rgba(0,7,22,.5);z-index:9600;display:flex;align-items:center;justify-content:center;padding:56px 10px 10px}
+html[data-theme=dark] #tbk{background:rgba(0,0,0,.6)}
+#tdlg{width:640px;max-width:100%;max-height:calc(100vh - 80px);overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:14px 18px 16px;box-shadow:0 16px 48px rgba(0,7,22,.38)}
+html[data-theme=dark] #tdlg{border-color:#55606f;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 56px rgba(0,0,0,.95)}
+#tdlg .tdh{display:flex;align-items:flex-start;gap:10px;margin-bottom:6px}
+#tdlg .tdh b{flex:1;min-width:0;font-size:1.05rem;overflow-wrap:anywhere}
+#tdlg .tdx{flex:none;font:inherit;font-size:.82rem;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:3px 10px;cursor:pointer}
+#tdlg .tdt{font-weight:700;margin:4px 0;overflow-wrap:anywhere}
+#tdlg .tda{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#tdlg .tda .btn{margin:0}
+#tdlg .qcard{margin:10px 0}
+#tdlg .tdr{margin-top:8px;padding:0}
+#tdlg .tdr.ok,#tdlg .tdr.bad{padding:10px 12px;border-radius:10px;border:1px solid}
+#tdlg .tdr.ok{background:var(--okbg);border-color:var(--ok)}
+#tdlg .tdr.bad{background:var(--badbg);border-color:var(--bad)}
+/* guide additions */
+.chip.beta{background:#fff1c9;color:#7a5200}
+html[data-theme=dark] .chip.beta{background:#372e12;color:#ffd166}
+.callout.cl{background:#fdf3ee;border-color:#f1cdbb}
+.callout.cl b.h{color:#a8482a}
+html[data-theme=dark] .callout.cl{background:#1a0d07;border-color:#4d2616}
+html[data-theme=dark] .callout.cl b.h{color:#f0a07f}
+.upnext a.btn,#epdlg a.btn{color:var(--ink)!important;text-decoration:none!important}
+/* ===== episodic blocks (PostgreSQL vacuum guide): Previously on, Cold open, Next time ===== */
+.callout.prev{background:var(--soft);border-color:var(--line2)}
+.callout.prev b.h{color:var(--muted);font-size:.8rem;letter-spacing:.06em;text-transform:uppercase}
+.callout.cold{background:#fffaf0;border-color:#ffe0a3}
+.callout.cold b.h{color:#8a5200;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase}
+.callout.next{background:var(--soft);border-color:var(--line2)}
+.callout.next b.h{color:var(--muted);font-size:.8rem;letter-spacing:.06em;text-transform:uppercase}
+html[data-theme=dark] .callout.cold{background:#191100;border-color:#4d3a10}
+html[data-theme=dark] .callout.cold b.h{color:#ffc56e}
+.callout.cold p:last-child,.callout.next p:last-child{margin-bottom:0}
+.fc .face{overflow-wrap:anywhere;min-width:0}   /* long identifiers (postgres_get_av_diag()) must not widen the page at 360 px */
+/* content headings in episodes: orange box (same #ff9900 as the timer's play button), black text, text indented, wide right padding */
+html.epage .sec h3:not(.anim h3):not(.callout h3):not(.quiz h3):not(.qa h3):not(.teach h3){display:block;width:fit-content;max-width:100%;box-sizing:border-box;background:#ff9900;color:#000;padding:5px 64px 5px 12px;border-radius:4px;overflow-wrap:anywhere}
+html.epage .sec h3:not(.anim h3):not(.callout h3):not(.quiz h3):not(.qa h3):not(.teach h3) a,html.epage .sec h3:not(.anim h3):not(.callout h3):not(.quiz h3):not(.qa h3):not(.teach h3) abbr{color:#000}
+@media (max-width:520px){ html.epage .sec h3:not(.anim h3):not(.callout h3):not(.quiz h3):not(.qa h3):not(.teach h3){padding-right:32px} }
+/* visuals: labelled stacked bars and page-strip pictures (HTML/CSS, no SVG, readable at 360 px) */
+.arch .vb-t{font-weight:600;font-size:.9rem;margin:6px 0 6px}
+.arch .vb-bar{display:flex;height:34px;border-radius:6px;overflow:hidden;border:1px solid var(--line2);margin-bottom:12px}
+.arch .vb-bar span{display:flex;align-items:center;justify-content:center;min-width:0;padding:0 6px;font-size:.78rem;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arch .vb-bar span+span{border-left:1px solid var(--line2)}
+.arch .vf-row{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}
+.arch .vf-row i{width:36px;height:36px;border-radius:4px;border:1px solid var(--line2);display:block}
+.arch .vf-row i.L{background:var(--tint-g)}.arch .vf-row i.D{background:var(--tint-r)}.arch .vf-row i.F{background:var(--soft2);border-style:dashed}
+.two>.arch{margin:14px 0}
+/* bar labels: block + line-height instead of flex, so an acronym tooltip (abbr) inside keeps its spaces */
+.arch .vb-bar span{display:block;line-height:34px;text-align:center}
+/* a caption under a side-by-side pair sits outside .arch */
+.sec .cap2{font-size:.82rem;color:var(--muted);margin-top:6px}
+/* visuals beside their text (chapter.js wraps text + visual in .vpair > .vin > .vtext + .vvis). Under 1200 px of
+   content width nothing changes: the visual sits under its text. From 1200 px (Wide / Full width) text goes left and
+   the visual right, capped at 900 px (the native width of most SVGs, so their 12 px labels stay 12 px). Not sticky:
+   the pinned episode heading and parts bar would cover its top. */
+.vpair{container:vpair / inline-size}
+/* a visual with no text just before it (after a heading or an animation) stays full width; cap its drawing at 900 px */
+html.epage .sec .arch>svg{max-width:900px;margin-left:auto;margin-right:auto}
+@container vpair (min-width:1200px){
+  .vpair>.vin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(58%,900px));gap:32px;align-items:start;margin:14px 0}
+  .vpair .vtext>:first-child{margin-top:0}
+  .vpair .vtext>:last-child{margin-bottom:0}
+  .vpair .vvis{min-width:0}
+  .vpair .vvis>.arch:first-child,.vpair .vvis>.two:first-child{margin-top:0}
+  .vpair .vvis>.two{margin-bottom:0}
+  .vpair .vvis .arch svg{min-width:0}
+}
+
+main{max-width:920px}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.hero{display:flex;align-items:center;gap:16px 24px;flex-wrap:wrap}
+.hero .ht{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.hero .kick{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.hero .hn{font-size:1.45rem;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.hero .hbar{height:4px;border-radius:2px;background:var(--chipbg);overflow:hidden;max-width:320px;margin:6px 0 2px}
+.hero .hbar i{display:block;height:100%;background:#e50914}
+.hero .btn.pri{font-size:1rem;padding:9px 22px}
+.totals{display:flex;gap:6px 22px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.totals div{display:flex;flex-direction:column;min-width:0}
+.totals b{font-size:1.25rem;font-weight:400}
+.totals span{font-size:.76rem;color:var(--muted)}
+</style>
+<style>
+/* ===================== EXPERIMENT: media-style Home (index-media.html only) =====================
+   Ideas taken from streaming apps (not copied): one big spotlight with artwork, poster cards that show state
+   on the art, chips for seasons, a grouped left nav, an ambient glow from the current season's colour, and a
+   floating "continue" bar. Rollback = delete src/experiment and index-media.html. */
+:root{--m-bg:#efebe5;--m-panel:rgba(255,255,255,.80);--m-panel2:rgba(0,0,0,.035);--m-line:rgba(0,0,0,.09);--m-ink:#16130f;--m-mute:#6b645c;--m-acc:#ff9900;--m-ok:#1f9d57;--m-sh:0 10px 30px rgba(40,30,20,.12)}
+html[data-theme=dark]{--m-bg:#0b0a09;--m-panel:rgba(30,27,24,.72);--m-panel2:rgba(255,255,255,.045);--m-line:rgba(255,255,255,.09);--m-ink:#f3f0ea;--m-mute:#aaa39a;--m-ok:#3ddc84;--m-sh:0 14px 40px rgba(0,0,0,.55)}
+html,body{background:var(--m-bg)}
+body{color:var(--m-ink)}
+#amb{position:fixed;inset:-10%;z-index:-1;pointer-events:none;opacity:.55;filter:blur(70px) saturate(1.2);transition:opacity .6s}
+#amb svg{width:100%;height:100%;display:block}
+html:not([data-theme=dark]) #amb{opacity:.28}
+
+/* ---------- left nav (wide screens) ---------- */
+#mside{position:fixed;top:12px;bottom:12px;left:12px;width:228px;z-index:60;display:flex;flex-direction:column;gap:2px;padding:20px 12px 14px;border-radius:20px;background:var(--m-panel);border:1px solid var(--m-line);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:var(--m-sh);overflow-y:auto}
+#mside .brand{display:flex;flex-direction:column;padding:0 10px 14px;line-height:1.1}
+#mside .brand b{font-family:Bahnschrift,"Arial Narrow","Amazon Ember Display",sans-serif;font-stretch:condensed;font-weight:700;font-size:1.65rem;letter-spacing:.02em;color:var(--m-acc)}
+#mside .brand span{font-size:.74rem;color:var(--m-mute);margin-top:4px}
+#mside .grp{font-size:.72rem;font-weight:700;color:var(--m-mute);padding:14px 10px 4px;letter-spacing:.02em}
+#mside a,#mside button{display:flex;align-items:center;gap:11px;width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:0;background:none;color:var(--m-ink);font:inherit;font-size:.86rem;text-decoration:none;cursor:pointer;text-align:left;white-space:nowrap}
+#mside a:hover,#mside button:hover{background:var(--m-panel2)}
+#mside .on{background:var(--m-panel2);font-weight:700;box-shadow:inset 0 0 0 1px var(--m-line)}
+#mside svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+#mside .cnt{margin-left:auto;font-family:var(--mono);font-size:.72rem;color:var(--m-mute)}
+#mside .dot{width:9px;height:9px;border-radius:50%;flex:none;margin:0 4px 0 5px}
+#mside .sp{flex:1}
+#mside a:focus-visible,#mside button:focus-visible{outline:2px solid var(--m-acc);outline-offset:1px}
+
+/* ---------- page frame ---------- */
+main{max-width:1440px;margin:0 0 0 252px;padding:20px 28px 130px;box-sizing:border-box}
+@media (min-width:1000px){body{padding-top:0}#topbar{display:none}}
+@media (max-width:999px){#mside{display:none}main{margin:0 auto;padding:14px 16px 120px}
+  #topbar{background:rgba(11,10,9,.82)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.08)!important}
+  #topbar > b{font-family:Bahnschrift,"Arial Narrow",sans-serif;color:#ff9900;font-size:1.05rem;letter-spacing:.02em}}
+#hero,#season,#specials-old{display:none!important}
+
+/* ---------- spotlight ---------- */
+#mtop{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:1250px){#mtop{grid-template-columns:minmax(0,1fr) 196px 196px}}
+#mhero{position:relative;min-height:360px;border-radius:22px;overflow:hidden;background:#0d0b0a;color:#fff;display:flex;align-items:flex-end;box-shadow:var(--m-sh);border:1px solid rgba(255,255,255,.08)}
+#mhero .art{position:absolute;top:0;bottom:0;right:0;left:42%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 40%);mask-image:linear-gradient(90deg,transparent,#000 40%)}
+#mhero .art svg{width:100%;height:100%;display:block}
+#mhero .txt{position:relative;max-width:600px;padding:30px 32px 28px;display:flex;flex-direction:column;gap:8px;min-width:0}
+#mhero .kick{display:flex;align-items:center;gap:8px;font-size:.74rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#d9d3cb}
+#mhero .kick i{width:8px;height:8px;border-radius:50%;background:var(--m-acc);box-shadow:0 0 10px 2px rgba(255,153,0,.6)}
+#mhero .sline{font-size:.82rem;color:#bdb6ad}
+#mhero h1{margin:0;font-size:2.15rem;line-height:1.12;font-weight:800;letter-spacing:-.015em;overflow-wrap:anywhere}
+#mhero .meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 0;font-size:.84rem;color:#e7e2da}
+#mhero .meta > *{display:inline-flex;align-items:center}
+#mhero .meta > * + *::before{content:"";width:1px;height:12px;background:rgba(255,255,255,.3);margin:0 11px}
+#mhero .meta .hot{color:var(--m-ok);font-weight:700}
+#mhero .desc{font-size:.92rem;line-height:1.55;color:#d6d0c7;max-width:520px}
+#mhero .pbar{display:flex;align-items:center;gap:10px;font-size:.78rem;color:#cfc8bf}
+#mhero .pbar i{display:block;flex:0 1 220px;height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden}
+#mhero .pbar i i{height:100%;background:var(--m-acc)}
+.mbtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.mbtn{display:inline-flex;align-items:center;gap:9px;height:44px;padding:0 22px;border-radius:12px;font:inherit;font-size:.95rem;font-weight:700;text-decoration:none;cursor:pointer;border:1px solid transparent;white-space:nowrap;transition:transform .15s,background .15s}
+.mbtn.pri{background:#fff;color:#0b0a09}
+.mbtn.pri:hover{background:#ffe6c2;transform:translateY(-1px)}
+.mbtn.ghost{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.22);backdrop-filter:blur(10px)}
+.mbtn.ghost:hover{background:rgba(255,255,255,.18)}
+.mbtn:focus-visible{outline:2px solid var(--m-acc);outline-offset:2px}
+.mbtn .tri{width:0;height:0;border-style:solid;border-width:7px 0 7px 11px;border-color:transparent transparent transparent currentColor}
+
+/* up next: two tall posters next to the spotlight */
+#mnext{display:contents}
+@media (max-width:1249px){#mnext{display:none}}
+.mt{position:relative;border-radius:18px;overflow:hidden;background:#0d0b0a;color:#fff;text-decoration:none;display:flex;flex-direction:column;justify-content:flex-end;min-height:360px;box-shadow:var(--m-sh);border:1px solid rgba(255,255,255,.08);transition:transform .2s}
+.mt:hover{transform:translateY(-3px)}
+.mt .art{position:absolute;inset:0}
+.mt .art svg{width:100%;height:100%;display:block}
+.mt .scrim{position:absolute;inset:40% 0 0 0;background:linear-gradient(180deg,rgba(13,11,10,0),rgba(13,11,10,.92) 70%)}
+.mt .tx{position:relative;padding:14px;display:flex;flex-direction:column;gap:3px}
+.mt .k{font-size:.66rem;font-weight:700;letter-spacing:.12em;color:#d9d3cb}
+.mt .c{font-family:var(--mono);font-size:.72rem;color:var(--m-acc)}
+.mt .t{font-family:Bahnschrift,"Arial Narrow",sans-serif;font-size:1.22rem;font-weight:700;line-height:1.15}
+.mt .m{font-size:.76rem;color:#bdb6ad}
+
+/* ---------- KPI strip ---------- */
+#mkpi{display:flex;flex-wrap:wrap;margin:18px 0 6px;border-radius:18px;background:var(--m-panel);border:1px solid var(--m-line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#mkpi > div{flex:1 1 150px;padding:14px 20px;display:flex;flex-direction:column;gap:2px;min-width:0}
+#mkpi > div + div{border-left:1px solid var(--m-line)}
+#mkpi b{font-size:1.5rem;font-weight:400;line-height:1.2}
+#mkpi span{font-size:.76rem;color:var(--m-mute)}
+#mkpi i{display:block;height:3px;border-radius:2px;background:var(--m-line);margin-top:6px;overflow:hidden}
+#mkpi i i{height:100%;background:var(--m-acc);margin:0}
+
+/* ---------- season chips + list ---------- */
+#mchips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:26px 0 4px}
+#mchips button{height:40px;padding:0 18px;border-radius:999px;border:1px solid var(--m-line);background:var(--m-panel);color:var(--m-ink);font:inherit;font-size:.88rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;backdrop-filter:blur(12px);white-space:nowrap}
+#mchips button span{font-family:var(--mono);font-size:.72rem;font-weight:400;color:var(--m-mute)}
+#mchips button:hover{border-color:var(--m-mute)}
+#mchips button.on{background:var(--m-ink);color:var(--m-bg);border-color:var(--m-ink)}
+#mchips button.on span{color:inherit;opacity:.7}
+#mchips button:focus-visible{outline:2px solid var(--m-acc);outline-offset:2px}
+#mchips .sp{flex:1}
+.mshead{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 14px;margin:22px 0 2px}
+.mshead .sm{flex-basis:100%;order:3}
+.mshead h2{margin:0;font-size:1.35rem;font-weight:800;letter-spacing:-.01em}
+.mshead .sm{font-size:.84rem;color:var(--m-mute)}
+.mshead .r{margin-left:auto;font-family:var(--mono);font-size:.76rem;color:var(--m-mute);white-space:nowrap}
+.mpart{display:flex;align-items:center;gap:10px;margin:20px 0 10px;font-size:.74rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--m-mute)}
+.mpart::after{content:"";flex:1;height:1px;background:var(--m-line)}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:18px 16px}
+
+/* poster card */
+.mc{display:flex;flex-direction:column;gap:7px;text-decoration:none;color:var(--m-ink);min-width:0;border-radius:14px;outline:none}
+.mc .art{position:relative;display:block;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#0d0b0a;box-shadow:0 4px 14px rgba(0,0,0,.25);transition:transform .2s,box-shadow .2s,filter .2s}
+.mc .art svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mc:hover .art,.mc:focus-visible .art{transform:translateY(-3px);box-shadow:0 12px 26px rgba(0,0,0,.35);filter:brightness(1.12)}
+.mc:focus-visible .art{box-shadow:0 0 0 2px var(--m-acc),0 12px 26px rgba(0,0,0,.35)}
+.mc .code{position:absolute;left:10px;top:9px;font-family:var(--mono);font-size:.7rem;font-weight:700;color:#fff;background:rgba(0,0,0,.45);backdrop-filter:blur(6px);border-radius:6px;padding:1px 7px}
+.mc .q{position:absolute;right:10px;top:9px;font-family:var(--mono);font-size:.7rem;font-weight:700;border-radius:6px;padding:1px 7px;color:#fff;background:rgba(0,0,0,.45);backdrop-filter:blur(6px)}
+.mc .q.ok{color:#3ddc84}.mc .q.bad{color:#ff8a8a}
+.mc .st{position:absolute;left:10px;bottom:10px;font-size:.7rem;font-weight:700;color:#fff;background:rgba(0,0,0,.5);backdrop-filter:blur(6px);border-radius:6px;padding:1px 8px}
+.mc .play{position:absolute;right:10px;bottom:10px;width:34px;height:34px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.85);transition:opacity .2s,transform .2s}
+.mc .play::before{content:"";border-style:solid;border-width:6px 0 6px 10px;border-color:transparent transparent transparent #0b0a09;margin-left:3px}
+.mc:hover .play,.mc:focus-visible .play,.mc.up .play{opacity:1;transform:none}
+.mc .bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.18)}
+.mc .bar i{display:block;height:100%;background:var(--m-acc)}
+.mc .t{font-size:.95rem;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.mc .m{display:flex;align-items:center;gap:8px;font-size:.78rem;color:var(--m-mute);line-height:1}
+.mc .lvc{font-family:var(--mono);font-size:.62rem;font-weight:700;border-radius:4px;padding:2px 5px;color:#fff;background:#5f6b7a}
+.lvc.l100{background:#159a5a}.lvc.l200{background:#2d6be0}.lvc.l300{background:#00838f}.lvc.l400{background:#e2680a}.lvc.ex{background:#8a6d12}
+.mc.up .art{box-shadow:0 0 0 2px var(--m-acc),0 0 22px 4px rgba(255,153,0,.45)}
+.mc.done .art svg{filter:grayscale(.65) brightness(.6)}
+.mc.done .st{background:rgba(31,157,87,.9)}
+
+/* specials */
+#mspec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;margin-top:6px}
+.msp{position:relative;display:flex;align-items:flex-end;min-height:170px;border-radius:18px;overflow:hidden;background:#0d0b0a;color:#fff;text-decoration:none;box-shadow:var(--m-sh);border:1px solid rgba(255,255,255,.08);transition:transform .2s}
+.msp:hover{transform:translateY(-3px)}
+.msp .art{position:absolute;inset:0 0 0 35%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 45%);mask-image:linear-gradient(90deg,transparent,#000 45%)}
+.msp .art svg{width:100%;height:100%;display:block}
+.msp .tx{position:relative;padding:18px 20px;display:flex;flex-direction:column;gap:4px;max-width:70%}
+.msp .k{font-size:.68rem;font-weight:700;letter-spacing:.12em;color:#d9d3cb}
+.msp b{font-family:Bahnschrift,"Arial Narrow",sans-serif;font-size:1.5rem;line-height:1.1}
+.msp span.m{font-size:.82rem;color:#cfc8bf}
+
+/* progress backup card */
+main > .card{margin-top:28px;border-radius:18px;background:var(--m-panel);border:1px solid var(--m-line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:none}
+main > .card h2{font-size:1.05rem}
+
+/* ---------- floating continue bar ---------- */
+#mnow{position:fixed;z-index:65;bottom:16px;left:calc(252px + (100% - 252px) / 2);transform:translate(-50%,140%);width:min(760px,calc(100% - 300px));display:flex;align-items:center;gap:14px;padding:9px 10px 9px 9px;border-radius:18px;background:rgba(24,21,19,.82);color:#fff;border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 18px 40px rgba(0,0,0,.5);transition:transform .35s cubic-bezier(.2,.8,.2,1);box-sizing:border-box}
+#mnow.show{transform:translate(-50%,0)}
+#mnow .th{width:78px;height:44px;border-radius:9px;overflow:hidden;flex:none}
+#mnow .th svg{width:100%;height:100%;display:block}
+#mnow .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#mnow .tx b{font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mnow .tx span{font-size:.74rem;color:#bdb6ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mnow .tx i{display:block;height:3px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden;max-width:260px}
+#mnow .tx i i{height:100%;background:var(--m-acc)}
+#mnow .go{width:44px;height:44px;border-radius:50%;background:#fff;flex:none;display:flex;align-items:center;justify-content:center}
+#mnow .go::before{content:"";border-style:solid;border-width:8px 0 8px 13px;border-color:transparent transparent transparent #0b0a09;margin-left:4px}
+#mnow .go:focus-visible{outline:2px solid var(--m-acc);outline-offset:2px}
+@media (max-width:999px){#mnow{left:50%;width:calc(100% - 20px);bottom:10px}}
+
+/* ---------- narrow screens ---------- */
+@media (max-width:700px){
+  #mhero{min-height:440px}
+  #mhero .art{left:0;bottom:30%;-webkit-mask-image:linear-gradient(180deg,#000 45%,transparent);mask-image:linear-gradient(180deg,#000 45%,transparent)}
+  #mhero .txt{padding:20px 18px}
+  #mhero h1{font-size:1.6rem}
+  #mhero .meta .xn{display:none}
+  #mkpi > div{flex:1 1 45%;padding:12px 14px}
+  #mkpi > div:nth-child(odd){border-left:0}
+  #mkpi > div:nth-child(n+3){border-top:1px solid var(--m-line)}
+  #mchips button{height:44px}
+  .mgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:16px 12px}
+  .mc .t{font-size:.86rem}
+  .mshead .r{margin-left:0}
+  .msp .tx{max-width:100%}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+</head>
+<body>
+<header id="topbar"><b>PostgreSQL MVCC and vacuum study guide</b><span class="tsub">3 seasons, about 12 hours, L100 to L400</span><span class="sp"></span><a class="wide" href="mock.html">Mock exam</a><a class="wide" href="revision.html">Revision</a><button id="setbtn" type="button" title="Settings: theme, look, text size" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><g transform="translate(12 12)"><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(0)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(45)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(90)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(135)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(180)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(225)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(270)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(315)"/></g><path fill-rule="evenodd" d="M12 4.6a7.4 7.4 0 1 1 0 14.8a7.4 7.4 0 1 1 0-14.8Zm0 4.2a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4Z"/></svg></button></header>
+<div id="setbk" hidden><div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="seth">
+  <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button">Close</button></div>
+  <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
+  <div class="setrow"><span>Zoom (whole page)</span><span><button id="fsm" type="button">A-</button> <b id="fsv"></b> <button id="fsp" type="button">A+</button></span></div>
+</div></div>
+<main>
+<div class="card" id="hero"></div>
+<div class="card" id="season"></div>
+<div class="card"><h2>Specials</h2><div class="eps">
+  <a class="ep" href="mock.html" title="Practice exam: 40 questions in 60 minutes, drawn from all three seasons"><span class="en">&#9733;</span><span class="eb"><span class="et">Mock exam: 40 questions from all three seasons</span><span class="ebar"><i style="width:0%"></i></span></span><span class="lv ex">EXAM</span><span class="eq"></span><span class="ed">60m</span><span class="ek"></span></a>
+  <a class="ep z" href="revision.html" title="Numbers, defaults, formulas and traps on one page"><span class="en">&#9733;</span><span class="eb"><span class="et">Revision sheet: numbers, defaults and traps</span><span class="ebar"><i style="width:0%"></i></span></span><span class="lv lt">GO</span><span class="eq"></span><span class="ed">20m</span><span class="ek"></span></a>
+</div></div>
+<div class="card"><h2>Progress backup</h2>
+  <p class="small">Progress lives in this browser's storage (Edge or Chrome share it across these local pages). Export it to a file to keep a copy or move it. Reset everything starts the guide again as if you never opened it; your settings are kept.</p>
+  <div class="row"><button class="btn sm" id="exp">Export progress</button><label class="btn sm">Import progress<input type="file" id="imp" accept=".json" hidden></label><button class="btn sm danger" id="rstall" title="Clears every episode, season exam, mock exam and your place. Settings stay.">Reset everything</button></div>
+</div>
+</main>
+<script>
+'use strict';
+var DAYS = [
+{"id":"s1","n":1,"file":"season-1.html","title":"Season 1 - How rows live and how vacuum works","subtitle":"Pages, WAL, transactions, snapshots, MVCC row versions, bloat and the vacuum phases","breakMin":0,"examMin":20,"examCount":10,
+ "sections":[
+  {"id":"a01","g":"Part A - Where rows live","t":"Start here: the life of one row","lv":"lt","min":20,"k":[]},
+  {"id":"a02","g":"Part A - Where rows live","t":"Pages, tuples and ctid","lv":"l100","min":20,"k":[]},
+  {"id":"a03","g":"Part A - Where rows live","t":"Files on disk: forks, relfilenode and TOAST","lv":"l100","min":15,"k":[]},
+  {"id":"a04","g":"Part A - Where rows live","t":"WAL and checkpoints: why vacuum writes WAL","lv":"l200","min":20,"k":[]},
+  {"id":"a05","g":"Part B - Transactions and visibility","t":"Transactions, XIDs, the commit log and hint bits","lv":"l100","min":20,"k":[]},
+  {"id":"a06","g":"Part B - Transactions and visibility","t":"Savepoints, subtransactions, virtual XIDs and prepared transactions","lv":"l200","min":15,"k":[]},
+  {"id":"a07","g":"Part B - Transactions and visibility","t":"Snapshots and isolation levels","lv":"l200","min":20,"k":[]},
+  {"id":"a08","g":"Part B - Transactions and visibility","t":"The xmin horizon and what pins it","lv":"l200","min":15,"k":[]},
+  {"id":"a09","g":"Part B - Transactions and visibility","t":"MVCC row versions: INSERT, UPDATE and DELETE","lv":"l200","min":20,"k":[]},
+  {"id":"a10","g":"Part C - Cleaning up","t":"Dead tuples and bloat, and how to measure them","lv":"l200","min":20,"k":[]},
+  {"id":"a11","g":"Part C - Cleaning up","t":"Vacuum: the four jobs and the phases","lv":"l200","min":20,"k":[]},
+  {"id":"a12","g":"Part C - Cleaning up","t":"Dead-TID memory, index passes and parallel vacuum","lv":"l300","min":20,"k":[]},
+  {"id":"exam","g":"Season finale","t":"Season 1 finale","lv":"ex","min":25,"k":[]}
+ ]},
+{"id":"s2","n":2,"file":"season-2.html","title":"Season 2 - Space, indexes, statistics and replicas","subtitle":"Locks, VACUUM FULL, visibility and free space maps, HOT, index bloat, the planner, ANALYZE, partitions and read replicas","breakMin":0,"examMin":20,"examCount":10,
+ "sections":[
+  {"id":"b01","g":"Part A - Space","t":"Locks and truncation","lv":"l200","min":15,"k":[]},
+  {"id":"b02","g":"Part A - Space","t":"VACUUM FULL, CLUSTER and pg_repack","lv":"l300","min":20,"k":[]},
+  {"id":"b03","g":"Part A - Space","t":"Visibility map and index-only scans","lv":"l300","min":20,"k":[]},
+  {"id":"b04","g":"Part A - Space","t":"Free space map and where inserts land","lv":"l200","min":15,"k":[]},
+  {"id":"b05","g":"Part A - Space","t":"HOT updates, page pruning and fillfactor","lv":"l300","min":20,"k":[]},
+  {"id":"b06","g":"Part B - Indexes and the planner","t":"Index bloat: B-tree deletion, bottom-up deletion and REINDEX","lv":"l300","min":20,"k":[]},
+  {"id":"b07","g":"Part B - Indexes and the planner","t":"How the planner works: the life of a query and the cost model","lv":"l200","min":20,"k":[]},
+  {"id":"b08","g":"Part B - Indexes and the planner","t":"Join methods, EXPLAIN and plan caching","lv":"l300","min":20,"k":[]},
+  {"id":"b09","g":"Part C - Statistics","t":"What ANALYZE does underneath","lv":"l300","min":20,"k":[]},
+  {"id":"b10","g":"Part C - Statistics","t":"When statistics go wrong, and extended statistics","lv":"l300","min":20,"k":[]},
+  {"id":"b11","g":"Part D - Partitions and replicas","t":"Partitioned tables, vacuum and analyze","lv":"l300","min":15,"k":[]},
+  {"id":"b12","g":"Part D - Partitions and replicas","t":"Read replicas and vacuum: query conflicts and hot_standby_feedback","lv":"l300","min":20,"k":[]},
+  {"id":"exam","g":"Season finale","t":"Season 2 finale","lv":"ex","min":25,"k":[]}
+ ]},
+{"id":"s3","n":3,"file":"season-3.html","title":"Season 3 - Wraparound, autovacuum and production","subtitle":"Freezing, the age ladder, multixacts, autovacuum tuning on RDS and Aurora, monitoring, troubleshooting and the emergency playbook","breakMin":0,"examMin":20,"examCount":10,
+ "sections":[
+  {"id":"c01","g":"Part A - Wraparound","t":"The XID circle and freezing","lv":"l300","min":20,"k":[]},
+  {"id":"c02","g":"Part A - Wraparound","t":"The age ladder: aggressive vacuum, failsafe and the stop","lv":"l300","min":20,"k":[]},
+  {"id":"c03","g":"Part A - Wraparound","t":"How freezing got smarter, PostgreSQL 16 to 19","lv":"l400","min":15,"k":[]},
+  {"id":"c04","g":"Part A - Wraparound","t":"Multixacts: row locks, foreign keys and members space","lv":"l400","min":20,"k":[]},
+  {"id":"c05","g":"Part B - Autovacuum","t":"Autovacuum architecture and the three triggers","lv":"l300","min":20,"k":[]},
+  {"id":"c06","g":"Part B - Autovacuum","t":"Parameters, cost-based throttling and per-table settings","lv":"l400","min":20,"k":[]},
+  {"id":"c07","g":"Part B - Autovacuum","t":"Autovacuum on RDS and Aurora: parameter groups and adaptive autovacuum","lv":"l400","min":15,"k":[]},
+  {"id":"c08","g":"Part C - Operating it","t":"Monitoring: statistics views and live progress","lv":"l300","min":20,"k":[]},
+  {"id":"c09","g":"Part C - Operating it","t":"CloudWatch, logs and the autovacuum log line","lv":"l300","min":15,"k":[]},
+  {"id":"c10","g":"Part C - Operating it","t":"Troubleshooting: what holds vacuum back","lv":"l400","min":20,"k":[]},
+  {"id":"c11","g":"Part C - Operating it","t":"The wraparound emergency playbook","lv":"l400","min":15,"k":[]},
+  {"id":"c12","g":"Part C - Operating it","t":"Best practices, workload patterns and the version timeline","lv":"l400","min":20,"k":[]},
+  {"id":"exam","g":"Season finale","t":"Season 3 finale","lv":"ex","min":25,"k":[]}
+ ]}
+];
+var BOOK = [{"key":"a01","sec":"a01","sn":1,"en":1,"t":"Start here: the life of one row","g":"Part A - Where rows live","lv":"lt","min":20,"file":"season1/e01-start-here-the-life-of-one-row.html","exam":false,"tabs":0},{"key":"a02","sec":"a02","sn":1,"en":2,"t":"Pages, tuples and ctid","g":"Part A - Where rows live","lv":"l100","min":20,"file":"season1/e02-pages-tuples-and-ctid.html","exam":false,"tabs":0},{"key":"a03","sec":"a03","sn":1,"en":3,"t":"Files on disk: forks, relfilenode and TOAST","g":"Part A - Where rows live","lv":"l100","min":15,"file":"season1/e03-files-on-disk-forks-relfilenode-and-toast.html","exam":false,"tabs":0},{"key":"a04","sec":"a04","sn":1,"en":4,"t":"WAL and checkpoints: why vacuum writes WAL","g":"Part A - Where rows live","lv":"l200","min":20,"file":"season1/e04-wal-and-checkpoints-why-vacuum-writes-wal.html","exam":false,"tabs":0},{"key":"a05","sec":"a05","sn":1,"en":5,"t":"Transactions, XIDs, the commit log and hint bits","g":"Part B - Transactions and visibility","lv":"l100","min":20,"file":"season1/e05-transactions-xids-the-commit-log-and-hint-bits.html","exam":false,"tabs":0},{"key":"a06","sec":"a06","sn":1,"en":6,"t":"Savepoints, subtransactions, virtual XIDs and prepared transactions","g":"Part B - Transactions and visibility","lv":"l200","min":15,"file":"season1/e06-savepoints-subtransactions-virtual-xids-and-prepared.html","exam":false,"tabs":0},{"key":"a07","sec":"a07","sn":1,"en":7,"t":"Snapshots and isolation levels","g":"Part B - Transactions and visibility","lv":"l200","min":20,"file":"season1/e07-snapshots-and-isolation-levels.html","exam":false,"tabs":0},{"key":"a08","sec":"a08","sn":1,"en":8,"t":"The xmin horizon and what pins it","g":"Part B - Transactions and visibility","lv":"l200","min":15,"file":"season1/e08-the-xmin-horizon-and-what-pins-it.html","exam":false,"tabs":0},{"key":"a09","sec":"a09","sn":1,"en":9,"t":"MVCC row versions: INSERT, UPDATE and DELETE","g":"Part B - Transactions and visibility","lv":"l200","min":20,"file":"season1/e09-mvcc-row-versions-insert-update-and-delete.html","exam":false,"tabs":0},{"key":"a10","sec":"a10","sn":1,"en":10,"t":"Dead tuples and bloat, and how to measure them","g":"Part C - Cleaning up","lv":"l200","min":20,"file":"season1/e10-dead-tuples-and-bloat-and-how-to-measure-them.html","exam":false,"tabs":0},{"key":"a11","sec":"a11","sn":1,"en":11,"t":"Vacuum: the four jobs and the phases","g":"Part C - Cleaning up","lv":"l200","min":20,"file":"season1/e11-vacuum-the-four-jobs-and-the-phases.html","exam":false,"tabs":0},{"key":"a12","sec":"a12","sn":1,"en":12,"t":"Dead-TID memory, index passes and parallel vacuum","g":"Part C - Cleaning up","lv":"l300","min":20,"file":"season1/e12-dead-tid-memory-index-passes-and-parallel-vacuum.html","exam":false,"tabs":0},{"key":"s1-exam","sec":"exam","sn":1,"en":13,"t":"Season finale: recap and exam","g":"Season finale","lv":"ex","min":25,"file":"season1/e13-season-finale.html","exam":true,"tabs":0},{"key":"b01","sec":"b01","sn":2,"en":1,"t":"Locks and truncation","g":"Part A - Space","lv":"l200","min":15,"file":"season2/e01-locks-and-truncation.html","exam":false,"tabs":0},{"key":"b02","sec":"b02","sn":2,"en":2,"t":"VACUUM FULL, CLUSTER and pg_repack","g":"Part A - Space","lv":"l300","min":20,"file":"season2/e02-vacuum-full-cluster-and-pg-repack.html","exam":false,"tabs":0},{"key":"b03","sec":"b03","sn":2,"en":3,"t":"Visibility map and index-only scans","g":"Part A - Space","lv":"l300","min":20,"file":"season2/e03-visibility-map-and-index-only-scans.html","exam":false,"tabs":0},{"key":"b04","sec":"b04","sn":2,"en":4,"t":"Free space map and where inserts land","g":"Part A - Space","lv":"l200","min":15,"file":"season2/e04-free-space-map-and-where-inserts-land.html","exam":false,"tabs":0},{"key":"b05","sec":"b05","sn":2,"en":5,"t":"HOT updates, page pruning and fillfactor","g":"Part A - Space","lv":"l300","min":20,"file":"season2/e05-hot-updates-page-pruning-and-fillfactor.html","exam":false,"tabs":0},{"key":"b06","sec":"b06","sn":2,"en":6,"t":"Index bloat: B-tree deletion, bottom-up deletion and REINDEX","g":"Part B - Indexes and the planner","lv":"l300","min":20,"file":"season2/e06-index-bloat-b-tree-deletion-bottom-up-deletion-and-reindex.html","exam":false,"tabs":0},{"key":"b07","sec":"b07","sn":2,"en":7,"t":"How the planner works: the life of a query and the cost model","g":"Part B - Indexes and the planner","lv":"l200","min":20,"file":"season2/e07-how-the-planner-works-the-life-of-a-query-and-the-cost-model.html","exam":false,"tabs":0},{"key":"b08","sec":"b08","sn":2,"en":8,"t":"Join methods, EXPLAIN and plan caching","g":"Part B - Indexes and the planner","lv":"l300","min":20,"file":"season2/e08-join-methods-explain-and-plan-caching.html","exam":false,"tabs":0},{"key":"b09","sec":"b09","sn":2,"en":9,"t":"What ANALYZE does underneath","g":"Part C - Statistics","lv":"l300","min":20,"file":"season2/e09-what-analyze-does-underneath.html","exam":false,"tabs":0},{"key":"b10","sec":"b10","sn":2,"en":10,"t":"When statistics go wrong, and extended statistics","g":"Part C - Statistics","lv":"l300","min":20,"file":"season2/e10-when-statistics-go-wrong-and-extended-statistics.html","exam":false,"tabs":0},{"key":"b11","sec":"b11","sn":2,"en":11,"t":"Partitioned tables, vacuum and analyze","g":"Part D - Partitions and replicas","lv":"l300","min":15,"file":"season2/e11-partitioned-tables-vacuum-and-analyze.html","exam":false,"tabs":0},{"key":"b12","sec":"b12","sn":2,"en":12,"t":"Read replicas and vacuum: query conflicts and hot_standby_feedback","g":"Part D - Partitions and replicas","lv":"l300","min":20,"file":"season2/e12-read-replicas-and-vacuum-query-conflicts-and-hot-standby.html","exam":false,"tabs":0},{"key":"s2-exam","sec":"exam","sn":2,"en":13,"t":"Season finale: recap and exam","g":"Season finale","lv":"ex","min":25,"file":"season2/e13-season-finale.html","exam":true,"tabs":0},{"key":"c01","sec":"c01","sn":3,"en":1,"t":"The XID circle and freezing","g":"Part A - Wraparound","lv":"l300","min":20,"file":"season3/e01-the-xid-circle-and-freezing.html","exam":false,"tabs":0},{"key":"c02","sec":"c02","sn":3,"en":2,"t":"The age ladder: aggressive vacuum, failsafe and the stop","g":"Part A - Wraparound","lv":"l300","min":20,"file":"season3/e02-the-age-ladder-aggressive-vacuum-failsafe-and-the-stop.html","exam":false,"tabs":0},{"key":"c03","sec":"c03","sn":3,"en":3,"t":"How freezing got smarter, PostgreSQL 16 to 19","g":"Part A - Wraparound","lv":"l400","min":15,"file":"season3/e03-how-freezing-got-smarter-postgresql-16-to-19.html","exam":false,"tabs":0},{"key":"c04","sec":"c04","sn":3,"en":4,"t":"Multixacts: row locks, foreign keys and members space","g":"Part A - Wraparound","lv":"l400","min":20,"file":"season3/e04-multixacts-row-locks-foreign-keys-and-members-space.html","exam":false,"tabs":0},{"key":"c05","sec":"c05","sn":3,"en":5,"t":"Autovacuum architecture and the three triggers","g":"Part B - Autovacuum","lv":"l300","min":20,"file":"season3/e05-autovacuum-architecture-and-the-three-triggers.html","exam":false,"tabs":0},{"key":"c06","sec":"c06","sn":3,"en":6,"t":"Parameters, cost-based throttling and per-table settings","g":"Part B - Autovacuum","lv":"l400","min":20,"file":"season3/e06-parameters-cost-based-throttling-and-per-table-settings.html","exam":false,"tabs":0},{"key":"c07","sec":"c07","sn":3,"en":7,"t":"Autovacuum on RDS and Aurora: parameter groups and adaptive autovacuum","g":"Part B - Autovacuum","lv":"l400","min":15,"file":"season3/e07-autovacuum-on-rds-and-aurora-parameter-groups-and-adaptive.html","exam":false,"tabs":0},{"key":"c08","sec":"c08","sn":3,"en":8,"t":"Monitoring: statistics views and live progress","g":"Part C - Operating it","lv":"l300","min":20,"file":"season3/e08-monitoring-statistics-views-and-live-progress.html","exam":false,"tabs":0},{"key":"c09","sec":"c09","sn":3,"en":9,"t":"CloudWatch, logs and the autovacuum log line","g":"Part C - Operating it","lv":"l300","min":15,"file":"season3/e09-cloudwatch-logs-and-the-autovacuum-log-line.html","exam":false,"tabs":0},{"key":"c10","sec":"c10","sn":3,"en":10,"t":"Troubleshooting: what holds vacuum back","g":"Part C - Operating it","lv":"l400","min":20,"file":"season3/e10-troubleshooting-what-holds-vacuum-back.html","exam":false,"tabs":0},{"key":"c11","sec":"c11","sn":3,"en":11,"t":"The wraparound emergency playbook","g":"Part C - Operating it","lv":"l400","min":15,"file":"season3/e11-the-wraparound-emergency-playbook.html","exam":false,"tabs":0},{"key":"c12","sec":"c12","sn":3,"en":12,"t":"Best practices, workload patterns and the version timeline","g":"Part C - Operating it","lv":"l400","min":20,"file":"season3/e12-best-practices-workload-patterns-and-the-version-timeline.html","exam":false,"tabs":0},{"key":"s3-exam","sec":"exam","sn":3,"en":13,"t":"Season finale: recap and exam","g":"Season finale","lv":"ex","min":25,"file":"season3/e13-season-finale.html","exam":true,"tabs":0}];
+/* Shared prefs (theme, look, text size) and the settings dialog for standalone pages */
+var ROOT = 'pgvac-guide-v2', PREFKEY = 'pgvac-guide-v2:prefs';
+function lsGet(k){ try { return JSON.parse(localStorage.getItem(k)) || {}; } catch(e){ return {}; } }
+function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+var prefs = lsGet(PREFKEY);
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function $(s, r){ return (r || document).querySelector(s); }
+function $$(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function applyPrefs(){
+  var de = document.documentElement;
+  de.setAttribute('data-theme', prefs.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  de.setAttribute('data-skin', 'aws');
+  de.style.setProperty('--fs', (prefs.fs || 16) + 'px');
+  if ($('#thm')) $('#thm').textContent = de.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark';
+  if ($('#fsv')) $('#fsv').textContent = (prefs.fs || 16) + 'px';
+}
+/* write back only the settings this page changed, so an open tab never overwrites newer settings from another tab */
+var PREF_SEEN = JSON.parse(JSON.stringify(prefs));
+function savePrefs(){ var all = lsGet(PREFKEY); Object.keys(prefs).forEach(function(k){ if (prefs[k] !== PREF_SEEN[k]) { all[k] = prefs[k]; PREF_SEEN[k] = prefs[k]; } }); lsSet(PREFKEY, all); }
+/* settings changed in another tab apply here live */
+window.addEventListener('storage', function(e){ if (e.key !== PREFKEY) return; var np = lsGet(PREFKEY); Object.keys(np).forEach(function(k){ prefs[k] = np[k]; PREF_SEEN[k] = np[k]; }); applyPrefs(); (window.__prefHooks || []).forEach(function(f){ try { f(); } catch(x){} }); });
+applyPrefs();
+/* ---------- Settings dialog (same layout and options as the study pages) ----------
+   Built here, so every standalone page gets every setting. Reading settings (content text, page width, optional blocks)
+   and the answer lock are saved to the shared settings and apply on the study pages and in mock practice. */
+var SET_UNIT = /pgvac-guide-v2/.test(ROOT) ? 'episode' : 'day';
+function buildSettings(){
+  var dlg = $('#setdlg'); if (!dlg) return;
+  function seg(k, a, b, la, lb){ return '<span class="seg" data-pref="' + k + '" role="group"><button type="button" data-v="' + a + '">' + la + '</button><button type="button" data-v="' + b + '">' + lb + '</button></span>'; }
+  function stp(k, unit){ return '<span class="stp" data-step="' + k + '"><button type="button" data-d="-1" title="Smaller">A-</button><b></b><button type="button" data-d="1" title="Larger">A+</button></span>'; }
+  function row(l, c, tip){ return '<div class="setrow"><span' + (tip ? ' title="' + tip + '"' : '') + '>' + l + '</span>' + c + '</div>'; }
+  var ep = SET_UNIT === 'episode';
+  dlg.className = 'setv3';
+  dlg.innerHTML = '<div class="sethd"><b id="seth">Settings</b><button id="setx" type="button" title="Close (Esc)">Close</button></div>' +
+    '<div class="setcols">' +
+    '<div class="setcol"><section class="setsec"><h3>Appearance</h3>' + row('Theme', seg('theme', 'light', 'dark', 'Light', 'Dark')) + '</section>' +
+      '<section class="setsec"><h3>Quizzes</h3>' + row('Answer lock', seg('instant', 'undo', 'instant', '3 s to undo', 'Instant'), 'An answer locks 3 seconds after you pick it, so a mistaken tap can be undone') +
+      '<p class="sethelp">Tap your answer again within 3 seconds to take it back, or pick another.</p></section>' +
+      '<section class="setsec"><h3>Content</h3>' + row('Optional blocks', seg('hideOpt', 'show', 'hide', 'Show', 'Hide'), 'Deep dives, videos and teach-back, marked [Optional]') + '</section></div>' +
+    '<div class="setcol"><section class="setsec"><h3>Reading</h3>' +
+      (ep ? row('Content text', stp('ts'), 'Only the episode content, not the headings or buttons') + row('Page width', '<span class="seg" data-pref="wide" role="group"><button type="button" data-v="bounded">Bounded</button><button type="button" data-v="wide">Wide</button><button type="button" data-v="full">Full</button></span>', 'Bounded keeps a reading column; Wide gives it more room; Full uses the whole window') + row('Sections under the progress bar', seg('hidePsegs', 'show', 'hide', 'Show', 'Hide'), 'One box per part of the episode along the progress bar') + row('Pace marker', '<span class="seg" data-pref="markLine" role="group"><button type="button" data-v="dot">Round button</button><button type="button" data-v="line">Thin line</button><button type="button" data-v="none">None</button></span>', 'Where the timer says you should be: a round play / pause button, a thin orange line that flashes while paused, or none') : '') +
+      row('Zoom (whole page)', stp('fs'), 'Everything: headings, buttons, menus and text') +
+      '<p class="sethelp">' + (ep ? 'Content text, page width, the section strip and optional blocks act on the episode pages.' : 'Optional blocks act on the day pages.') + '</p></section></div>' +
+    '<div class="setcol"><section class="setdanger"><h3>Danger zone</h3><div class="dzl">' +
+      '<div class="dzitem"><span><b>Reset progress</b><span class="sethelp">Every ' + SET_UNIT + '\'s finished mark, quiz score and timer' + (ep ? ', and your place' : '') + '. Exam' + (ep ? 's' : '') + ' and mock exam history stay' + (ep ? '' : ' (day exams are part of each day)') + '. Your settings stay.</span></span><button id="rstprog" type="button">Reset progress</button></div>' +
+      '<div class="dzitem"><span><b>Reset everything</b><span class="sethelp">Every ' + SET_UNIT + ', exam and mock exam, as if you never started. Your settings stay.</span></span><button id="rstall2" type="button">Reset everything</button></div>' +
+      '</div></section></div>' +
+    '</div><p class="small">Settings apply to every page and are never cleared by a reset.</p>';
+}
+var STEP = {fs:{min:13, max:22, d:1, def:16, u:'px'}, ts:{min:80, max:170, d:10, def:100, u:'%'}};
+var SEGV = {theme:function(){ return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'; },
+  instant:function(){ return prefs.instant ? 'instant' : 'undo'; }, hideOpt:function(){ return prefs.hideOpt ? 'hide' : 'show'; }, hidePsegs:function(){ return prefs.hidePsegs ? 'hide' : 'show'; }, markLine:function(){ return prefs.markLine === 'none' ? 'none' : prefs.markLine ? 'line' : 'dot'; }, wide:function(){ return prefs.wide === true || prefs.wide === 'full' ? 'full' : prefs.wide === 'wide' ? 'wide' : 'bounded'; }};
+function syncSettings(){
+  $$('#setdlg .seg[data-pref]').forEach(function(g){ var v = SEGV[g.getAttribute('data-pref')](); $$('button', g).forEach(function(b){ var on = b.getAttribute('data-v') === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); });
+  $$('#setdlg .stp[data-step]').forEach(function(s){ var k = s.getAttribute('data-step'), c = STEP[k]; $('b', s).textContent = (prefs[k] || c.def) + c.u; });
+}
+(function(){
+  var bk = $('#setbk'); if (!bk) return;
+  buildSettings(); applyPrefs(); syncSettings();
+  $$('#setdlg .seg[data-pref]').forEach(function(g){ var k = g.getAttribute('data-pref'); $$('button', g).forEach(function(b){ b.onclick = function(){
+    var v = b.getAttribute('data-v');
+    if (k === 'theme') prefs.theme = v; else if (k === 'markLine') prefs.markLine = v === 'line' ? true : v === 'none' ? 'none' : false; else if (k === 'wide') prefs.wide = v === 'full' ? true : v === 'wide' ? 'wide' : false; else prefs[k] = (v === 'instant' || v === 'hide');
+    savePrefs(); applyPrefs(); syncSettings(); (window.__prefHooks || []).forEach(function(f){ try { f(); } catch(x){} });
+  }; }); });
+  $$('#setdlg .stp[data-step]').forEach(function(s){ var k = s.getAttribute('data-step'), c = STEP[k]; $$('button', s).forEach(function(b){ b.onclick = function(){
+    prefs[k] = Math.min(c.max, Math.max(c.min, (prefs[k] || c.def) + c.d * +b.getAttribute('data-d'))); savePrefs(); applyPrefs(); syncSettings();
+  }; }); });
+  /* progress only: every study key (episode or day) and the saved place; exams (v2 season finales) and mock exam history stay */
+  $('#rstprog').onclick = function(){
+    if (!confirm('Reset progress?\n\nThis clears every ' + SET_UNIT + '\'s finished mark, quiz score and timer' + (SET_UNIT === 'episode' ? ' and your place' : '') + '. The mock exam history' + (SET_UNIT === 'episode' ? ' and season exams stay' : ' stays') + '.\n\nYour settings are kept.')) return;
+    var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (!k || k.indexOf(ROOT + ':') !== 0 || k === PREFKEY) continue; var r = k.slice(ROOT.length + 1); if (/^mock/.test(r) || /-exam$/.test(r)) continue; ks.push(k); }
+    ks.forEach(function(k){ localStorage.removeItem(k); }); if (!window.__noReload) location.reload();
+  };
+  $('#rstall2').onclick = function(){
+    if (!confirm('Reset everything in this guide, as if you never started?\n\nThis clears every ' + SET_UNIT + '\'s progress, every exam and the mock exam history.\n\nYour settings are kept.\n\nTip: Export progress first if you may want it back.')) return;
+    var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(ROOT + ':') === 0 && k !== PREFKEY) ks.push(k); }
+    ks.forEach(function(k){ localStorage.removeItem(k); }); if (!window.__noReload) location.reload();
+  };
+  (window.__prefHooks = window.__prefHooks || []).push(syncSettings);
+  $('#setbtn').onclick = function(){ syncSettings(); bk.hidden = false; $('#setx').focus(); };
+  $('#setx').onclick = function(){ bk.hidden = true; };
+  bk.addEventListener('click', function(e){ if (e.target === bk) bk.hidden = true; });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') bk.hidden = true; });
+})();
+
+/* ===================== SEASONS AND EPISODES (shared by the home page and the episode picker) =====================
+   DAYS = the seasons (days.json), BOOK = every episode in order: {key, sec, sn, en, t, g, lv, min, file, exam}.
+   Progress per episode: localStorage pgvac-guide-v2:<key> (read = finished, q = best quiz score, tm = study time).
+   pgvac-guide-v2:book = {last, lastAt, pos:{key:{y, p}}, season} = where you are and how far into each episode. */
+var EP = (function(){
+  var R = 'pgvac-guide-v2', BK = R + ':book';
+  function get(k){ try { return JSON.parse(localStorage.getItem(k)) || {}; } catch(e){ return {}; } }
+  function put(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+  function e(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function st(c){ return get(R + ':' + c.key); }
+  function done(c){ var s = st(c); return !!(s.read && s.read[c.sec]); }
+  function book(){ return get(BK); }
+  function prog(c){ if (done(c)) return 1; var p = (book().pos || {})[c.key]; return p && p.p ? (p.p >= 1 ? 1 : Math.min(0.99, p.p)) : 0; }   /* 1 = scrolled to the end (chapter.js savePos), not yet marked finished */
+  function leftTxt(c, p){ return p >= 1 ? 'read to the end' : 'about ' + Math.max(1, Math.round(c.min * (1 - p))) + ' min left'; }
+  function hm(m){ m = Math.round(m); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + ('0' + m % 60).slice(-2) + 'm'; }
+  function code(c){ return 'S' + c.sn + ':E' + c.en; }
+  function name(d){ return d.title.replace(/^(Day|Season) \d+ - /, ''); }
+  function eps(sn){ return BOOK.filter(function(c){ return c.sn === sn; }); }
+  /* study tabs done on this episode, from its progress key (BOOK c.tabs = how many the episode has) */
+  function tabsDone(c, s){ var t = (s || st(c)).tabs || {}, n = 0; Object.keys(t).forEach(function(k){ if (t[k] && t[k].s === 'done') n++; }); return Math.min(n, c.tabs || 0); }
+  function tabTxt(c, s){ if (!c.tabs) return ''; var d = tabsDone(c, s); return '<span class="etab' + (d === c.tabs ? ' all' : '') + '" title="Study tabs done (open, confirm, pass the check-in)">Study tabs ' + d + '/' + c.tabs + '</span>'; }
+  function lvl(lv){ return lv === 'lt' ? 'GO' : lv === 'ex' ? 'EXAM' : 'L' + lv.slice(1); }
+  /* up next: the episode you were in if unfinished, else the first unfinished one after it, else the first unfinished one */
+  function nextUp(){
+    var b = book(), i = -1, k;
+    BOOK.forEach(function(c, n){ if (c.key === b.last) i = n; });
+    if (i >= 0 && !done(BOOK[i])) return {c:BOOK[i], how:'resume'};
+    for (k = i + 1; k < BOOK.length; k++) if (!done(BOOK[k])) return {c:BOOK[k], how:i >= 0 ? 'next' : 'start'};
+    for (k = 0; k < BOOK.length; k++) if (!done(BOOK[k])) return {c:BOOK[k], how:'gap'};
+    return null;
+  }
+  function seasonStats(sn){
+    var l = eps(sn), d = l.filter(done).length, min = l.reduce(function(a, c){ return a + c.min; }, 0);
+    var left = l.reduce(function(a, c){ return a + c.min * (1 - prog(c)); }, 0);
+    return {n:l.length, done:d, min:min, left:left};
+  }
+  /* season pills: Season 1 ... Season 5 with episode count and length */
+  function pills(sel){
+    return '<div class="seasons" role="tablist">' + DAYS.map(function(d){
+      var s = seasonStats(d.n);
+      return '<button type="button" role="tab" class="season' + (d.n === sel ? ' on' : '') + (s.done === s.n ? ' all' : '') + '" data-sn="' + d.n + '" aria-selected="' + (d.n === sel) + '" title="' + e(name(d) + ': ' + d.subtitle) + '">' +
+        '<b>Season ' + d.n + '</b><span>' + s.done + '/' + s.n + ' &middot; ' + hm(s.min) + '</span><i style="width:' + (100 * s.done / s.n).toFixed(0) + '%"></i></button>';
+    }).join('') + allTab(sel) + '</div>';
+  }
+  /* "All seasons" tab (season 0): every season's episodes on one scrolling list */
+  function allTab(sel){
+    var t = {done:0, n:0, min:0}; DAYS.forEach(function(d){ var s = seasonStats(d.n); t.done += s.done; t.n += s.n; t.min += s.min; });
+    return '<button type="button" role="tab" class="season sall' + (sel === 0 ? ' on' : '') + (t.done === t.n ? ' all' : '') + '" data-sn="0" aria-selected="' + (sel === 0) + '" title="Every episode of every season on one list">' +
+      '<b>All seasons</b><span>' + t.done + '/' + t.n + ' &middot; ' + hm(t.min) + '</span><i style="width:' + (100 * t.done / Math.max(1, t.n)).toFixed(0) + '%"></i></button>';
+  }
+  /* one season: heading, then one row per episode, grouped by part. sn 0 = every season, one after another */
+  function list(sn, rel, cur){
+    if (sn === 0) {
+      var t = {done:0, n:0, min:0, left:0}; DAYS.forEach(function(d){ var s = seasonStats(d.n); t.done += s.done; t.n += s.n; t.min += s.min; t.left += s.left; });
+      var sum = '<div class="allsum"><div><b>' + t.done + '/' + t.n + '</b><span>episodes finished</span></div><div><b>' + Math.round(100 * t.done / Math.max(1, t.n)) + '%</b><span>done</span></div>' +
+        '<div><b>' + hm(t.left) + '</b><span>left to watch</span></div><div><b>' + hm(t.min) + '</b><span>all ' + DAYS.length + ' seasons</span></div>' +
+        '<i class="allbar"><i style="width:' + (100 * t.done / Math.max(1, t.n)).toFixed(1) + '%"></i></i></div>';
+      return '<div class="allseasons">' + sum + DAYS.map(function(d){ return list(d.n, rel, cur); }).join('') + '</div>';
+    }
+    var d = DAYS[sn - 1], s = seasonStats(sn), up = nextUp(), lastG = null, zi = 0;   /* zi: row count in the part, for zebra rows */
+    var html = '<div class="shead"><h2>Season ' + sn + ': ' + e(name(d)) + '</h2><span class="small">' + e(d.subtitle) + '</span><span class="sst">' + s.n + ' episodes &middot; ' + hm(s.min) + (s.done && s.done < s.n ? ' &middot; ' + hm(s.left) + ' left' : '') + (s.done === s.n ? ' &middot; finished' : '') + '</span></div><div class="eps">';
+    eps(sn).forEach(function(c){
+      if (c.g !== lastG && c.g !== 'Start' && c.g !== 'End of day' && c.g !== 'End of season') { lastG = c.g; html += '<div class="epart">' + e(c.g.replace(/^Part ([A-Z]) - /, 'Part $1: ')) + '</div>'; zi = 0; }
+      else if (c.g !== lastG) lastG = c.g;
+      var sx = st(c), r = sx.q && sx.q[c.sec], isD = !!(sx.read && sx.read[c.sec]), p = prog(c);
+      var q = r ? '<span class="eq ' + (r.c / r.t >= (c.exam ? 0.85 : 0.8) ? 'ok' : 'bad') + '" title="Best quiz score">' + r.c + '/' + r.t + '</span>' : '<span class="eq"></span>';
+      html += '<a class="ep' + (zi++ % 2 ? ' z' : '') + (isD ? ' done' : '') + (up && up.c.key === c.key ? ' up' : '') + (cur === c.key ? ' cur' : '') + '" href="' + rel + c.file + '" title="' + e(code(c) + ' ' + c.t + ' - ' + c.min + ' min' + (isD ? ' - finished' : p ? ' - ' + Math.round(p * 100) + '% in' : '')) + '">' +
+        '<span class="en">' + (c.exam ? '&#9733;' : c.en) + '</span><span class="eb"><span class="et">' + e(c.t) + '</span>' + tabTxt(c, sx) + '<span class="ebar"><i style="width:' + (isD ? 0 : p * 100).toFixed(0) + '%"></i></span></span>' +
+        '<span class="lv ' + c.lv + '">' + lvl(c.lv) + '</span>' + q + '<span class="ed">' + c.min + 'm</span><span class="ek" aria-label="' + (isD ? 'finished' : 'not finished') + '">' + (isD ? '&#10003;' : '') + '</span></a>';
+    });
+    return html + '</div>';
+  }
+  /* reset everything: every key of this guide (episodes, finales, place, mock exam) goes; the shared settings key stays */
+  function resetAll(){
+    if (!confirm('Reset everything in this guide, as if you never started?\n\nThis clears every episode\'s finished mark, quiz score and timer, the season exams, the mock exam history and the place you were in.\n\nYour settings (theme, text size, width, answer lock) are kept.\n\nTip: Export progress on Home first if you may want it back.')) return false;
+    var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(R + ':') === 0 && k !== R + ':prefs') ks.push(k); }   /* settings (R:prefs) stay */
+    ks.forEach(function(k){ localStorage.removeItem(k); });
+    return true;
+  }
+  return {tabsDone:tabsDone, resetAll:resetAll, get:get, put:put, st:st, done:done, book:book, prog:prog, leftTxt:leftTxt, hm:hm, code:code, name:name, eps:eps, nextUp:nextUp, seasonStats:seasonStats, pills:pills, list:list, esc:e, BK:BK, R:R};
+})();
+
+/* ---------- acronym tooltips ----------
+   Every occurrence of a known acronym (also its plural with s) in the page text gets a dotted
+   underline and a tooltip: full form - one-line definition. Add new acronyms here (all pages share it). */
+var ABBR = {
+  'MVCC':'Multiversion concurrency control - every change writes a new row version, so readers and writers do not block each other.',
+  'XID':'Transaction ID - a 32-bit counter PostgreSQL gives each transaction that writes.',
+  'VXID':'Virtual transaction ID - a cheap, session-local ID every transaction gets, before (or instead of) a real XID.',
+  'WAL':'Write-ahead log - the change log written before data pages, used for crash recovery and replication.',
+  'LSN':'Log sequence number - a byte position in the WAL.',
+  'FPW':'Full-page write - a whole 8 kB page image written to WAL the first time the page changes after a checkpoint.',
+  'CLOG':'Commit log - 2 bits per XID saying in progress, committed, aborted or sub-committed. Stored in pg_xact since PostgreSQL 10.',
+  'TOAST':'The Oversized-Attribute Storage Technique - long values are compressed and/or moved into a side table in chunks.',
+  'HOT':'Heap-only tuple - an UPDATE that puts the new version on the same page and adds no index entries.',
+  'FSM':'Free space map - the _fsm fork that records how much free space each page has.',
+  'VM':'Visibility map - the _vm fork with all-visible and all-frozen bits per heap page.',
+  'TID':'Tuple identifier - (page, line pointer) address of a row version, the same thing as a ctid.',
+  'MCV':'Most common values - the list of frequent column values and their frequencies that ANALYZE keeps.',
+  'DDL':'Data definition language - CREATE, ALTER, DROP and other schema changes.',
+  'DML':'Data manipulation language - INSERT, UPDATE, DELETE and MERGE.',
+  'OLTP':'Online transaction processing - many short reads and writes.',
+  'RDS':'Amazon Relational Database Service - managed database engines, here RDS for PostgreSQL.',
+  'IOPS':'Input/output operations per second.',
+  'CPU':'Central processing unit.',
+  'SQL':'Structured Query Language.',
+  'GUC':'Grand unified configuration - the PostgreSQL name for a configuration parameter.',
+  '2PC':'Two-phase commit - PREPARE TRANSACTION now, COMMIT PREPARED or ROLLBACK PREPARED later.',
+  'OS':'Operating system.',
+  'I/O':'Input and output - reads and writes to storage.'
+};
+function annotateAbbr(root){
+  if (!root) return;
+  var keys = Object.keys(ABBR).sort(function(a, b){ return b.length - a.length; });
+  var rx = new RegExp('(^|[^A-Za-z0-9_/-])(' + keys.map(function(k){ return k.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }).join('|') + ')(s?)(?![A-Za-z0-9_])', 'g');
+  var SKIP = 'code,pre,svg,script,style,textarea,abbr,mark,select,option,input,.sec-h,#nav,#side,.lv,.chip,.qk,.qtags,.ep,.epart,.seasons,.shead,.hero,.upnext';
+  var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode:function(n){
+    var p = n.parentElement; if (!p || p.closest(SKIP)) return NodeFilter.FILTER_REJECT;
+    rx.lastIndex = 0; return rx.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+  }});
+  var nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+  nodes.forEach(function(n){
+    var t = n.nodeValue, frag = document.createDocumentFragment(), last = 0, m; rx.lastIndex = 0;
+    while ((m = rx.exec(t))) {
+      var start = m.index + m[1].length;
+      frag.appendChild(document.createTextNode(t.slice(last, start)));
+      var a = document.createElement('abbr'); a.className = 'ab'; a.setAttribute('data-tip', m[2]);
+      if (!n.parentElement.closest('button,a,label,summary')) { a.tabIndex = 0; a.setAttribute('role', 'button'); a.setAttribute('aria-expanded', 'false'); }
+      a.textContent = m[2] + m[3]; frag.appendChild(a);
+      last = start + m[2].length + m[3].length;
+    }
+    frag.appendChild(document.createTextNode(t.slice(last)));
+    n.parentNode.replaceChild(frag, n);
+  });
+}
+/* @@ABTIP-START */
+/* ---------- term popup: acronyms (abbr.ab, from ABBR) and glossary terms (.g, from GLOSS, where a guide has them) ----------
+   Hover with a mouse, tap or click on any device; themed like the page, never the browser tooltip. One #abtip element.
+   It closes on a tap elsewhere, Esc, a real scroll, a width change, or when its word leaves the page. Touch or mouse is
+   decided per event (pointerType), so touch laptops and device emulation work too. A term inside a button that still
+   works (an unanswered quiz option, a link) does not open it, so the tap still answers; after answering, the option is
+   disabled and its terms open the popup. With a mouse you can move into the popup (to click its link) before it hides.
+   Source of truth: learn/cert-sap-c03/src/common/abtip_block.js (copied into each guide). Rules: learn/_design/STYLE.md. */
+(function(){
+  if (window.__abtip) return; window.__abtip = true;
+  var TERM = 'abbr.ab,.g[data-g]';
+  var tip = null, cur = null, pinned = false, hoverT = 0, hideT = 0, watch = 0, skipClick = 0, lastTouch = 0, openY = 0, openAt = 0, openW = 0;
+  function el(){
+    if (tip) return tip;
+    tip = document.createElement('div'); tip.id = 'abtip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+    document.body.appendChild(tip);
+    tip.addEventListener('pointerenter', function(e){ if (e.pointerType === 'mouse') clearTimeout(hideT); });
+    tip.addEventListener('pointerleave', function(e){ if (e.pointerType === 'mouse' && !pinned) hideSoon(); });
+    return tip;
+  }
+  function live(a){ return !a.closest('button:not(:disabled),a[href],label,summary'); }
+  function esc2(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function body(a){
+    if (a.matches('abbr.ab')) {
+      var k = a.getAttribute('data-tip'), d = typeof ABBR !== 'undefined' && ABBR[k]; if (!d) return '';
+      var i = d.indexOf(' - '), full = i > 0 ? d.slice(0, i) : d, def = i > 0 ? d.slice(i + 3) : '';
+      return '<span class="ak">' + esc2(k) + '</span><span class="af">' + esc2(full) + '</span>' + (def ? '<span class="ad">' + esc2(def.charAt(0).toUpperCase() + def.slice(1)) + '</span>' : '');
+    }
+    var g = typeof GLOSS !== 'undefined' && GLOSS[a.getAttribute('data-g')]; if (!g) return '';
+    var link = '';
+    if (g.s && typeof secHref === 'function') { var m = (typeof SECMAP !== 'undefined' && SECMAP[g.s]) || {}; link = '<a class="al" href="' + secHref(g.s) + '">Taught in: ' + esc2(m.t || g.s) + (m.day ? ' (Day ' + m.day + ')' : '') + '</a>'; }
+    return '<span class="af">' + esc2(g.t) + '</span><span class="ad">' + g.d + '</span>' + link;   /* g.d is authored HTML */
+  }
+  function place(a){
+    var r = a.getBoundingClientRect(), t = el(), m = 8, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    t.style.left = '0px'; t.style.top = '0px';
+    var w = t.offsetWidth, hgt = t.offsetHeight;
+    var x = Math.min(Math.max(m, r.left + r.width / 2 - w / 2), vw - w - m);
+    var y = r.bottom + 6; if (y + hgt > vh - m && r.top - hgt - 6 > 56) y = r.top - hgt - 6;
+    t.style.left = Math.round(x) + 'px'; t.style.top = Math.round(y) + 'px';
+  }
+  function show(a, pin){
+    var html = body(a); if (!html) return;
+    var t = el(); t.innerHTML = html;
+    if (cur && cur !== a) off(cur);
+    clearTimeout(hideT);
+    cur = a; pinned = !!pin; a.classList.add('on'); if (a.hasAttribute('aria-expanded')) a.setAttribute('aria-expanded', 'true');
+    t.hidden = false; place(a);
+    openY = window.scrollY; openAt = Date.now(); openW = document.documentElement.clientWidth;
+    clearInterval(watch); watch = setInterval(function(){ if (!cur || !cur.isConnected || !cur.getClientRects().length) hide(); }, 400);
+  }
+  function off(a){ a.classList.remove('on'); if (a.hasAttribute('aria-expanded')) a.setAttribute('aria-expanded', 'false'); }
+  function hide(){ clearTimeout(hoverT); clearTimeout(hideT); clearInterval(watch); if (cur) off(cur); cur = null; pinned = false; if (tip) tip.hidden = true; }
+  function hideSoon(){ clearTimeout(hideT); hideT = setTimeout(function(){ if (!pinned) hide(); }, 200); }
+  function toggle(a){ if (cur === a && pinned) hide(); else show(a, true); }
+  function word(e){ var t = e.target; if (!t || !t.closest || t.closest('#abtip')) return null; return t.closest(TERM); }
+  /* words added later (quiz reasons, redrawn lists) become focusable too */
+  function prep(root){ (root || document).querySelectorAll(TERM).forEach(function(a){ if (a.hasAttribute('role') || a.closest('button,a,label,summary')) return; a.tabIndex = 0; a.setAttribute('role', 'button'); a.setAttribute('aria-expanded', 'false'); }); }
+  window.__abtipPrep = prep; setTimeout(prep, 0);
+  /* tap or click. pointerup also reaches words inside disabled buttons, where click never arrives */
+  document.addEventListener('pointerup', function(e){
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') lastTouch = Date.now();
+    var a = word(e);
+    if (!a) { if (tip && !tip.hidden && !(e.target.closest && e.target.closest('#abtip'))) hide(); return; }
+    if (!live(a) || e.button > 0) return;
+    toggle(a); skipClick = Date.now();
+  }, true);
+  document.addEventListener('click', function(e){
+    var a = word(e); if (!a || !live(a)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (Date.now() - skipClick > 600) toggle(a);
+  }, true);
+  /* hover with a real mouse only (touch taps also send mouse events; those are ignored) */
+  document.addEventListener('pointerover', function(e){
+    if (e.pointerType !== 'mouse' || Date.now() - lastTouch < 800) return;
+    var a = word(e); if (!a) return;
+    if (a === cur) { clearTimeout(hideT); return; }
+    clearTimeout(hoverT); hoverT = setTimeout(function(){ if (!pinned) show(a, false); }, 250);
+  }, true);
+  document.addEventListener('pointerout', function(e){
+    if (e.pointerType !== 'mouse') return;
+    var a = word(e); if (!a) return;
+    if (e.relatedTarget && a.contains(e.relatedTarget)) return;
+    clearTimeout(hoverT); if (a === cur && !pinned) hideSoon();
+  }, true);
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && tip && !tip.hidden) { hide(); return; }
+    var a = document.activeElement; if (!a || !a.matches || !a.matches(TERM)) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(a); }
+  });
+  document.addEventListener('focusout', function(e){ if (e.target === cur && !pinned) hideSoon(); });
+  /* a real scroll closes it; the small nudge a tap can cause (focus, address bar) does not */
+  window.addEventListener('scroll', function(){ if (!tip || tip.hidden) return; if (Date.now() - openAt > 350 && Math.abs(window.scrollY - openY) > 40) hide(); else if (cur) place(cur); }, {passive:true, capture:true});
+  window.addEventListener('resize', function(){ if (!tip || tip.hidden) return; if (Math.abs(document.documentElement.clientWidth - openW) > 2) hide(); else if (cur) place(cur); });
+  window.__abtipHide = hide;
+})();
+/* @@ABTIP-END */
+annotateAbbr(document.querySelector('main'));
+
+var sel = null;   /* null = pick the default; 0 = All seasons */
+function studied(s){ var t = s.tm || {}; return (t.acc || 0) + (t.run ? Date.now() - t.run : 0); }
+function render(){
+  var up = EP.nextUp(), b = EP.book();
+  var done = BOOK.filter(EP.done).length, ms = 0, ready = 0, left = 0, tabs = 0, tabsD = 0;
+  BOOK.forEach(function(c){ var s = EP.st(c), r = s.q && s.q[c.sec]; ms += studied(s); tabs += c.tabs || 0; tabsD += EP.tabsDone(c, s); if (r && r.c / r.t >= 0.8) ready++; left += c.min * (1 - EP.prog(c)); });
+  var h = '';
+  if (up) {
+    var c = up.c, p = EP.prog(c), d = DAYS[c.sn - 1];
+    var kick = up.how === 'resume' ? 'Continue watching' : up.how === 'next' ? 'Up next' : up.how === 'gap' ? 'Not finished yet' : 'Start watching';
+    h += '<div class="hero"><div class="ht"><span class="kick">' + kick + '</span><span class="hn">' + EP.code(c) + ' &middot; ' + esc(c.t) + '</span>' +
+      '<span class="small">Season ' + c.sn + ': ' + esc(EP.name(d)) + ' &middot; ' + c.min + ' min' + (p ? ' &middot; ' + EP.leftTxt(c, p) : '') + '</span>' +
+      (p ? '<span class="hbar"><i style="width:' + (p * 100).toFixed(0) + '%"></i></span>' : '') + '</div>' +
+      '<a class="btn pri" href="' + c.file + '">&#9654; ' + (up.how === 'resume' && p ? 'Resume' : 'Play') + '</a></div>';
+  } else h += '<div class="hero"><div class="ht"><span class="kick">Every episode finished</span><span class="hn">Take a full mock exam</span><span class="small">Then read the revision sheet the night before.</span></div><a class="btn pri" href="mock.html">&#9654; Mock exam</a></div>';
+  h += '<div class="totals"><div><b>' + done + '/' + BOOK.length + '</b><span>episodes finished</span></div><div><b>' + EP.hm(left) + '</b><span>left to watch</span></div><div><b>' + EP.hm(ms / 60e3) + '</b><span>studied</span></div><div><b>' + ready + '</b><span>quizzes at 80%+</span></div></div>';
+  $('#hero').innerHTML = h;
+  if (sel == null) sel = b.season === 0 ? 0 : (b.season || (up ? up.c.sn : 1));   /* 0 = All seasons */
+  $('#season').innerHTML = EP.pills(sel) + EP.list(sel, '', null);
+  $$('#season .season').forEach(function(x){ x.onclick = function(){ sel = +x.getAttribute('data-sn'); var bb = EP.book(); bb.season = sel; EP.put(EP.BK, bb); render(); }; });
+  if (window.annotateAbbr) annotateAbbr($('main'));
+}
+render();
+window.addEventListener('focus', render);
+window.addEventListener('pageshow', function(e){ if (e.persisted) render(); });
+$('#exp').onclick = function(){
+  var all = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf(ROOT) === 0 || k === PREFKEY) all[k] = localStorage.getItem(k); }
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(all, null, 1)], {type:'application/json'}));
+  a.download = 'pgvac-progress-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+};
+$('#imp').onchange = function(e){
+  var f = e.target.files[0]; if (!f) return; var r = new FileReader();
+  r.onload = function(){ try { var all = JSON.parse(r.result), n = 0; Object.keys(all).forEach(function(k){ if (k.indexOf(ROOT) === 0 || k === PREFKEY) { localStorage.setItem(k, all[k]); n++; } }); alert('Imported ' + n + ' entries.'); location.reload(); } catch(x){ alert('Not a progress file.'); } };
+  r.readAsText(f);
+};
+$('#rstall').onclick = function(){ if (EP.resetAll()) { sel = null; render(); } };
+</script>
+<script>
+'use strict';
+/* ===================== EXPERIMENT: generated episode art, shared by index-media.html and the media episode pages =====================
+   Each season has its own colour and motif (S1 heap pages, S2 free space, S3 the XID circle), seeded by the episode key,
+   so an episode's banner matches its poster on Home. MX.art(seed, kind, W, H) returns an SVG string. */
+var MX = (function(){
+  var NS = 0;
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  var PAL = {
+    1: {bg:'#04201f', base:'#0f8a7f', hi:'#4ff0d2', dim:'#12403c', name:'teal'},
+    2: {bg:'#231303', base:'#c46b0a', hi:'#ffbd59', dim:'#3f2a12', name:'amber'},
+    3: {bg:'#22050c', base:'#b8243f', hi:'#ff7088', dim:'#40141f', name:'crimson'},
+    x: {bg:'#1b1606', base:'#a8840f', hi:'#ffd966', dim:'#3a3110', name:'gold'}
+  };
+  function rng(seed){ var h = 2166136261; for (var i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); } return function(){ h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 10000) / 10000; }; }
+
+  /* one piece of art: W x H viewBox; kind = season number or 'x' (exam, specials) */
+  function art(seed, kind, W, H, num){
+    var p = PAL[kind] || PAL.x, r = rng(seed + ':' + W), id = 'mg' + (++NS), s = '';
+    s += '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">' +
+      '<defs><radialGradient id="' + id + '" cx="' + (0.55 + r() * 0.3).toFixed(2) + '" cy="' + (0.3 + r() * 0.3).toFixed(2) + '" r="0.85"><stop offset="0" stop-color="' + p.base + '" stop-opacity=".75"/><stop offset=".55" stop-color="' + p.bg + '"/><stop offset="1" stop-color="#050404"/></radialGradient></defs>' +
+      '<rect width="' + W + '" height="' + H + '" fill="url(#' + id + ')"/>';
+    var u = Math.min(W, H);
+    if (kind === 1) {               /* heap pages: a grid of tuple slots, some live, a few new, some dead */
+      var cols = 10 + Math.floor(r() * 5), rows = Math.max(4, Math.round(cols * H / W)), gw = W * 0.95, cw = gw / cols, ch = H * 0.92 / rows, x0 = W * 0.04, y0 = H * 0.04;
+      for (var i = 0; i < rows; i++) for (var j = 0; j < cols; j++) {
+        var v = r(), x = x0 + j * cw, y = y0 + i * ch, fill = 'none', st = '', op = 1;
+        if (v < 0.42) fill = p.base; else if (v < 0.5) fill = p.hi; else if (v < 0.72) { fill = p.dim; st = ' stroke="' + p.hi + '" stroke-opacity=".25" stroke-dasharray="3 3"'; } else { st = ' stroke="' + p.hi + '" stroke-opacity=".12"'; }
+        op = 0.35 + 0.65 * (j / cols);
+        s += '<rect x="' + (x + cw * 0.1).toFixed(1) + '" y="' + (y + ch * 0.12).toFixed(1) + '" width="' + (cw * 0.8).toFixed(1) + '" height="' + (ch * 0.76).toFixed(1) + '" rx="' + (u * 0.012).toFixed(1) + '" fill="' + fill + '" fill-opacity="' + op.toFixed(2) + '"' + st + '/>';
+      }
+    } else if (kind === 2) {        /* free space: rows of pages, used part solid, free part dim, a few hot spots */
+      var n = 7 + Math.floor(r() * 4), bh = H * 0.8 / n;
+      for (var k = 0; k < n; k++) {
+        var y2 = H * 0.1 + k * bh, used = 0.25 + r() * 0.65, xs = W * 0.06, bw = W * 0.9;
+        s += '<rect x="' + xs + '" y="' + (y2 + bh * 0.18).toFixed(1) + '" width="' + bw + '" height="' + (bh * 0.64).toFixed(1) + '" rx="' + (bh * 0.2).toFixed(1) + '" fill="' + p.dim + '" fill-opacity=".8"/>';
+        s += '<rect x="' + xs + '" y="' + (y2 + bh * 0.18).toFixed(1) + '" width="' + (bw * used).toFixed(1) + '" height="' + (bh * 0.64).toFixed(1) + '" rx="' + (bh * 0.2).toFixed(1) + '" fill="' + p.base + '" fill-opacity="' + (0.5 + r() * 0.5).toFixed(2) + '"/>';
+        if (r() < 0.45) s += '<rect x="' + (xs + bw * used - bw * 0.04).toFixed(1) + '" y="' + (y2 + bh * 0.18).toFixed(1) + '" width="' + (bw * 0.04).toFixed(1) + '" height="' + (bh * 0.64).toFixed(1) + '" rx="2" fill="' + p.hi + '"/>';
+      }
+    } else if (kind === 3) {        /* the XID circle: rings with a bright arc and tick marks */
+      var cx = W * (0.62 + r() * 0.2), cy = H * (0.45 + r() * 0.15), R0 = u * 0.18;
+      for (var q = 0; q < 6; q++) {
+        var rr = R0 + q * u * 0.085, c = 2 * Math.PI * rr, a = 0.15 + r() * 0.45;
+        s += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + rr.toFixed(1) + '" fill="none" stroke="' + p.dim + '" stroke-width="' + (u * 0.03).toFixed(1) + '"/>';
+        s += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + rr.toFixed(1) + '" fill="none" stroke="' + (q === 2 ? p.hi : p.base) + '" stroke-width="' + (u * 0.03).toFixed(1) + '" stroke-linecap="round" stroke-dasharray="' + (c * a).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(' + Math.floor(r() * 360) + ' ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')" stroke-opacity="' + (0.55 + r() * 0.45).toFixed(2) + '"/>';
+      }
+      for (var t = 0; t < 24; t++) { var an = t / 24 * 2 * Math.PI, r1 = R0 + u * 0.5, r2 = r1 + u * 0.035; s += '<line x1="' + (cx + Math.cos(an) * r1).toFixed(1) + '" y1="' + (cy + Math.sin(an) * r1).toFixed(1) + '" x2="' + (cx + Math.cos(an) * r2).toFixed(1) + '" y2="' + (cy + Math.sin(an) * r2).toFixed(1) + '" stroke="' + p.hi + '" stroke-opacity=".35" stroke-width="' + (u * 0.008).toFixed(1) + '"/>'; }
+    } else {                        /* exam and specials: a burst of rays */
+      var bx = W * 0.72, by = H * 0.5;
+      for (var z = 0; z < 28; z++) { var az = z / 28 * 2 * Math.PI, l1 = u * (0.12 + r() * 0.05), l2 = u * (0.35 + r() * 0.5); s += '<line x1="' + (bx + Math.cos(az) * l1).toFixed(1) + '" y1="' + (by + Math.sin(az) * l1).toFixed(1) + '" x2="' + (bx + Math.cos(az) * l2).toFixed(1) + '" y2="' + (by + Math.sin(az) * l2).toFixed(1) + '" stroke="' + (z % 4 ? p.base : p.hi) + '" stroke-opacity="' + (0.35 + r() * 0.6).toFixed(2) + '" stroke-width="' + (u * 0.018).toFixed(1) + '" stroke-linecap="round"/>'; }
+      s += '<circle cx="' + bx + '" cy="' + by + '" r="' + (u * 0.09).toFixed(1) + '" fill="' + p.hi + '"/>';
+    }
+    if (num != null) s += '<text x="' + (W * 0.05).toFixed(1) + '" y="' + (H * 0.92).toFixed(1) + '" font-family="Bahnschrift, Arial Narrow, sans-serif" font-weight="700" font-size="' + (H * 0.55).toFixed(0) + '" fill="#fff" fill-opacity=".10">' + esc(num) + '</text>';
+    return s + '</svg>';
+  }
+  function kindOf(c){ return c.exam ? 'x' : c.sn; }
+  return {PAL:PAL, art:art, kindOf:kindOf};
+})();
+
+/* ===================== EXPERIMENT: media-style Home (index-media.html only) =====================
+   Runs after the normal Home script. It keeps the normal page's data, settings dialog and backup card, hides the
+   old spotlight and episode list, and draws a media-app layout instead. Episode art is generated SVG: each season
+   has its own colour and motif (S1 heap pages, S2 free space, S3 the XID circle), seeded by the episode key. */
+(function(){
+  var esc = EP.esc, PAL = MX.PAL, art = MX.art;
+  function kindOf(c){ return c.exam ? 'x' : c.sn; }
+  function fileOf(c){ return c.file; }
+  function lvl(lv){ return lv === 'lt' ? 'GO' : lv === 'ex' ? 'EXAM' : 'L' + lv.slice(1); }
+  function partName(g){ return g.replace(/^Part ([A-Z]) - /, 'Part $1: '); }
+  function studied(s){ var t = s.tm || {}; return (t.acc || 0) + (t.run ? Date.now() - t.run : 0); }
+  function sname(sn){ return EP.name(DAYS[sn - 1]); }
+
+  /* ---------- build the frame once ---------- */
+  var main = $('main');
+  $$('main > .card').forEach(function(x){ if (/Specials/.test(x.textContent) && x.querySelector('a[href="mock.html"]')) x.id = 'specials-old'; });
+  var amb = document.createElement('div'); amb.id = 'amb'; document.body.insertBefore(amb, document.body.firstChild);
+  var ico = {
+    home:'<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+    all:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>',
+    exam:'<svg viewBox="0 0 24 24"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 12l2 2 4-4"/></svg>',
+    rev:'<svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5z"/><path d="M9 12h6M9 16h6M9 8h3"/></svg>',
+    save:'<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>',
+    gear:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>'
+  };
+  var side = document.createElement('nav'); side.id = 'mside'; side.setAttribute('aria-label', 'Guide');
+  document.body.insertBefore(side, main);
+  var top = document.createElement('div'); top.id = 'mtop';
+  top.innerHTML = '<section id="mhero" aria-label="Spotlight"></section><div id="mnext"></div>';
+  var kpi = document.createElement('div'); kpi.id = 'mkpi';
+  var chips = document.createElement('div'); chips.id = 'mchips'; chips.setAttribute('role', 'tablist');
+  var lst = document.createElement('div'); lst.id = 'mlist';
+  var spec = document.createElement('div');
+  spec.innerHTML = '<div class="mshead"><h2>Specials</h2><span class="sm">After the seasons</span></div><div id="mspec">' +
+    '<a class="msp" href="mock.html"><span class="art">' + art('mock', 'x', 600, 260) + '</span><span class="tx"><span class="k">PRACTICE EXAM</span><b>Mock exam</b><span class="m">40 questions from all three seasons &middot; 60 min</span></span></a>' +
+    '<a class="msp" href="revision.html"><span class="art">' + art('revision', 1, 600, 260) + '</span><span class="tx"><span class="k">THE NIGHT BEFORE</span><b>Revision sheet</b><span class="m">Numbers, defaults and traps on one page &middot; 20 min</span></span></a></div>';
+  [top, kpi, chips, lst, spec].forEach(function(n){ main.insertBefore(n, main.firstChild && $('#hero')); });
+  var backup = $$('main > .card').filter(function(x){ return /Progress backup/.test(x.textContent); })[0];
+  if (backup) { backup.id = 'mbackup'; main.appendChild(backup); }
+  var now = document.createElement('div'); now.id = 'mnow'; now.setAttribute('aria-live', 'polite'); document.body.appendChild(now);
+
+  var sel = null;
+  function card(c, up){
+    var sx = EP.st(c), r = sx.q && sx.q[c.sec], isD = !!(sx.read && sx.read[c.sec]), p = EP.prog(c);
+    var q = r ? '<span class="q ' + (r.c / r.t >= (c.exam ? 0.85 : 0.8) ? 'ok' : 'bad') + '" title="Best quiz score">' + r.c + '/' + r.t + '</span>' : '';
+    var stt = isD ? '<span class="st">Finished</span>' : (up && up.c.key === c.key) ? '<span class="st">Up next</span>' : '';
+    return '<a class="mc' + (isD ? ' done' : '') + (up && up.c.key === c.key ? ' up' : '') + '" href="' + fileOf(c) + '" title="' + esc(EP.code(c) + ' ' + c.t + ' - ' + c.min + ' min' + (isD ? ' - finished' : p ? ' - ' + Math.round(p * 100) + '% in' : '')) + '">' +
+      '<span class="art">' + art(c.key, kindOf(c), 320, 180) + '<span class="code">' + EP.code(c) + '</span>' + q + stt + '<span class="play"></span>' +
+      (p && !isD ? '<span class="bar"><i style="width:' + (p * 100).toFixed(0) + '%"></i></span>' : '') + '</span>' +
+      '<span class="t">' + esc(c.exam ? 'Season finale: recap and exam' : c.t) + '</span>' +
+      '<span class="m"><span class="lvc ' + c.lv + '">' + lvl(c.lv) + '</span>' + c.min + ' min' + (p && !isD ? ' &middot; ' + EP.leftTxt(c, p) : '') + '</span></a>';
+  }
+  function season(sn, up){
+    var d = DAYS[sn - 1], s = EP.seasonStats(sn), lastG = null, h = '';
+    h += '<div class="mshead"><h2>Season ' + sn + ': ' + esc(EP.name(d)) + '</h2><span class="r">' + s.done + '/' + s.n + ' &middot; ' + EP.hm(s.min) + (s.done && s.done < s.n ? ' &middot; ' + EP.hm(s.left) + ' left' : '') + '</span><span class="sm">' + esc(d.subtitle) + '</span></div>';
+    var open = false;
+    EP.eps(sn).forEach(function(c){
+      var g = c.exam ? 'Season finale' : c.g;
+      if (g !== lastG) { if (open) h += '</div>'; h += '<div class="mpart">' + esc(partName(g)) + '</div><div class="mgrid">'; open = true; lastG = g; }
+      h += card(c, up);
+    });
+    return h + (open ? '</div>' : '');
+  }
+  function navItem(href, icon, label, extra, cls){ return '<a href="' + href + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + icon + '<span>' + label + '</span>' + (extra || '') + '</a>'; }
+
+  function mrender(){
+    var up = EP.nextUp(), b = EP.book();
+    var done = BOOK.filter(EP.done).length, ms = 0, ready = 0, left = 0;
+    BOOK.forEach(function(c){ var s = EP.st(c), r = s.q && s.q[c.sec]; ms += studied(s); if (r && r.c / r.t >= 0.8) ready++; left += c.min * (1 - EP.prog(c)); });
+    if (sel == null) sel = b.season === 0 ? 0 : (b.season || (up ? up.c.sn : 1));
+
+    /* spotlight */
+    var hero = '';
+    if (up) {
+      var c = up.c, p = EP.prog(c), d = DAYS[c.sn - 1];
+      var kick = up.how === 'resume' ? 'Continue watching' : up.how === 'next' ? 'Up next' : up.how === 'gap' ? 'Not finished yet' : 'Start watching';
+      var stt = p ? Math.round(p * 100) + '% watched' : 'New episode';
+      hero = '<div class="art">' + art(c.key, kindOf(c), 1000, 420) + '</div><div class="txt">' +
+        '<span class="kick"><i></i>' + kick + '</span><span class="sline">Season ' + c.sn + ' &middot; ' + esc(c.exam ? 'Season finale' : partName(c.g)) + '</span>' +
+        '<h1>' + esc(c.exam ? 'Season ' + c.sn + ' finale: recap and exam' : c.t) + '</h1>' +
+        '<div class="meta"><span class="hot">' + stt + '</span><span>' + EP.code(c) + '</span><span>' + c.min + ' min</span><span class="lvw"><span class="lvc ' + c.lv + '">' + lvl(c.lv) + '</span></span><span class="xn">' + EP.eps(c.sn).length + ' episodes in season</span></div>' +
+        '<div class="desc">' + esc(EP.name(d)) + ': ' + esc(d.subtitle) + '.</div>' +
+        (p ? '<div class="pbar"><i><i style="width:' + (p * 100).toFixed(0) + '%"></i></i>' + EP.leftTxt(c, p) + '</div>' : '') +
+        '<div class="mbtns"><a class="mbtn pri" href="' + fileOf(c) + '"><span class="tri"></span>' + (up.how === 'resume' && p ? 'Resume' : 'Play') + '</a><button class="mbtn ghost" type="button" id="mgoeps">All episodes</button></div></div>';
+      amb.innerHTML = art(c.key + 'amb', kindOf(c), 400, 300);
+    } else {
+      hero = '<div class="art">' + art('finished', 'x', 1000, 420) + '</div><div class="txt"><span class="kick"><i></i>Every episode finished</span><h1>Take a full mock exam</h1><div class="desc">Then read the revision sheet the night before.</div><div class="mbtns"><a class="mbtn pri" href="mock.html"><span class="tri"></span>Mock exam</a><a class="mbtn ghost" href="revision.html">Revision sheet</a></div></div>';
+      amb.innerHTML = art('finished', 'x', 400, 300);
+    }
+    $('#mhero').innerHTML = hero;
+
+    /* up next: the two unfinished episodes after the spotlight one */
+    var nx = [];
+    if (up) { var i0 = BOOK.indexOf(up.c); for (var k = i0 + 1; k < BOOK.length && nx.length < 2; k++) if (!EP.done(BOOK[k])) nx.push(BOOK[k]); }
+    $('#mnext').innerHTML = nx.map(function(c, n){
+      return '<a class="mt" href="' + fileOf(c) + '" title="' + esc(EP.code(c) + ' ' + c.t) + '"><span class="art">' + art(c.key + 't', kindOf(c), 200, 360) + '</span><span class="scrim"></span><span class="tx"><span class="k">' + (n ? 'LATER' : 'NEXT') + '</span><span class="c">' + EP.code(c) + '</span><span class="t">' + esc(c.exam ? 'Season finale' : c.t) + '</span><span class="m">' + c.min + ' min &middot; ' + lvl(c.lv) + '</span></span></a>';
+    }).join('');
+    top.style.gridTemplateColumns = matchMedia('(min-width:1250px)').matches ? 'minmax(0,1fr)' + ' 196px'.repeat(nx.length) : '';
+
+    /* KPI strip */
+    var pct = 100 * done / Math.max(1, BOOK.length);
+    kpi.innerHTML = '<div><b>' + done + '/' + BOOK.length + '</b><span>episodes finished</span><i><i style="width:' + pct.toFixed(1) + '%"></i></i></div><div><b>' + EP.hm(left) + '</b><span>left to watch</span></div><div><b>' + EP.hm(ms / 60e3) + '</b><span>studied</span></div><div><b>' + ready + '</b><span>quizzes at 80%+</span></div>';
+
+    /* season chips */
+    var all = {done:0, n:0}; DAYS.forEach(function(d){ var s = EP.seasonStats(d.n); all.done += s.done; all.n += s.n; });
+    chips.innerHTML = DAYS.map(function(d){ var s = EP.seasonStats(d.n); return '<button type="button" role="tab" data-sn="' + d.n + '" aria-selected="' + (sel === d.n) + '" class="' + (sel === d.n ? 'on' : '') + '" title="' + esc(EP.name(d)) + '">Season ' + d.n + '<span>' + s.done + '/' + s.n + '</span></button>'; }).join('') +
+      '<span class="sp"></span><button type="button" role="tab" data-sn="0" aria-selected="' + (sel === 0) + '" class="' + (sel === 0 ? 'on' : '') + '">All seasons<span>' + all.done + '/' + all.n + '</span></button>';
+    lst.innerHTML = sel === 0 ? DAYS.map(function(d){ return season(d.n, up); }).join('') : season(sel, up);
+
+    /* left nav */
+    side.innerHTML = '<div class="brand"><b>PG VACUUM</b><span>MVCC and vacuum study guide &middot; L100 to L400</span></div>' +
+      navItem('#', ico.home, 'Home', '', 'on mhome') +
+      '<div class="grp">Seasons</div>' + DAYS.map(function(d){ var s = EP.seasonStats(d.n); return '<a href="#mlist" class="msn" data-sn="' + d.n + '" title="' + esc(EP.name(d)) + '"><span class="dot" style="background:' + PAL[d.n].hi + '"></span><span>Season ' + d.n + '</span><span class="cnt">' + s.done + '/' + s.n + '</span></a>'; }).join('') +
+      '<a href="#mlist" class="msn" data-sn="0">' + ico.all + '<span>All seasons</span><span class="cnt">' + all.done + '/' + all.n + '</span></a>' +
+      '<div class="grp">Specials</div>' + navItem('mock.html', ico.exam, 'Mock exam', '<span class="cnt">60m</span>') + navItem('revision.html', ico.rev, 'Revision sheet', '<span class="cnt">20m</span>') +
+      '<div class="grp">Library</div>' + navItem('#mbackup', ico.save, 'Progress backup') +
+      '<span class="sp"></span><button type="button" id="mset">' + ico.gear + '<span>Settings</span></button>';
+
+    /* floating continue bar */
+    if (up) {
+      var cc = up.c, pp = EP.prog(cc);
+      now.innerHTML = '<span class="th">' + art(cc.key, kindOf(cc), 160, 90) + '</span><span class="tx"><b>' + EP.code(cc) + ' &middot; ' + esc(cc.exam ? 'Season finale' : cc.t) + '</b><span>Season ' + cc.sn + ': ' + esc(sname(cc.sn)) + ' &middot; ' + (pp ? EP.leftTxt(cc, pp) : cc.min + ' min') + '</span><i><i style="width:' + (pp * 100).toFixed(0) + '%"></i></i></span><a class="go" href="' + fileOf(cc) + '" aria-label="' + (pp ? 'Resume ' : 'Play ') + esc(EP.code(cc)) + '" title="' + (pp ? 'Resume' : 'Play') + '"></a>';
+    } else now.innerHTML = '';
+
+    wire();
+    if (window.annotateAbbr) $$('#mhero h1, .mc .t, .mt .t, #mnow b').forEach(function(n){ annotateAbbr(n); });
+  }
+  function pick(sn){ sel = sn; var bb = EP.book(); bb.season = sn; EP.put(EP.BK, bb); mrender(); }
+  function wire(){
+    $$('#mchips button').forEach(function(x){ x.onclick = function(){ pick(+x.getAttribute('data-sn')); }; });
+    $$('#mside .msn').forEach(function(x){ x.onclick = function(e){ e.preventDefault(); pick(+x.getAttribute('data-sn')); $('#mchips').scrollIntoView({behavior:'smooth', block:'start'}); }; });
+    var h = $('#mside .mhome'); if (h) h.onclick = function(e){ e.preventDefault(); scrollTo({top:0, behavior:'smooth'}); };
+    var g = $('#mgoeps'); if (g) g.onclick = function(){ $('#mchips').scrollIntoView({behavior:'smooth', block:'start'}); };
+    var st = $('#mset'); if (st) st.onclick = function(){ $('#setbtn').click(); };
+  }
+  mrender();
+  window.addEventListener('focus', mrender);
+  window.addEventListener('pageshow', function(e){ if (e.persisted) mrender(); });
+  window.addEventListener('resize', function(){ var n = $$('#mnext .mt').length; top.style.gridTemplateColumns = matchMedia('(min-width:1250px)').matches ? 'minmax(0,1fr)' + ' 196px'.repeat(n) : ''; });
+  var rst = $('#rstall'); if (rst) rst.addEventListener('click', function(){ setTimeout(function(){ sel = null; mrender(); }, 0); });
+  /* the continue bar shows once the spotlight scrolls out of view */
+  if ('IntersectionObserver' in window) new IntersectionObserver(function(es){ es.forEach(function(e){ now.classList.toggle('show', !e.isIntersecting && !!now.innerHTML); }); }, {threshold:0}).observe($('#mhero'));
+})();
+
+</script>
+</body>
+</html>

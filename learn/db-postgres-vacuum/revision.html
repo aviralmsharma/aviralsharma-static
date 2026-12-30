@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Revision sheet - PostgreSQL MVCC and vacuum study guide</title>
+<script>try{var s=JSON.parse(localStorage.getItem("pgvac-guide-v2:prefs")||"{}");document.documentElement.setAttribute("data-theme",s.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));document.documentElement.setAttribute("data-skin","aws");}catch(e){}</script>
+<style>
+/* Shared look for the standalone pages (mock exam, revision sheet): same tokens and AWS 2026 skin as the day pages */
+:root{--fs:16px;--bg:#fff;--card:#fff;--ink:#0f141a;--muted:#5f6b7a;--line:#e9ebed;--line2:#c6c6cd;--soft:#f9f9fa;--soft2:#fbfbfc;--chipbg:#f3f3f7;--zebra:#f9f9fa;--accent:#006ce0;--ok:#00802f;--okbg:#effff1;--bad:#db0000;--badbg:#fff5f5;--warn:#855900;--warnbg:#fffef0;--tint-y:#fff1c9;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+html[data-theme=dark]{--bg:#000;--card:#000;--ink:#dedee3;--muted:#a4a4ad;--line:#232b37;--line2:#3b4452;--soft:#0b0d10;--soft2:#07080a;--chipbg:#161d26;--zebra:#0b0f14;--accent:#42b4ff;--ok:#2bb534;--okbg:#001a02;--bad:#ff7a7a;--badbg:#1f0000;--warn:#ffe347;--warnbg:#191100;--tint-y:#372e12;color-scheme:dark}
+html[data-skin=classic]{--accent:#0972d3}
+*{box-sizing:border-box}
+html{font-size:var(--fs);scroll-padding-top:64px}
+body{margin:0;padding-top:48px;background:var(--bg);color:var(--ink);font-family:"Amazon Ember Display","Amazon Ember","Open Sans","Helvetica Neue",Roboto,Arial,sans-serif;line-height:1.6}
+html[data-skin=classic] body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.88em;background:var(--chipbg);border-radius:4px;padding:.05em .35em;overflow-wrap:anywhere}
+#topbar{display:flex;align-items:center;gap:10px;position:fixed;top:0;left:0;right:0;height:48px;z-index:70;background:#0f141a;color:#fff;padding:0 14px;font-size:.88rem;white-space:nowrap}
+html[data-theme=dark] #topbar{background:#000;border-bottom:1px solid #232b37}
+#topbar .tiles{display:inline-flex;gap:3px;flex:none}
+#topbar .tiles i{width:14px;height:14px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center}
+#topbar .tiles i::after{content:"";width:6px;height:6px;border-radius:50%;background:#0f141a}
+#topbar .tsub{color:#b4b4bb;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#topbar .sp{flex:1}
+#topbar a,#topbar button{color:#fff;background:none;border:1px solid #424650;border-radius:8px;padding:3px 10px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;text-decoration:none;white-space:nowrap}
+#topbar a:hover,#topbar button:hover{background:#232b37}
+/* Settings is a standalone gear icon, no border (UI-CHANGES 36) */
+#topbar #setbtn{border:0;background:transparent;border-radius:50%;width:2rem;height:2rem;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:1.25rem;line-height:1}
+#topbar #setbtn svg{width:1.75rem;height:1.75rem;display:block}
+#topbar #setbtn:hover{background:rgba(255,255,255,.12)}
+#topbar #setbtn:focus-visible{outline:2px solid #ff9900;outline-offset:1px}
+#topbar .clock{font-family:var(--mono);font-weight:700;border:1px solid #424650;border-radius:8px;padding:3px 10px}
+#topbar .clock.low{border-color:#ff7a7a;color:#ff7a7a}
+@media (max-width:700px){#topbar .tsub,#topbar .tiles,#topbar .lbl{display:none}}
+#topbar > b{overflow:hidden;text-overflow:ellipsis;min-width:0}
+#topbar > a,#topbar > button,#topbar .clock{flex:none}
+@media (max-width:520px){#topbar{gap:6px;padding:0 10px}#topbar .wide{display:none}}
+main{max-width:1000px;margin:0 auto;padding:22px 22px 80px;min-width:0}
+@media (max-width:700px){main{padding:12px 10px 80px}}
+h1{font-size:1.6rem;margin:6px 0 8px}
+h2{font-size:1.3rem;margin:0 0 10px}
+h3{font-size:1.05rem;margin:18px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 22px;margin:0 0 18px;box-shadow:0 1px 1px rgba(0,7,22,.05),0 0 1px rgba(0,7,22,.12);min-width:0}
+html[data-theme=dark] .card{box-shadow:none}
+@media (max-width:1100px){.card{border:0;border-radius:0;box-shadow:none;padding:14px 4px;border-bottom:1px solid var(--line)}}
+.small{font-size:.86rem;color:var(--muted)}
+.btn{font:inherit;font-size:.88rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 14px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block}
+.btn:hover{background:var(--chipbg)}
+.btn.pri{background:#0f141a;border-color:#0f141a;color:#fff}
+html[data-theme=dark] .btn.pri{background:#fff;border-color:#fff;color:#0f141a}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.sm{font-size:.8rem;padding:3px 10px}
+@media (pointer:coarse){.btn{min-height:40px}}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tw{overflow-x:auto;margin:10px 0}
+table.t{border-collapse:collapse;width:100%;font-size:.9rem}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top;overflow-wrap:break-word}
+table.t th{background:var(--card);border-bottom:1px solid var(--line2);font-weight:700}
+table.t tr:nth-child(even) td{background:var(--zebra)}
+@media (max-width:520px){table.t{font-size:.82rem}table.t th,table.t td{padding:6px 6px}}
+.chip{display:inline-block;font-size:.72rem;font-weight:700;border-radius:4px;padding:1px 7px;white-space:nowrap;vertical-align:1px;background:var(--chipbg);color:var(--muted)}
+.chip.new{background:#e3f6ec;color:#0c6b40}.chip.chg{background:#fff1c9;color:#7a5200}.chip.leg{background:#eceef3;color:#5a6478;text-decoration:line-through}
+html[data-theme=dark] .chip.new{background:#133528;color:#6fe3ab}
+html[data-theme=dark] .chip.chg{background:#372e12;color:#ffd166}
+html[data-theme=dark] .chip.leg{background:#171e2c;color:#8d98b3}
+.callout{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.callout b.h{display:block;margin-bottom:4px}
+.callout ul{margin:.3em 0 0;padding-left:1.2em}
+.callout.tip{background:#f0fbff;border-color:#b8e7ff}
+.callout.mis{background:#fff5f5;border-color:#ffd6d6}
+.callout.mis b.h{color:var(--bad)}
+.callout.lens{background:#effff1;border-color:#b9e8be}
+html[data-theme=dark] .callout.tip{background:#001129;border-color:#0b3a66}
+html[data-theme=dark] .callout.mis{background:#1f0000;border-color:#5c1a1a}
+html[data-theme=dark] .callout.lens{background:#001a02;border-color:#16451c}
+abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;cursor:help}
+/* questions */
+.qcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0;min-width:0}
+.qq{font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
+.qn{color:var(--accent);margin-right:4px}
+.qmulti{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 8px;border-radius:10px;background:var(--tint-y);color:var(--warn);white-space:nowrap}
+.qtags{display:flex;gap:4px;flex-wrap:wrap;margin:-2px 0 8px}
+.qk{font-family:var(--mono);font-size:.68rem;padding:0 6px;border-radius:4px;background:var(--chipbg);color:var(--muted)}
+.opt{display:block;width:100%;text-align:left;font:inherit;font-size:.93rem;color:var(--ink);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:9px 12px;margin:6px 0;cursor:pointer;overflow-wrap:anywhere}
+.opt:hover:not(:disabled){background:var(--soft);border-color:var(--accent)}
+.opt.sel{outline:2px solid var(--accent);outline-offset:1px}
+.opt:disabled{cursor:default;opacity:1;color:var(--ink)}
+.opt.ok{background:var(--okbg);border-color:#7fd0ad;font-weight:600}
+.opt.bad{background:var(--badbg);border-color:#ef9aa3}
+.opt .owhy{display:block;margin-top:5px;padding-top:5px;border-top:1px dashed var(--line2);font-size:.87rem;font-weight:400;line-height:1.45;color:var(--ink)}
+.opt .owhy i{font-style:normal;font-weight:700;margin-right:6px}
+.opt .owhy i.y{color:var(--ok)}.opt .owhy i.n{color:var(--bad)}
+.qexp{font-size:.9rem;margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--soft);border:1px solid var(--line2)}
+@media (pointer:coarse){.opt{min-height:44px;padding:11px 14px}}
+/* settings dialog */
+#setbk{position:fixed;inset:0;background:rgba(0,7,22,.5);z-index:9500;display:flex;align-items:center;justify-content:center;padding:56px 12px 12px}   /* centred in the window, clear of the top bar */
+#setbk[hidden]{display:none}
+#setdlg{width:400px;max-width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:.92rem}
+.sethd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+#setdlg button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+@media print{#topbar,#setbk,.noprint{display:none!important}body{padding-top:0}.card{border:0;box-shadow:none;padding:6px 0}}
+/* answer states (same as the episode pages): bright 2 px green / red, result mark top left, answer lock countdown */
+:root{--okb:#12a150;--badb:#e02d2d}
+html[data-theme=dark]{--okb:#3ddc84;--badb:#ff5f5f}
+html[data-theme] .opt.ok{border-color:var(--okb);box-shadow:inset 0 0 0 1px var(--okb)}
+html[data-theme] .opt.bad{border-color:var(--badb);box-shadow:inset 0 0 0 1px var(--badb)}
+html[data-theme] .opt .owhy i.y{color:var(--okb)}
+html[data-theme] .opt .owhy i.n{color:var(--badb)}
+.qcard{position:relative}
+.qmark{position:absolute;top:-9px;left:-9px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.82rem;font-weight:700;line-height:1;color:#fff;box-shadow:0 0 0 2px var(--card);z-index:1}
+.qmark.y{background:var(--okb)}.qmark.n{background:var(--badb)}
+html[data-theme=dark] .qmark{color:#000}
+.qcard.right{border-color:var(--okb)}.qcard.wrong{border-color:var(--badb)}
+.qcard .qexp{border:0;background:none;padding:6px 2px 0;margin-top:4px}
+.qlock{margin-top:8px;font-size:.8rem;color:var(--muted)}
+.qlock i{display:block;height:3px;border-radius:2px;background:var(--accent);margin-bottom:4px;animation:qlock linear forwards}
+@keyframes qlock{from{width:100%}to{width:0}}
+.qcard.pending .opt.sel{outline:2px dashed var(--accent);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){.qlock i{animation:none}}/* @@ABTIP-START */
+/* term popup (abtip_block.js): acronyms and glossary terms open on tap or click, and on hover with a mouse; themed, never the browser tooltip.
+   Source of truth: learn/cert-sap-c03/src/common/abtip.css (copied into each guide). Rules: learn/_design/STYLE.md. */
+abbr.ab{text-decoration:underline dotted var(--muted);text-underline-offset:3px;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:3px}
+.g[data-g]{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:3px}
+abbr.ab:hover,abbr.ab.on,.g[data-g]:hover,.g[data-g].on{background:var(--chipbg);text-decoration-color:var(--ink)}
+abbr.ab:focus-visible,.g[data-g]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#abtip{position:fixed;z-index:9700;left:0;top:0;width:max-content;max-width:min(340px,calc(100vw - 16px));background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:8px 12px;box-shadow:0 8px 24px rgba(0,7,22,.18);font-size:.86rem;line-height:1.45;font-weight:400;text-align:left;white-space:normal;pointer-events:auto}
+#abtip[hidden]{display:none}
+html[data-theme=dark] #abtip{box-shadow:0 8px 28px rgba(0,0,0,.7)}
+#abtip .ak{font-family:var(--mono);font-weight:700;font-size:.78rem;background:var(--chipbg);border-radius:4px;padding:0 5px;margin-right:6px}
+#abtip .af{font-weight:700}
+#abtip .ad{display:block;margin-top:3px}
+#abtip .al{display:block;margin-top:6px;font-size:.8rem}
+@media (pointer:coarse){#abtip{font-size:.92rem;padding:10px 14px}}
+@media print{#abtip{display:none!important}}
+/* @@ABTIP-END */
+/* dark mode red: a proper red, not the muted pink (wrong answers, crosses, "breaks" reasons, red markers) */
+html[data-theme=dark][data-skin]{--bad:#ff4040;--badb:#ff3030;--mk-r:#ff5c5c}
+/* dialogs stand over the page: a light rim and a soft halo in dark mode (a black shadow does not show on a black page) */
+#setbk,#epbk{backdrop-filter:blur(2px)}
+#setdlg,#epdlg{box-shadow:0 0 0 1px rgba(0,7,22,.06),0 16px 48px rgba(0,7,22,.38)}
+html[data-theme=dark] #setbk,html[data-theme=dark] #epbk{background:rgba(0,0,0,.6)}
+html[data-theme=dark] #setdlg,html[data-theme=dark] #epdlg{border-color:#55606f;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 0 36px 4px rgba(130,165,255,.22),0 20px 56px rgba(0,0,0,.95)}
+html[data-theme=dark] #abtip{border-color:#55606f;box-shadow:0 0 0 1px rgba(255,255,255,.06),0 0 22px 2px rgba(130,165,255,.18),0 10px 30px rgba(0,0,0,.9)}
+/* ===== Settings dialog v3: three columns with dividers (look and quizzes | reading sizes | danger zone), sized with the text ===== */
+#setdlg.setv3{width:76rem;max-width:calc(100vw - 24px);max-height:calc(100vh - 80px);overflow:auto;padding:16px 24px 14px;container:setdlg / inline-size}
+#setdlg.setv3 .sethd{margin-bottom:2px}
+.setcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.05fr);align-items:stretch}
+.setcol{min-width:0;padding:0 24px 4px}
+.setcol:first-child{padding-left:0}
+.setcol:last-child{padding-right:0}
+.setcol + .setcol{border-left:1px solid var(--line2)}
+/* columns follow the dialog's own width in rem, so a large Zoom drops to two, then one column instead of squeezing */
+@container setdlg (max-width:64rem){.setcols{grid-template-columns:repeat(2,minmax(0,1fr))}.setcol:nth-child(2){padding-right:0}.setcol:nth-child(3){grid-column:1 / -1;border-left:0;padding:0;margin-top:10px}}
+@container setdlg (max-width:40rem){.setcols{grid-template-columns:minmax(0,1fr)}.setcol{padding:0!important}.setcol + .setcol{border-left:0;border-top:1px solid var(--line2);margin-top:8px}.setcol:nth-child(3){border-top:0}}
+.setsec{min-width:0}
+.setsec h3,.setdanger h3{margin:10px 0 2px;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.setsec .setrow{padding:8px 0;border-top:1px solid var(--line)}
+.setsec h3 + .setrow{border-top:0}
+.setsec .setrow > span:first-child{min-width:0;flex:1 1 auto;white-space:normal;overflow-wrap:break-word}   /* labels wrap; they never run under the control */
+.setsec .setrow > .seg,.setsec .setrow > .stp{flex:none}
+/* pinned alignment: headings, rows, help lines and the footer all start at the column edge, whatever the page's own CSS says */
+#setdlg.setv3,#setdlg.setv3 .setsec,#setdlg.setv3 .setdanger{text-align:left}
+#setdlg.setv3 .setsec > *,#setdlg.setv3 .setdanger > *,#setdlg.setv3 > p.small{margin-left:0!important;margin-right:0!important;text-indent:0;text-align:left}
+/* rows and help lines are indented under their section heading */
+#setdlg.setv3 .setsec > :not(h3){margin-left:.9rem!important}
+#setdlg.setv3 .setsec .setrow{padding-left:0!important;padding-right:0!important}
+.sethelp{display:block;font-size:.74rem;color:var(--muted);opacity:.8;line-height:1.4;margin:2px 0 0}   /* help text stays quiet */
+p.sethelp{margin:2px 0 0}
+/* danger zone: the third column, red outline and tint, two resets stacked with a rule */
+.setdanger{margin:10px 0 0;border:1px solid var(--bad);border-radius:12px;padding:2px 14px 10px;background:var(--badbg);container:dz / inline-size}
+.setdanger h3{color:var(--bad);margin-top:8px}
+.dzitem{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;min-width:0;padding:8px 0 0}
+.dzitem + .dzitem{border-top:1px solid var(--line2);margin-top:8px;padding-top:10px}
+.dzitem > span{min-width:0;flex:1 1 12rem}
+.dzitem button,#setdlg .dzitem button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--bad);background:var(--card);color:var(--bad);border-radius:8px;padding:5px 12px;cursor:pointer;white-space:nowrap;flex:none}
+.dzitem button:hover,#setdlg .dzitem button:hover{background:var(--bad);color:var(--card)}
+/* a wide danger zone (full width under two columns) puts its two resets side by side with a divider */
+@container dz (min-width:44rem){.dzl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.dzl .dzitem{padding:8px 20px 0 .9rem}.dzl .dzitem + .dzitem{border-top:0;margin-top:0;padding:8px 0 0 20px;border-left:1px solid var(--line2)}}
+.dzl{margin-left:0}
+.dzl .dzitem{padding-left:.9rem}
+/* a narrow danger zone (the third column) puts every button under its text, so both items look the same */
+@container dz (max-width:30rem){.dzitem{flex-direction:column;align-items:flex-start}.dzitem > span{flex:none}}
+#setdlg .seg{display:inline-flex;flex:none;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+#setdlg .seg button{border:0;border-radius:0;padding:4px 11px;margin:0;font-size:.82rem;font-weight:700;background:var(--card);color:var(--muted);white-space:nowrap}
+#setdlg .seg button + button{border-left:1px solid var(--line2)}
+#setdlg .seg button:hover{background:var(--chipbg);color:var(--ink)}
+#setdlg .seg button.on{background:var(--ink);color:var(--card)}
+#setdlg .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.setrow .stp{display:inline-flex;align-items:center;gap:8px}
+.setrow .stp b{font-family:var(--mono);min-width:44px;text-align:center}
+.setrow .stp button,#setdlg .sethd button{font:inherit;font-size:.85rem;font-weight:700;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+/* ===== end settings v3 */
+
+section.rv{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px;margin:0 0 16px;min-width:0}
+@media (max-width:1100px){section.rv{border:0;border-radius:0;padding:12px 4px;border-bottom:1px solid var(--line)}}
+section.rv h2{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.rmin{font-size:.78rem;font-weight:600;color:var(--muted);font-family:var(--mono)}
+.toc{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}
+.toc a{font-size:.82rem;font-weight:700;text-decoration:none;border:1px solid var(--line2);border-radius:8px;padding:3px 10px;color:var(--ink)}
+.toc a:hover{background:var(--chipbg)}
+section.rv ol li,section.rv ul li{margin:3px 0}
+@media print{section.rv{break-inside:auto;border:0;padding:4px 0}html{font-size:12px}}
+</style>
+</head>
+<body>
+<header id="topbar"><b>Revision sheet</b><span class="tsub">15-20 minutes: numbers, defaults, formulas and traps</span><span class="sp"></span><button id="prt" class="wide" type="button" title="Print or save as PDF">Print</button><a class="wide" href="mock.html">Mock exam</a><a href="index.html">Contents</a><button id="setbtn" type="button" title="Settings: theme, look, text size" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><g transform="translate(12 12)"><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(0)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(45)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(90)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(135)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(180)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(225)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(270)"/><rect x="-1.9" y="-10.6" width="3.8" height="5" rx=".9" transform="rotate(315)"/></g><path fill-rule="evenodd" d="M12 4.6a7.4 7.4 0 1 1 0 14.8a7.4 7.4 0 1 1 0-14.8Zm0 4.2a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4Z"/></svg></button></header>
+<div id="setbk" hidden><div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="seth">
+  <div class="sethd"><b id="seth">Settings</b><button id="setx" type="button">Close</button></div>
+  <div class="setrow"><span>Theme</span><button id="thm" type="button">Dark</button></div>
+  <div class="setrow"><span>Zoom (whole page)</span><span><button id="fsm" type="button">A-</button> <b id="fsv"></b> <button id="fsp" type="button">A+</button></span></div>
+</div></div>
+<main>
+<div class="card noprint"><h1>Revision sheet</h1>
+<p class="small">Read top to bottom in 15-20 minutes. Everything here is taught in full in the episodes; hover an acronym for its full form.</p>
+<div class="toc" id="toc"></div></div>
+<section class="rv" id="rv-story">
+<h2>The story in 10 lines <span class="rmin">2 min</span></h2>
+<ol>
+<li><b>No update in place.</b> INSERT writes a tuple with xmin; DELETE stamps xmax; UPDATE does both and links old to new through t_ctid. Tuples live on 8 kB pages. <a href="season1/e09-mvcc-row-versions-insert-update-and-delete.html">S1:E9</a></li>
+<li><b>XIDs and the commit log.</b> Every writing transaction gets a 32-bit XID; its fate is 2 bits in pg_xact, cached in the tuple as hint bits by the first reader. <a href="season1/e05-transactions-xids-the-commit-log-and-hint-bits.html">S1:E5</a></li>
+<li><b>Snapshots.</b> xmin, xmax and the in-progress list decide which versions a statement sees: a new one per statement in Read Committed, one per transaction in Repeatable Read. <a href="season1/e07-snapshots-and-isolation-levels.html">S1:E7</a></li>
+<li><b>The xmin horizon.</b> A version is removable only when deleted before the oldest XID anyone may still need; one long transaction, prepared transaction, slot or standby pins it. <a href="season1/e08-the-xmin-horizon-and-what-pins-it.html">S1:E8</a></li>
+<li><b>VACUUM.</b> Scan the heap and collect dead TIDs, remove them from every index, mark the heap slots unused, update the FSM, the VM and relfrozenxid; every change is WAL-logged. <a href="season1/e11-vacuum-the-four-jobs-and-the-phases.html">S1:E11</a></li>
+<li><b>Memory decides index passes.</b> Each time dead-TID memory fills, every index is read in full: 1 GB cap before 17, TidStore with no cap from 17. <a href="season1/e12-dead-tid-memory-index-passes-and-parallel-vacuum.html">S1:E12</a></li>
+<li><b>Space is reused, not returned.</b> Only an empty tail is truncated; giving space back needs a rewrite (VACUUM FULL, CLUSTER, pg_repack). <a href="season2/e02-vacuum-full-cluster-and-pg-repack.html">S2:E2</a></li>
+<li><b>Help from the page and the planner.</b> HOT and pruning avoid index entries, the VM lets vacuum and index-only scans skip pages, ANALYZE samples 300 &times; target rows. <a href="season2/e05-hot-updates-page-pruning-and-fillfactor.html">S2:E5</a></li>
+<li><b>Autovacuum.</b> A launcher starts workers for tables whose counters pass threshold + scale factor &times; size, throttled by a shared cost budget. <a href="season3/e05-autovacuum-architecture-and-the-three-triggers.html">S3:E5</a></li>
+<li><b>Wraparound.</b> XIDs compare on a circle (2^31 each way), so VACUUM must freeze old rows; the ladder 50M, 150M, 200M, 1.6B ends at the stop, 3 million XIDs before the limit. <a href="season3/e02-the-age-ladder-aggressive-vacuum-failsafe-and-the-stop.html">S3:E2</a></li>
+</ol>
+</section>
+
+<section class="rv" id="rv-num">
+<h2>Numbers and defaults <span class="rmin">4 min</span></h2>
+<div class="tw"><table class="t">
+<tr><th>Setting or constant</th><th>Default</th><th>What it does (version, episode)</th></tr>
+<tr><td>Page (<code>BLCKSZ</code>)</td><td>8 kB</td><td>Unit of storage, I/O and WAL full-page images; max 32 kB, set at compile time. <a href="season1/e02-pages-tuples-and-ctid.html">S1:E2</a></td></tr>
+<tr><td>Page header, line pointer, tuple header</td><td>24, 4, 23 bytes</td><td>Fixed overhead on every page and row version. <a href="season1/e02-pages-tuples-and-ctid.html">S1:E2</a></td></tr>
+<tr><td>File segment</td><td>1 GB</td><td>Main fork split into .1, .2 ... files. <a href="season1/e03-files-on-disk-forks-relfilenode-and-toast.html">S1:E3</a></td></tr>
+<tr><td>TOAST threshold</td><td>about 2 kB</td><td>Wider rows are compressed and/or moved out of line in chunks of about 2,000 bytes; the row keeps an 18-byte pointer. <a href="season1/e03-files-on-disk-forks-relfilenode-and-toast.html">S1:E3</a></td></tr>
+<tr><td>WAL segment</td><td>16 MB</td><td>Files in <code>pg_wal</code>, set at initdb. <a href="season1/e04-wal-and-checkpoints-why-vacuum-writes-wal.html">S1:E4</a></td></tr>
+<tr><td><code>checkpoint_timeout</code>, <code>max_wal_size</code></td><td>5 min, 1 GB</td><td>After each checkpoint the first change to a page logs the whole page. <code>checkpoint_completion_target</code> 0.9 <span class="chip v">PG 14+</span> <a href="season1/e04-wal-and-checkpoints-why-vacuum-writes-wal.html">S1:E4</a></td></tr>
+<tr><td>Subtransaction cache</td><td>64 per backend</td><td>Past 64 cached subxact XIDs the cache overflows and every snapshot pays. <a href="season1/e06-savepoints-subtransactions-virtual-xids-and-prepared.html">S1:E6</a></td></tr>
+<tr><td><code>transaction_timeout</code></td><td>0 (off)</td><td>Ends sessions whose transaction lasts too long; not prepared transactions. <span class="chip v">PG 17+</span> <a href="season1/e08-the-xmin-horizon-and-what-pins-it.html">S1:E8</a></td></tr>
+<tr><td>Dead-TID memory</td><td>6 bytes per TID, 1 GB cap</td><td>About 179 million TIDs per index pass; from 17 TidStore, no cap. <a href="season1/e12-dead-tid-memory-index-passes-and-parallel-vacuum.html">S1:E12</a></td></tr>
+<tr><td>Index vacuuming bypass</td><td>2% of pages, 32 MB</td><td><code>INDEX_CLEANUP AUTO</code> skips index work when fewer pages have <code>LP_DEAD</code> items and the TIDs use less memory. <span class="chip v">PG 14+</span> <a href="season1/e12-dead-tid-memory-index-passes-and-parallel-vacuum.html">S1:E12</a></td></tr>
+<tr><td><code>min_parallel_index_scan_size</code></td><td>512 kB</td><td>Indexes above it get a parallel vacuum worker. <span class="chip v">PG 13+</span> <a href="season1/e12-dead-tid-memory-index-passes-and-parallel-vacuum.html">S1:E12</a></td></tr>
+<tr><td>Truncation</td><td>min(1,000 pages, size / 16)</td><td>Empty tail needed to try; lock retried every 50 ms, given up after 5 s. <a href="season2/e01-locks-and-truncation.html">S2:E1</a></td></tr>
+<tr><td>FSM resolution</td><td>1 byte per page</td><td>Free space / 32, rounded down. <a href="season2/e04-free-space-map-and-where-inserts-land.html">S2:E4</a></td></tr>
+<tr><td>Planner costs</td><td>seq 1.0, random 4.0, tuple 0.01</td><td>Relative units, not milliseconds. <a href="season2/e07-how-the-planner-works-the-life-of-a-query-and-the-cost-model.html">S2:E7</a></td></tr>
+<tr><td><code>default_statistics_target</code></td><td>100</td><td>ANALYZE samples 300 &times; target = 30,000 rows; per column 0 to 10000. <a href="season2/e09-what-analyze-does-underneath.html">S2:E9</a></td></tr>
+<tr><td><code>max_standby_streaming_delay</code></td><td>30 s</td><td>Total replay delay before conflicting standby queries are cancelled; -1 waits forever. <a href="season2/e12-read-replicas-and-vacuum-query-conflicts-and-hot-standby.html">S2:E12</a></td></tr>
+<tr><td><code>hot_standby_feedback</code></td><td>off</td><td>Standby reports its xmin (every 10 s at most): fewer cancels, more bloat on the primary. <a href="season2/e12-read-replicas-and-vacuum-query-conflicts-and-hot-standby.html">S2:E12</a></td></tr>
+<tr><td>Vacuum trigger</td><td>50 + 0.2 &times; reltuples</td><td>Dead tuples that start an autovacuum; capped at 100 million <span class="chip v">PG 18+</span> <a href="season3/e05-autovacuum-architecture-and-the-three-triggers.html">S3:E5</a></td></tr>
+<tr><td>Insert trigger</td><td>1000 + 0.2 &times; reltuples</td><td>Inserts since last vacuum; sets VM bits and freezes early. <span class="chip v">PG 13+</span> Unfrozen share only from 18. <a href="season3/e05-autovacuum-architecture-and-the-three-triggers.html">S3:E5</a></td></tr>
+<tr><td>Analyze trigger</td><td>50 + 0.1 &times; reltuples</td><td>Rows inserted, updated or deleted since last ANALYZE. <a href="season3/e05-autovacuum-architecture-and-the-three-triggers.html">S3:E5</a></td></tr>
+<tr><td><code>autovacuum_naptime</code>, <code>autovacuum_max_workers</code></td><td>1 min, 3</td><td>One worker start per database per naptime; workers are instance-wide. Workers change on reload <span class="chip v">PG 18+</span> <a href="season3/e05-autovacuum-architecture-and-the-three-triggers.html">S3:E5</a></td></tr>
+<tr><td><code>autovacuum_worker_slots</code></td><td>typically 16</td><td>Upper bound for <code>autovacuum_max_workers</code>; restart. <span class="chip v">PG 18+</span> <a href="season3/e05-autovacuum-architecture-and-the-three-triggers.html">S3:E5</a></td></tr>
+<tr><td>Page costs hit, miss, dirty</td><td>1, 2, 20</td><td>Points vacuum spends per page; miss was 10 before 14. <a href="season3/e06-parameters-cost-based-throttling-and-per-table-settings.html">S3:E6</a></td></tr>
+<tr><td><code>vacuum_cost_limit</code>, autovacuum delay</td><td>200, 2 ms</td><td>Budget before sleeping, shared by running workers; delay was 20 ms before 12. <a href="season3/e06-parameters-cost-based-throttling-and-per-table-settings.html">S3:E6</a></td></tr>
+<tr><td><code>vacuum_cost_delay</code></td><td>0</td><td>Manual VACUUM is not throttled. <a href="season3/e06-parameters-cost-based-throttling-and-per-table-settings.html">S3:E6</a></td></tr>
+<tr><td><code>log_autovacuum_min_duration</code></td><td>10 min</td><td>Logs runs at least this long; 0 = all. <span class="chip v">PG 15+</span> <a href="season3/e06-parameters-cost-based-throttling-and-per-table-settings.html">S3:E6</a></td></tr>
+<tr><td>XID circle</td><td>2^31 (about 2.1 billion)</td><td>Half the 32-bit space is "past", half "future". <a href="season3/e01-the-xid-circle-and-freezing.html">S3:E1</a></td></tr>
+<tr><td>Freeze min, table, max age</td><td>50M, 150M, 200M</td><td>Freeze old tuples; aggressive scan; forced anti-wraparound autovacuum. <a href="season3/e02-the-age-ladder-aggressive-vacuum-failsafe-and-the-stop.html">S3:E2</a></td></tr>
+<tr><td><code>vacuum_failsafe_age</code></td><td>1.6 billion</td><td>No cost delay, index vacuuming bypassed, no buffer ring. <span class="chip v">PG 14+</span> <a href="season3/e02-the-age-ladder-aggressive-vacuum-failsafe-and-the-stop.html">S3:E2</a></td></tr>
+<tr><td>Warnings start</td><td>11M, 40M, 100M left</td><td>"must be vacuumed within N transactions": up to 13; 14 to 18; 19. <a href="season3/e02-the-age-ladder-aggressive-vacuum-failsafe-and-the-stop.html">S3:E2</a></td></tr>
+<tr><td>The stop</td><td>3 million left</td><td>No new XIDs; only read-only transactions start; 1 million before 14. <a href="season3/e02-the-age-ladder-aggressive-vacuum-failsafe-and-the-stop.html">S3:E2</a></td></tr>
+<tr><td>Multixact min, table, max age</td><td>5M, 150M, 400M</td><td>Same ladder for MultiXactIds; failsafe 1.6 billion. <a href="season3/e04-multixacts-row-locks-foreign-keys-and-members-space.html">S3:E4</a></td></tr>
+<tr><td>Multixact members space</td><td>about 10 GB, 20 GB</td><td>More aggressive vacuums; members wraparound. <a href="season3/e04-multixacts-row-locks-foreign-keys-and-members-space.html">S3:E4</a></td></tr>
+<tr><td><code>vacuum_max_eager_freeze_failure_rate</code></td><td>0.03</td><td>Eager freezing per 4,096-page region; success cap 20% of all-visible pages per run. <span class="chip v">PG 18+</span> <a href="season3/e03-how-freezing-got-smarter-postgresql-16-to-19.html">S3:E3</a></td></tr>
+</table></div>
+</section>
+
+<section class="rv" id="rv-form">
+<h2>Formulas <span class="rmin">2 min</span></h2>
+<div class="tw"><table class="t">
+<tr><th>What</th><th>Formula</th><th>Episode</th></tr>
+<tr><td>Vacuum trigger</td><td><code>n_dead_tup</code> &gt; 50 + 0.2 &times; reltuples; 18+: also &gt; 100,000,000 (<code>autovacuum_vacuum_max_threshold</code>, -1 = no cap)</td><td><a href="season3/e05-autovacuum-architecture-and-the-three-triggers.html">S3:E5</a></td></tr>
+<tr><td>Insert trigger (13+)</td><td><code>n_ins_since_vacuum</code> &gt; 1000 + 0.2 &times; reltuples; 18+: &times; (1 - relallfrozen / relpages)</td><td><a href="season3/e05-autovacuum-architecture-and-the-three-triggers.html">S3:E5</a></td></tr>
+<tr><td>Analyze trigger</td><td><code>n_mod_since_analyze</code> &gt; 50 + 0.1 &times; reltuples</td><td><a href="season3/e05-autovacuum-architecture-and-the-three-triggers.html">S3:E5</a></td></tr>
+<tr><td>Cost-throttle ceiling</td><td>limit / delay = 200 / 2 ms = 100,000 points/s. Pages/s = 100,000 / cost per page; MB/s = pages/s &times; 8 kB. Hits about 781 MB/s, misses about 391 MB/s, miss + dirty about 36 MB/s. Split among workers.</td><td><a href="season3/e06-parameters-cost-based-throttling-and-per-table-settings.html">S3:E6</a></td></tr>
+<tr><td>Percent done</td><td><code>heap_blks_scanned</code> / <code>heap_blks_total</code> (VM-skipped pages count as scanned). ETA = remaining pages &divide; pages per minute from two samples; add an index pass each time memory fills, plus a final one.</td><td><a href="season3/e08-monitoring-statistics-views-and-live-progress.html">S3:E8</a></td></tr>
+<tr><td>Two columns, independent</td><td>sel(a AND b) = sel(a) &times; sel(b). 1/2,000 &times; 1/2,000 = 1 in 4 million: about 2 rows of 10 million, when correlated columns really give about 5,000. Fix: CREATE STATISTICS, then ANALYZE.</td><td><a href="season2/e10-when-statistics-go-wrong-and-extended-statistics.html">S2:E10</a></td></tr>
+<tr><td>Value not in the MCV list</td><td>(1 - sum of MCV freqs - null_frac) / (n_distinct - number of MCVs)</td><td><a href="season2/e09-what-analyze-does-underneath.html">S2:E9</a></td></tr>
+<tr><td>Time before the stop</td><td>(about 2.14 billion - <code>MaximumUsedTransactionIDs</code>) / XIDs per hour</td><td><a href="season3/e11-the-wraparound-emergency-playbook.html">S3:E11</a></td></tr>
+</table></div>
+</section>
+
+<section class="rv" id="rv-ver">
+<h2>Version changes 13 to 19 <span class="rmin">3 min</span></h2>
+<div class="tw"><table class="t">
+<tr><th>Version</th><th>What changed for vacuum</th><th>Episode</th></tr>
+<tr><td><b>13</b></td><td>Insert-triggered autovacuum; <code>VACUUM (PARALLEL n)</code> for index phases; WAL usage in autovacuum logs; B-tree deduplication; <code>pg_stat_progress_analyze</code></td><td><a href="season3/e05-autovacuum-architecture-and-the-three-triggers.html">S3:E5</a></td></tr>
+<tr><td><b>14</b></td><td>Failsafe at 1.6 billion; index vacuuming bypass; bottom-up index deletion; <code>vacuum_cost_page_miss</code> 10 &rarr; 2; warnings at 40 million, stop at 3 million; DETACH PARTITION CONCURRENTLY; COPY FREEZE sets VM bits</td><td><a href="season3/e02-the-age-ladder-aggressive-vacuum-failsafe-and-the-stop.html">S3:E2</a></td></tr>
+<tr><td><b>15</b></td><td><code>log_autovacuum_min_duration</code> 10 min; richer VERBOSE and log lines, including "dead but not yet removable" and the removable cutoff</td><td><a href="season3/e09-cloudwatch-logs-and-the-autovacuum-log-line.html">S3:E9</a></td></tr>
+<tr><td><b>16</b></td><td>Opportunistic page freezing; <code>BUFFER_USAGE_LIMIT</code>; cost settings honored mid-run; BRIN-only columns do not block HOT; multi-page relation extension; <code>vacuum_defer_cleanup_age</code> removed</td><td><a href="season3/e03-how-freezing-got-smarter-postgresql-16-to-19.html">S3:E3</a></td></tr>
+<tr><td><b>17</b></td><td>TidStore, no 1 GB cap; prune and freeze in one WAL record; <code>transaction_timeout</code>; new progress columns (<code>dead_tuple_bytes</code>, <code>indexes_processed</code>); SLRU buffer settings; <code>old_snapshot_threshold</code> removed</td><td><a href="season1/e12-dead-tid-memory-index-passes-and-parallel-vacuum.html">S1:E12</a></td></tr>
+<tr><td><b>18</b></td><td>Eager freezing; <code>relallfrozen</code> and the unfrozen insert trigger; <code>autovacuum_vacuum_max_threshold</code>; <code>autovacuum_worker_slots</code>, max_workers on reload; <code>vacuum_truncate</code>; checksums on by default; <code>delay_time</code> in progress; <code>idle_replication_slot_timeout</code></td><td><a href="season3/e12-best-practices-workload-patterns-and-the-version-timeline.html">S3:E12</a></td></tr>
+<tr><td><b>19</b></td><td>Parallel autovacuum (<code>autovacuum_max_parallel_workers</code>, default 0); autovacuum scoring; warnings at 100 million left; <code>mode</code> and <code>started_by</code> in progress; REPACK, VACUUM FULL deprecated</td><td><a href="season3/e12-best-practices-workload-patterns-and-the-version-timeline.html">S3:E12</a></td></tr>
+</table></div>
+</section>
+
+<section class="rv" id="rv-sql">
+<h2>The queries you will reach for <span class="rmin">3 min</span></h2>
+<p><b>Which database is oldest</b> (XID and multixact age). <a href="season3/e11-the-wraparound-emergency-playbook.html">S3:E11</a></p>
+<pre><code>SELECT datname, age(datfrozenxid),
+       mxid_age(datminmxid)
+FROM pg_database ORDER BY 2 DESC;</code></pre>
+<p><b>Oldest tables</b> in that database, TOAST included. <a href="season3/e11-the-wraparound-emergency-playbook.html">S3:E11</a></p>
+<pre><code>SELECT c.oid::regclass,
+  greatest(age(c.relfrozenxid),
+    age(t.relfrozenxid)) AS xid_age
+FROM pg_class c
+LEFT JOIN pg_class t
+  ON t.oid = c.reltoastrelid
+WHERE c.relkind IN ('r','m')
+ORDER BY 2 DESC LIMIT 20;</code></pre>
+<p><b>Horizon holders:</b> sessions, prepared transactions, slots, standby feedback. <a href="season3/e10-troubleshooting-what-holds-vacuum-back.html">S3:E10</a></p>
+<pre><code>SELECT pid, state, age(backend_xmin),
+       now() - xact_start
+FROM pg_stat_activity
+WHERE backend_xmin IS NOT NULL
+ORDER BY 3 DESC LIMIT 5;
+SELECT gid, age(transaction)
+FROM pg_prepared_xacts;
+SELECT slot_name, active, age(xmin),
+       age(catalog_xmin)
+FROM pg_replication_slots;
+SELECT application_name, backend_xmin
+FROM pg_stat_replication;</code></pre>
+<p><b>Dead tuples and last autovacuum</b> per table; compare with 50 + 0.2 &times; reltuples. <a href="season3/e10-troubleshooting-what-holds-vacuum-back.html">S3:E10</a></p>
+<pre><code>SELECT s.relname, s.n_dead_tup,
+  c.reltuples, s.last_autovacuum,
+  c.reloptions
+FROM pg_stat_user_tables s
+JOIN pg_class c ON c.oid = s.relid
+ORDER BY 2 DESC LIMIT 20;</code></pre>
+<p><b>Live progress</b> of every running vacuum (last two columns 17+). <a href="season3/e08-monitoring-statistics-views-and-live-progress.html">S3:E8</a></p>
+<pre><code>SELECT pid, relid::regclass, phase,
+  round(100.0 * heap_blks_scanned
+    / nullif(heap_blks_total, 0),
+    1) AS pct,
+  index_vacuum_count,
+  indexes_processed, indexes_total
+FROM pg_stat_progress_vacuum;</code></pre>
+<p><b>Autovacuum workers now</b>; a <code>(to prevent wraparound)</code> suffix means it will not yield. <a href="season3/e08-monitoring-statistics-views-and-live-progress.html">S3:E8</a></p>
+<pre><code>SELECT pid, wait_event, query,
+       now() - xact_start
+FROM pg_stat_activity
+WHERE backend_type =
+  'autovacuum worker';</code></pre>
+<p><b>Old temporary tables</b>, which autovacuum never touches. <a href="season3/e10-troubleshooting-what-holds-vacuum-back.html">S3:E10</a></p>
+<pre><code>SELECT oid::regclass,
+  age(relfrozenxid)
+FROM pg_class
+WHERE relpersistence = 't'
+ORDER BY 2 DESC;</code></pre>
+</section>
+
+<section class="rv" id="rv-aws">
+<h2>On RDS and Aurora <span class="rmin">2 min</span></h2>
+<p><span class="chip aws">AWS</span> <span class="chip v">Checked Dec 2026</span> The engine behaves the same; these are the differences the episodes teach.</p>
+<ul>
+<li><b>Parameter groups.</b> Default groups cannot be edited: create a custom one. Dynamic parameters apply at once; static ones (<code>autovacuum_freeze_max_age</code>, <code>autovacuum_max_workers</code> before 18) wait for a reboot (pending-reboot). Aurora lists autovacuum settings at cluster level. <a href="season3/e07-autovacuum-on-rds-and-aurora-parameter-groups-and-adaptive.html">S3:E7</a></li>
+<li><b>Defaults are memory formulas.</b> At 64 GiB: cost limit about 1,000, <code>autovacuum_work_mem</code> about 2 GB (15+), <code>maintenance_work_mem</code> about 1 GB, <code>log_autovacuum_min_duration</code> 10 s. Read the running value with <code>SHOW</code>. <a href="season3/e07-autovacuum-on-rds-and-aurora-parameter-groups-and-adaptive.html">S3:E7</a></li>
+<li><b>Adaptive autovacuum</b> (<code>rds.adaptive_autovacuum</code>, on) starts at <code>MaximumUsedTransactionIDs</code> &ge; max(<code>autovacuum_freeze_max_age</code>, 500 million). It raises cost limit and work memory and lowers delay and naptime in memory only (RDS 18+: more workers above 1 billion). It never removes a blocker. <a href="season3/e07-autovacuum-on-rds-and-aurora-parameter-groups-and-adaptive.html">S3:E7</a></li>
+<li><b>rds_superuser</b> can end autovacuum workers (user rdsadmin) and set per-table options, but cannot <code>SET</code> global <code>autovacuum_*</code> settings. <a href="season3/e07-autovacuum-on-rds-and-aurora-parameter-groups-and-adaptive.html">S3:E7</a></li>
+<li><b>Alarm</b> on <code>MaximumUsedTransactionIDs</code>: Average, 60 s, 1 of 1 datapoints, &gt; 1,000,000,000. It skips invalid databases and drops only when the oldest table finishes. <a href="season3/e09-cloudwatch-logs-and-the-autovacuum-log-line.html">S3:E9</a></li>
+<li><b><code>postgres_get_av_diag()</code></b> (extension <code>rds_tools</code>, recent minors of 13 to 17) names the blocker and a suggested action once age passes 500 million; run it in the oldest database. It does not cover multixacts. <a href="season3/e10-troubleshooting-what-holds-vacuum-back.html">S3:E10</a></li>
+<li><b>Near the stop</b> you cannot use single-user mode; if the database shuts down to protect itself, RDS runs a single-user vacuum, which can mean a multi-hour outage. <a href="season3/e11-the-wraparound-emergency-playbook.html">S3:E11</a></li>
+<li><b>Aurora readers</b> share the cluster volume but still replay log records for cached pages; conflicts cancel queries after <code>max_standby_streaming_delay</code> (1 to 30 s), and a blocked reader can restart. RDS read replicas use streaming replication with their own slot. <a href="season2/e12-read-replicas-and-vacuum-query-conflicts-and-hot-standby.html">S2:E12</a></li>
+<li><b>pg_repack</b> runs from a client with <code>-k</code>; storage freed on RDS does not shrink allocated storage. <a href="season2/e02-vacuum-full-cluster-and-pg-repack.html">S2:E2</a> <b>After a major upgrade</b> or point-in-time restore, run ANALYZE. <a href="season2/e10-when-statistics-go-wrong-and-extended-statistics.html">S2:E10</a></li>
+</ul>
+</section>
+
+<section class="rv" id="rv-trap">
+<h2>Traps and one-line rules <span class="rmin">3 min</span></h2>
+<ul>
+<li>VACUUM rarely returns space to the OS; only the empty end of the file is truncated. <a href="season1/e10-dead-tuples-and-bloat-and-how-to-measure-them.html">S1:E10</a></li>
+<li>ctid is not a row id: UPDATE, VACUUM FULL and CLUSTER change it. Use the primary key. <a href="season1/e02-pages-tuples-and-ctid.html">S1:E2</a></li>
+<li>ROLLBACK leaves its tuples behind; they are dead and wait for VACUUM. <a href="season1/e09-mvcc-row-versions-insert-update-and-delete.html">S1:E9</a></li>
+<li>A read-only query can write: hint bits dirty pages and, with checksums, log full-page images. <a href="season1/e05-transactions-xids-the-commit-log-and-hint-bits.html">S1:E5</a></li>
+<li>A released savepoint keeps its XID cached until the top-level transaction ends. <a href="season1/e06-savepoints-subtransactions-virtual-xids-and-prepared.html">S1:E6</a></li>
+<li>A restart does not clear a prepared transaction; it comes back with its locks. <a href="season1/e06-savepoints-subtransactions-virtual-xids-and-prepared.html">S1:E6</a></li>
+<li>Idle in transaction pins the horizon; plain idle does not. <a href="season1/e08-the-xmin-horizon-and-what-pins-it.html">S1:E8</a></li>
+<li>Low <code>n_dead_tup</code> does not mean no bloat: free space after vacuum is invisible to it. <a href="season1/e10-dead-tuples-and-bloat-and-how-to-measure-them.html">S1:E10</a></li>
+<li>Before 17, memory above 1 GB does not reduce index passes. <a href="season1/e12-dead-tid-memory-index-passes-and-parallel-vacuum.html">S1:E12</a></li>
+<li>PARALLEL speeds up the index phases only, never the heap scan. <a href="season1/e12-dead-tid-memory-index-passes-and-parallel-vacuum.html">S1:E12</a></li>
+<li>A heap counter that stands still during "vacuuming indexes" is not a hang. <a href="season3/e08-monitoring-statistics-views-and-live-progress.html">S3:E8</a></li>
+<li>A waiting ALTER blocks every new query behind it; set a lock timeout. <a href="season2/e01-locks-and-truncation.html">S2:E1</a></li>
+<li>Do not schedule VACUUM FULL: it locks the table and a table that refills grows back. <a href="season2/e02-vacuum-full-cluster-and-pg-repack.html">S2:E2</a></li>
+<li>An index-only scan reads the heap for pages that are not all-visible: check Heap Fetches. <a href="season2/e03-visibility-map-and-index-only-scans.html">S2:E3</a></li>
+<li>HOT needs both: no indexed column changed, and room on the same page. <a href="season2/e05-hot-updates-page-pruning-and-fillfactor.html">S2:E5</a></li>
+<li>VACUUM never shrinks an index file; REINDEX CONCURRENTLY rebuilds it at a cost. <a href="season2/e06-index-bloat-b-tree-deletion-bottom-up-deletion-and-reindex.html">S2:E6</a></li>
+<li>EXPLAIN ANALYZE runs the statement, writes included; actual rows are per loop. <a href="season2/e08-join-methods-explain-and-plan-caching.html">S2:E8</a></li>
+<li>Only ANALYZE builds column statistics; plain VACUUM does not. <a href="season2/e09-what-analyze-does-underneath.html">S2:E9</a></li>
+<li>CREATE STATISTICS does nothing until ANALYZE runs. <a href="season2/e10-when-statistics-go-wrong-and-extended-statistics.html">S2:E10</a></li>
+<li>Autovacuum never analyzes a partitioned parent: ANALYZE it yourself. <a href="season2/e11-partitioned-tables-vacuum-and-analyze.html">S2:E11</a></li>
+<li>With feedback or a slot, a replica's long query holds back the primary's vacuum. <a href="season2/e12-read-replicas-and-vacuum-query-conflicts-and-hot-standby.html">S2:E12</a></li>
+<li>Wraparound makes rows invisible, not deleted; PostgreSQL stops new XIDs first. <a href="season3/e01-the-xid-circle-and-freezing.html">S3:E1</a></li>
+<li>All-visible is not all-frozen. <a href="season3/e03-how-freezing-got-smarter-postgresql-16-to-19.html">S3:E3</a></li>
+<li>autovacuum = off does not stop anti-wraparound runs; do not cancel them for DDL. <a href="season3/e02-the-age-ladder-aggressive-vacuum-failsafe-and-the-stop.html">S3:E2</a></li>
+<li>A low XID age does not cover multixacts: check <code>mxid_age</code> too. <a href="season3/e04-multixacts-row-locks-foreign-keys-and-members-space.html">S3:E4</a></li>
+<li>More workers do not add speed: the cost budget is split. <a href="season3/e06-parameters-cost-based-throttling-and-per-table-settings.html">S3:E6</a></li>
+<li>A raised cost limit cannot help while a holder pins the horizon: find the holder first. <a href="season3/e10-troubleshooting-what-holds-vacuum-back.html">S3:E10</a></li>
+<li>At the stop: prepared transactions, long transactions, old slots, then plain VACUUM on the oldest tables. Not FULL, not FREEZE, not a restart. <a href="season3/e11-the-wraparound-emergency-playbook.html">S3:E11</a></li>
+</ul>
+</section>
+
+</main>
+<script>
+'use strict';
+/* Shared prefs (theme, look, text size) and the settings dialog for standalone pages */
+var ROOT = 'pgvac-guide-v2', PREFKEY = 'pgvac-guide-v2:prefs';
+function lsGet(k){ try { return JSON.parse(localStorage.getItem(k)) || {}; } catch(e){ return {}; } }
+function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+var prefs = lsGet(PREFKEY);
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function $(s, r){ return (r || document).querySelector(s); }
+function $$(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function applyPrefs(){
+  var de = document.documentElement;
+  de.setAttribute('data-theme', prefs.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  de.setAttribute('data-skin', 'aws');
+  de.style.setProperty('--fs', (prefs.fs || 16) + 'px');
+  if ($('#thm')) $('#thm').textContent = de.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark';
+  if ($('#fsv')) $('#fsv').textContent = (prefs.fs || 16) + 'px';
+}
+/* write back only the settings this page changed, so an open tab never overwrites newer settings from another tab */
+var PREF_SEEN = JSON.parse(JSON.stringify(prefs));
+function savePrefs(){ var all = lsGet(PREFKEY); Object.keys(prefs).forEach(function(k){ if (prefs[k] !== PREF_SEEN[k]) { all[k] = prefs[k]; PREF_SEEN[k] = prefs[k]; } }); lsSet(PREFKEY, all); }
+/* settings changed in another tab apply here live */
+window.addEventListener('storage', function(e){ if (e.key !== PREFKEY) return; var np = lsGet(PREFKEY); Object.keys(np).forEach(function(k){ prefs[k] = np[k]; PREF_SEEN[k] = np[k]; }); applyPrefs(); (window.__prefHooks || []).forEach(function(f){ try { f(); } catch(x){} }); });
+applyPrefs();
+/* ---------- Settings dialog (same layout and options as the study pages) ----------
+   Built here, so every standalone page gets every setting. Reading settings (content text, page width, optional blocks)
+   and the answer lock are saved to the shared settings and apply on the study pages and in mock practice. */
+var SET_UNIT = /pgvac-guide-v2/.test(ROOT) ? 'episode' : 'day';
+function buildSettings(){
+  var dlg = $('#setdlg'); if (!dlg) return;
+  function seg(k, a, b, la, lb){ return '<span class="seg" data-pref="' + k + '" role="group"><button type="button" data-v="' + a + '">' + la + '</button><button type="button" data-v="' + b + '">' + lb + '</button></span>'; }
+  function stp(k, unit){ return '<span class="stp" data-step="' + k + '"><button type="button" data-d="-1" title="Smaller">A-</button><b></b><button type="button" data-d="1" title="Larger">A+</button></span>'; }
+  function row(l, c, tip){ return '<div class="setrow"><span' + (tip ? ' title="' + tip + '"' : '') + '>' + l + '</span>' + c + '</div>'; }
+  var ep = SET_UNIT === 'episode';
+  dlg.className = 'setv3';
+  dlg.innerHTML = '<div class="sethd"><b id="seth">Settings</b><button id="setx" type="button" title="Close (Esc)">Close</button></div>' +
+    '<div class="setcols">' +
+    '<div class="setcol"><section class="setsec"><h3>Appearance</h3>' + row('Theme', seg('theme', 'light', 'dark', 'Light', 'Dark')) + '</section>' +
+      '<section class="setsec"><h3>Quizzes</h3>' + row('Answer lock', seg('instant', 'undo', 'instant', '3 s to undo', 'Instant'), 'An answer locks 3 seconds after you pick it, so a mistaken tap can be undone') +
+      '<p class="sethelp">Tap your answer again within 3 seconds to take it back, or pick another.</p></section>' +
+      '<section class="setsec"><h3>Content</h3>' + row('Optional blocks', seg('hideOpt', 'show', 'hide', 'Show', 'Hide'), 'Deep dives, videos and teach-back, marked [Optional]') + '</section></div>' +
+    '<div class="setcol"><section class="setsec"><h3>Reading</h3>' +
+      (ep ? row('Content text', stp('ts'), 'Only the episode content, not the headings or buttons') + row('Page width', '<span class="seg" data-pref="wide" role="group"><button type="button" data-v="bounded">Bounded</button><button type="button" data-v="wide">Wide</button><button type="button" data-v="full">Full</button></span>', 'Bounded keeps a reading column; Wide gives it more room; Full uses the whole window') + row('Sections under the progress bar', seg('hidePsegs', 'show', 'hide', 'Show', 'Hide'), 'One box per part of the episode along the progress bar') + row('Pace marker', '<span class="seg" data-pref="markLine" role="group"><button type="button" data-v="dot">Round button</button><button type="button" data-v="line">Thin line</button><button type="button" data-v="none">None</button></span>', 'Where the timer says you should be: a round play / pause button, a thin orange line that flashes while paused, or none') : '') +
+      row('Zoom (whole page)', stp('fs'), 'Everything: headings, buttons, menus and text') +
+      '<p class="sethelp">' + (ep ? 'Content text, page width, the section strip and optional blocks act on the episode pages.' : 'Optional blocks act on the day pages.') + '</p></section></div>' +
+    '<div class="setcol"><section class="setdanger"><h3>Danger zone</h3><div class="dzl">' +
+      '<div class="dzitem"><span><b>Reset progress</b><span class="sethelp">Every ' + SET_UNIT + '\'s finished mark, quiz score and timer' + (ep ? ', and your place' : '') + '. Exam' + (ep ? 's' : '') + ' and mock exam history stay' + (ep ? '' : ' (day exams are part of each day)') + '. Your settings stay.</span></span><button id="rstprog" type="button">Reset progress</button></div>' +
+      '<div class="dzitem"><span><b>Reset everything</b><span class="sethelp">Every ' + SET_UNIT + ', exam and mock exam, as if you never started. Your settings stay.</span></span><button id="rstall2" type="button">Reset everything</button></div>' +
+      '</div></section></div>' +
+    '</div><p class="small">Settings apply to every page and are never cleared by a reset.</p>';
+}
+var STEP = {fs:{min:13, max:22, d:1, def:16, u:'px'}, ts:{min:80, max:170, d:10, def:100, u:'%'}};
+var SEGV = {theme:function(){ return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'; },
+  instant:function(){ return prefs.instant ? 'instant' : 'undo'; }, hideOpt:function(){ return prefs.hideOpt ? 'hide' : 'show'; }, hidePsegs:function(){ return prefs.hidePsegs ? 'hide' : 'show'; }, markLine:function(){ return prefs.markLine === 'none' ? 'none' : prefs.markLine ? 'line' : 'dot'; }, wide:function(){ return prefs.wide === true || prefs.wide === 'full' ? 'full' : prefs.wide === 'wide' ? 'wide' : 'bounded'; }};
+function syncSettings(){
+  $$('#setdlg .seg[data-pref]').forEach(function(g){ var v = SEGV[g.getAttribute('data-pref')](); $$('button', g).forEach(function(b){ var on = b.getAttribute('data-v') === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); });
+  $$('#setdlg .stp[data-step]').forEach(function(s){ var k = s.getAttribute('data-step'), c = STEP[k]; $('b', s).textContent = (prefs[k] || c.def) + c.u; });
+}
+(function(){
+  var bk = $('#setbk'); if (!bk) return;
+  buildSettings(); applyPrefs(); syncSettings();
+  $$('#setdlg .seg[data-pref]').forEach(function(g){ var k = g.getAttribute('data-pref'); $$('button', g).forEach(function(b){ b.onclick = function(){
+    var v = b.getAttribute('data-v');
+    if (k === 'theme') prefs.theme = v; else if (k === 'markLine') prefs.markLine = v === 'line' ? true : v === 'none' ? 'none' : false; else if (k === 'wide') prefs.wide = v === 'full' ? true : v === 'wide' ? 'wide' : false; else prefs[k] = (v === 'instant' || v === 'hide');
+    savePrefs(); applyPrefs(); syncSettings(); (window.__prefHooks || []).forEach(function(f){ try { f(); } catch(x){} });
+  }; }); });
+  $$('#setdlg .stp[data-step]').forEach(function(s){ var k = s.getAttribute('data-step'), c = STEP[k]; $$('button', s).forEach(function(b){ b.onclick = function(){
+    prefs[k] = Math.min(c.max, Math.max(c.min, (prefs[k] || c.def) + c.d * +b.getAttribute('data-d'))); savePrefs(); applyPrefs(); syncSettings();
+  }; }); });
+  /* progress only: every study key (episode or day) and the saved place; exams (v2 season finales) and mock exam history stay */
+  $('#rstprog').onclick = function(){
+    if (!confirm('Reset progress?\n\nThis clears every ' + SET_UNIT + '\'s finished mark, quiz score and timer' + (SET_UNIT === 'episode' ? ' and your place' : '') + '. The mock exam history' + (SET_UNIT === 'episode' ? ' and season exams stay' : ' stays') + '.\n\nYour settings are kept.')) return;
+    var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (!k || k.indexOf(ROOT + ':') !== 0 || k === PREFKEY) continue; var r = k.slice(ROOT.length + 1); if (/^mock/.test(r) || /-exam$/.test(r)) continue; ks.push(k); }
+    ks.forEach(function(k){ localStorage.removeItem(k); }); if (!window.__noReload) location.reload();
+  };
+  $('#rstall2').onclick = function(){
+    if (!confirm('Reset everything in this guide, as if you never started?\n\nThis clears every ' + SET_UNIT + '\'s progress, every exam and the mock exam history.\n\nYour settings are kept.\n\nTip: Export progress first if you may want it back.')) return;
+    var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(ROOT + ':') === 0 && k !== PREFKEY) ks.push(k); }
+    ks.forEach(function(k){ localStorage.removeItem(k); }); if (!window.__noReload) location.reload();
+  };
+  (window.__prefHooks = window.__prefHooks || []).push(syncSettings);
+  $('#setbtn').onclick = function(){ syncSettings(); bk.hidden = false; $('#setx').focus(); };
+  $('#setx').onclick = function(){ bk.hidden = true; };
+  bk.addEventListener('click', function(e){ if (e.target === bk) bk.hidden = true; });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') bk.hidden = true; });
+})();
+
+$('#prt').onclick = function(){ window.print(); };
+(function(){
+  var toc = $('#toc'), tot = 0;
+  $$('section.rv').forEach(function(s){
+    var h = $('h2', s), m = $('.rmin', h), t = h.cloneNode(true); var mm = $('.rmin', t); if (mm) mm.remove();
+    var min = m ? parseInt(m.textContent, 10) || 0 : 0; tot += min;
+    toc.insertAdjacentHTML('beforeend', '<a href="#' + s.id + '">' + esc(t.textContent.trim()) + (min ? ' &middot; ' + min + ' min' : '') + '</a>');
+  });
+  if (tot) toc.insertAdjacentHTML('beforeend', '<span class="small" style="align-self:center">about ' + tot + ' min in total</span>');
+})();
+/* ---------- acronym tooltips ----------
+   Every occurrence of a known acronym (also its plural with s) in the page text gets a dotted
+   underline and a tooltip: full form - one-line definition. Add new acronyms here (all pages share it). */
+var ABBR = {
+  'MVCC':'Multiversion concurrency control - every change writes a new row version, so readers and writers do not block each other.',
+  'XID':'Transaction ID - a 32-bit counter PostgreSQL gives each transaction that writes.',
+  'VXID':'Virtual transaction ID - a cheap, session-local ID every transaction gets, before (or instead of) a real XID.',
+  'WAL':'Write-ahead log - the change log written before data pages, used for crash recovery and replication.',
+  'LSN':'Log sequence number - a byte position in the WAL.',
+  'FPW':'Full-page write - a whole 8 kB page image written to WAL the first time the page changes after a checkpoint.',
+  'CLOG':'Commit log - 2 bits per XID saying in progress, committed, aborted or sub-committed. Stored in pg_xact since PostgreSQL 10.',
+  'TOAST':'The Oversized-Attribute Storage Technique - long values are compressed and/or moved into a side table in chunks.',
+  'HOT':'Heap-only tuple - an UPDATE that puts the new version on the same page and adds no index entries.',
+  'FSM':'Free space map - the _fsm fork that records how much free space each page has.',
+  'VM':'Visibility map - the _vm fork with all-visible and all-frozen bits per heap page.',
+  'TID':'Tuple identifier - (page, line pointer) address of a row version, the same thing as a ctid.',
+  'MCV':'Most common values - the list of frequent column values and their frequencies that ANALYZE keeps.',
+  'DDL':'Data definition language - CREATE, ALTER, DROP and other schema changes.',
+  'DML':'Data manipulation language - INSERT, UPDATE, DELETE and MERGE.',
+  'OLTP':'Online transaction processing - many short reads and writes.',
+  'RDS':'Amazon Relational Database Service - managed database engines, here RDS for PostgreSQL.',
+  'IOPS':'Input/output operations per second.',
+  'CPU':'Central processing unit.',
+  'SQL':'Structured Query Language.',
+  'GUC':'Grand unified configuration - the PostgreSQL name for a configuration parameter.',
+  '2PC':'Two-phase commit - PREPARE TRANSACTION now, COMMIT PREPARED or ROLLBACK PREPARED later.',
+  'OS':'Operating system.',
+  'I/O':'Input and output - reads and writes to storage.'
+};
+function annotateAbbr(root){
+  if (!root) return;
+  var keys = Object.keys(ABBR).sort(function(a, b){ return b.length - a.length; });
+  var rx = new RegExp('(^|[^A-Za-z0-9_/-])(' + keys.map(function(k){ return k.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }).join('|') + ')(s?)(?![A-Za-z0-9_])', 'g');
+  var SKIP = 'code,pre,svg,script,style,textarea,abbr,mark,select,option,input,.sec-h,#nav,#side,.lv,.chip,.qk,.qtags,.ep,.epart,.seasons,.shead,.hero,.upnext';
+  var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode:function(n){
+    var p = n.parentElement; if (!p || p.closest(SKIP)) return NodeFilter.FILTER_REJECT;
+    rx.lastIndex = 0; return rx.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+  }});
+  var nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+  nodes.forEach(function(n){
+    var t = n.nodeValue, frag = document.createDocumentFragment(), last = 0, m; rx.lastIndex = 0;
+    while ((m = rx.exec(t))) {
+      var start = m.index + m[1].length;
+      frag.appendChild(document.createTextNode(t.slice(last, start)));
+      var a = document.createElement('abbr'); a.className = 'ab'; a.setAttribute('data-tip', m[2]);
+      if (!n.parentElement.closest('button,a,label,summary')) { a.tabIndex = 0; a.setAttribute('role', 'button'); a.setAttribute('aria-expanded', 'false'); }
+      a.textContent = m[2] + m[3]; frag.appendChild(a);
+      last = start + m[2].length + m[3].length;
+    }
+    frag.appendChild(document.createTextNode(t.slice(last)));
+    n.parentNode.replaceChild(frag, n);
+  });
+}
+/* @@ABTIP-START */
+/* ---------- term popup: acronyms (abbr.ab, from ABBR) and glossary terms (.g, from GLOSS, where a guide has them) ----------
+   Hover with a mouse, tap or click on any device; themed like the page, never the browser tooltip. One #abtip element.
+   It closes on a tap elsewhere, Esc, a real scroll, a width change, or when its word leaves the page. Touch or mouse is
+   decided per event (pointerType), so touch laptops and device emulation work too. A term inside a button that still
+   works (an unanswered quiz option, a link) does not open it, so the tap still answers; after answering, the option is
+   disabled and its terms open the popup. With a mouse you can move into the popup (to click its link) before it hides.
+   Source of truth: learn/cert-sap-c03/src/common/abtip_block.js (copied into each guide). Rules: learn/_design/STYLE.md. */
+(function(){
+  if (window.__abtip) return; window.__abtip = true;
+  var TERM = 'abbr.ab,.g[data-g]';
+  var tip = null, cur = null, pinned = false, hoverT = 0, hideT = 0, watch = 0, skipClick = 0, lastTouch = 0, openY = 0, openAt = 0, openW = 0;
+  function el(){
+    if (tip) return tip;
+    tip = document.createElement('div'); tip.id = 'abtip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+    document.body.appendChild(tip);
+    tip.addEventListener('pointerenter', function(e){ if (e.pointerType === 'mouse') clearTimeout(hideT); });
+    tip.addEventListener('pointerleave', function(e){ if (e.pointerType === 'mouse' && !pinned) hideSoon(); });
+    return tip;
+  }
+  function live(a){ return !a.closest('button:not(:disabled),a[href],label,summary'); }
+  function esc2(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function body(a){
+    if (a.matches('abbr.ab')) {
+      var k = a.getAttribute('data-tip'), d = typeof ABBR !== 'undefined' && ABBR[k]; if (!d) return '';
+      var i = d.indexOf(' - '), full = i > 0 ? d.slice(0, i) : d, def = i > 0 ? d.slice(i + 3) : '';
+      return '<span class="ak">' + esc2(k) + '</span><span class="af">' + esc2(full) + '</span>' + (def ? '<span class="ad">' + esc2(def.charAt(0).toUpperCase() + def.slice(1)) + '</span>' : '');
+    }
+    var g = typeof GLOSS !== 'undefined' && GLOSS[a.getAttribute('data-g')]; if (!g) return '';
+    var link = '';
+    if (g.s && typeof secHref === 'function') { var m = (typeof SECMAP !== 'undefined' && SECMAP[g.s]) || {}; link = '<a class="al" href="' + secHref(g.s) + '">Taught in: ' + esc2(m.t || g.s) + (m.day ? ' (Day ' + m.day + ')' : '') + '</a>'; }
+    return '<span class="af">' + esc2(g.t) + '</span><span class="ad">' + g.d + '</span>' + link;   /* g.d is authored HTML */
+  }
+  function place(a){
+    var r = a.getBoundingClientRect(), t = el(), m = 8, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    t.style.left = '0px'; t.style.top = '0px';
+    var w = t.offsetWidth, hgt = t.offsetHeight;
+    var x = Math.min(Math.max(m, r.left + r.width / 2 - w / 2), vw - w - m);
+    var y = r.bottom + 6; if (y + hgt > vh - m && r.top - hgt - 6 > 56) y = r.top - hgt - 6;
+    t.style.left = Math.round(x) + 'px'; t.style.top = Math.round(y) + 'px';
+  }
+  function show(a, pin){
+    var html = body(a); if (!html) return;
+    var t = el(); t.innerHTML = html;
+    if (cur && cur !== a) off(cur);
+    clearTimeout(hideT);
+    cur = a; pinned = !!pin; a.classList.add('on'); if (a.hasAttribute('aria-expanded')) a.setAttribute('aria-expanded', 'true');
+    t.hidden = false; place(a);
+    openY = window.scrollY; openAt = Date.now(); openW = document.documentElement.clientWidth;
+    clearInterval(watch); watch = setInterval(function(){ if (!cur || !cur.isConnected || !cur.getClientRects().length) hide(); }, 400);
+  }
+  function off(a){ a.classList.remove('on'); if (a.hasAttribute('aria-expanded')) a.setAttribute('aria-expanded', 'false'); }
+  function hide(){ clearTimeout(hoverT); clearTimeout(hideT); clearInterval(watch); if (cur) off(cur); cur = null; pinned = false; if (tip) tip.hidden = true; }
+  function hideSoon(){ clearTimeout(hideT); hideT = setTimeout(function(){ if (!pinned) hide(); }, 200); }
+  function toggle(a){ if (cur === a && pinned) hide(); else show(a, true); }
+  function word(e){ var t = e.target; if (!t || !t.closest || t.closest('#abtip')) return null; return t.closest(TERM); }
+  /* words added later (quiz reasons, redrawn lists) become focusable too */
+  function prep(root){ (root || document).querySelectorAll(TERM).forEach(function(a){ if (a.hasAttribute('role') || a.closest('button,a,label,summary')) return; a.tabIndex = 0; a.setAttribute('role', 'button'); a.setAttribute('aria-expanded', 'false'); }); }
+  window.__abtipPrep = prep; setTimeout(prep, 0);
+  /* tap or click. pointerup also reaches words inside disabled buttons, where click never arrives */
+  document.addEventListener('pointerup', function(e){
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') lastTouch = Date.now();
+    var a = word(e);
+    if (!a) { if (tip && !tip.hidden && !(e.target.closest && e.target.closest('#abtip'))) hide(); return; }
+    if (!live(a) || e.button > 0) return;
+    toggle(a); skipClick = Date.now();
+  }, true);
+  document.addEventListener('click', function(e){
+    var a = word(e); if (!a || !live(a)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (Date.now() - skipClick > 600) toggle(a);
+  }, true);
+  /* hover with a real mouse only (touch taps also send mouse events; those are ignored) */
+  document.addEventListener('pointerover', function(e){
+    if (e.pointerType !== 'mouse' || Date.now() - lastTouch < 800) return;
+    var a = word(e); if (!a) return;
+    if (a === cur) { clearTimeout(hideT); return; }
+    clearTimeout(hoverT); hoverT = setTimeout(function(){ if (!pinned) show(a, false); }, 250);
+  }, true);
+  document.addEventListener('pointerout', function(e){
+    if (e.pointerType !== 'mouse') return;
+    var a = word(e); if (!a) return;
+    if (e.relatedTarget && a.contains(e.relatedTarget)) return;
+    clearTimeout(hoverT); if (a === cur && !pinned) hideSoon();
+  }, true);
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && tip && !tip.hidden) { hide(); return; }
+    var a = document.activeElement; if (!a || !a.matches || !a.matches(TERM)) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(a); }
+  });
+  document.addEventListener('focusout', function(e){ if (e.target === cur && !pinned) hideSoon(); });
+  /* a real scroll closes it; the small nudge a tap can cause (focus, address bar) does not */
+  window.addEventListener('scroll', function(){ if (!tip || tip.hidden) return; if (Date.now() - openAt > 350 && Math.abs(window.scrollY - openY) > 40) hide(); else if (cur) place(cur); }, {passive:true, capture:true});
+  window.addEventListener('resize', function(){ if (!tip || tip.hidden) return; if (Math.abs(document.documentElement.clientWidth - openW) > 2) hide(); else if (cur) place(cur); });
+  window.__abtipHide = hide;
+})();
+/* @@ABTIP-END */
+annotateAbbr(document.querySelector('main'));
+
+</script>
+</body>
+</html>
